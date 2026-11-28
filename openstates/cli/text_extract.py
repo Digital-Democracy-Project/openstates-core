@@ -951,6 +951,41 @@ def _version_document_order(
     return sorted(rows, key=lambda row: (media_type(row), source_url(row)))
 
 
+# OPEN-967: words of unchanged text kept on each side of a change in the word-level comparison.
+_WORD_DIFF_CONTEXT = 8
+
+
+def _word_diff(prior_text: str, raw_text: str) -> str:
+    """OPEN-967: a unified-style comparison that ignores line wrapping and shows each change at word level.
+
+    Both texts are split on any whitespace (a newline is a space), so a paragraph re-wrapped at a different width
+    compares equal, and the words are matched with `difflib.SequenceMatcher` (autojunk off: with it on, words that
+    repeat a lot in a bill, such as "the" and "shall", are ignored and a long text matches badly). Each change is
+    printed as "-removed words" and "+added words" under an "@@ -a,b +c,d @@" header (positions and counts are in
+    words, so this is for reading, not a patch that can be applied), with `_WORD_DIFF_CONTEXT` unchanged words on each side as a " " line. Identical words give "" , as the
+    line diff does, so the same "nothing changed" tests hold."""
+    prior_words = prior_text.split()
+    raw_words = raw_text.split()
+    matcher = difflib.SequenceMatcher(None, prior_words, raw_words, autojunk=False)
+    out: list[str] = []
+    for group in matcher.get_grouped_opcodes(_WORD_DIFF_CONTEXT):
+        first, last = group[0], group[-1]
+        old_len, new_len = last[2] - first[1], last[4] - first[3]
+        # as unified_diff does: a side with no words starts at the word before (0 at the very top)
+        old_start = first[1] + (1 if old_len else 0)
+        new_start = first[3] + (1 if new_len else 0)
+        out.append(f"@@ -{old_start},{old_len} +{new_start},{new_len} @@")
+        for tag, i1, i2, j1, j2 in group:
+            if tag == "equal":
+                out.append(" " + " ".join(prior_words[i1:i2]))
+                continue
+            if i2 > i1:
+                out.append("-" + " ".join(prior_words[i1:i2]))
+            if j2 > j1:
+                out.append("+" + " ".join(raw_words[j1:j2]))
+    return "\n".join(out)
+
+
 def _compare_texts(
     prior_text: str,
     raw_text: str,
@@ -959,10 +994,15 @@ def _compare_texts(
     is_bill: bool,
     prior_media_type: typing.Optional[str],
     cur_media_type: str,
+    wordwise: bool = False,
 ) -> str:
     """The stored comparison of `raw_text` against `prior_text`: the jurisdiction's pre-diff cleaning
     (`apply_prediff_cleaning`, OPEN-219) on local copies, then a unified diff. One function for the archiver,
-    `recompute-diff-order` and its change list (OPEN-578)."""
+    `recompute-diff-order` and its change list (OPEN-578).
+
+    OPEN-967: `wordwise=True` takes the word-level comparison (`_word_diff`) instead of the line diff. Only
+    `recompute-diff-order --wordwise` passes it, to measure and dry-run the change (OPEN-282); the archiver and every
+    other caller keep the line diff, so nothing stored changes until Ramon says go."""
     diff_prior_text, diff_raw_text = apply_prediff_cleaning(
         prior_text,
         raw_text,
@@ -971,6 +1011,8 @@ def _compare_texts(
         prior_media_type=prior_media_type,
         cur_media_type=cur_media_type,
     )
+    if wordwise:
+        return _word_diff(diff_prior_text, diff_raw_text)
     return "\n".join(
         difflib.unified_diff(
             diff_prior_text.splitlines(),
@@ -1856,7 +1898,7 @@ def archive(state: str, session: str = None, n: int = None) -> None:
         sys.exit(1)
 
 
-def recompute_bill_diff_order(bill: typing.Any) -> dict[str, list]:
+def recompute_bill_diff_order(bill: typing.Any, wordwise: bool = False) -> dict[str, list]:
     """
     Recompute `diff_from_previous_version` for one bill's already-archived
     `BillVersionDocument` rows using `_version_sort_key()` ordering (OPEN-34), entirely from
@@ -1871,12 +1913,15 @@ def recompute_bill_diff_order(bill: typing.Any) -> dict[str, list]:
     (OPEN-224, `is_procedural_document()`), mirroring archive_bill_versions()'s own skip-diffing
     behavior for those. Callers decide whether to persist "changed" (see `recompute_diff_order`
     CLI command's --dry-run/--commit).
+
+    OPEN-967: `wordwise` takes the word-level comparison (`_word_diff`); see `_compare_texts`.
     """
     from openstates.data.models import BillVersionDocument
 
     docs = list(BillVersionDocument.objects.filter(bill=bill).order_by("id"))
     return recomputed_diffs_for_documents(
         docs,
+        wordwise=wordwise,
         jurisdiction_name=bill.legislative_session.jurisdiction.name,
         is_bill=bill.classification == ["bill"],
         bill_identifier=bill.identifier,
@@ -1902,6 +1947,7 @@ def recomputed_diffs_for_documents(
     is_bill: bool,
     bill_identifier: str,
     current_versions: typing.Optional[set] = None,
+    wordwise: bool = False,
 ) -> dict[str, list]:
     """The ordering-and-diffing half of `recompute_bill_diff_order`, split out (OPEN-211) so it
     can be exercised without a database -- it reads nothing but plain attributes off each
@@ -2001,6 +2047,7 @@ def recomputed_diffs_for_documents(
                     is_bill=is_bill,
                     prior_media_type=prior_media_type,
                     cur_media_type=doc.media_type,
+                    wordwise=wordwise,
                 )
                 baseline_doc = prior_doc_by_media[prior_media_type]
             baselines.append((doc, baseline_doc))
@@ -2315,6 +2362,13 @@ def _stamp_baselines_only(
     "reproduces; every stored diff and is_bill_version stays exactly as it is",
 )
 @click.option(
+    "--wordwise",
+    is_flag=True,
+    default=False,
+    help="OPEN-967: compare word by word, ignoring line wrapping, instead of line by line. For a dry run "
+    "(OPEN-282's measurement), refused with --commit until it is approved; nothing in the live archive path uses it",
+)
+@click.option(
     "--expect",
     type=int,
     default=None,
@@ -2335,9 +2389,16 @@ def recompute_diff_order(
     commit: bool = False,
     flags_only: bool = False,
     baseline_only: bool = False,
+    wordwise: bool = False,
     expect: int = None,
     list_path: str = None,
 ) -> None:
+    if wordwise and (flags_only or baseline_only):
+        raise click.ClickException("--wordwise changes the comparisons; --flags-only and --baseline-only leave them alone")
+    if wordwise and commit:
+        # OPEN-967: the archiver still writes line diffs, so a committed word diff would sit beside them; stored
+        # comparisons change only after OPEN-282's measurement and Ramon's go, in a change that also moves the archiver.
+        raise click.ClickException("--wordwise is a dry run only for now (OPEN-967/OPEN-282); nothing written")
     if baseline_only and flags_only:
         raise click.ClickException("--baseline-only and --flags-only each leave the other's column alone; pick one")
     if expect is not None and not baseline_only:
@@ -2409,7 +2470,7 @@ def recompute_diff_order(
                 "changed": [],
             }
         else:
-            result = recompute_bill_diff_order(bill)
+            result = recompute_bill_diff_order(bill, wordwise=wordwise)
             total_unchanged += len(result["unchanged"])
             if change_list is not None:  # before a commit below sets the new values on the same objects
                 rows = _comparison_change_rows(bill, result)
