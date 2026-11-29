@@ -61,7 +61,7 @@ def _drop_nv_front_matter(lines: typing.List[str]) -> typing.List[str]:
         return lines
     for i in range(first + 1, len(lines)):
         if _NV_BODY_START_RE.match(lines[i]):
-            # only a prefix that talks about "this bill" is a digest (all 51 such prefixes in the sample do)
+            # only a prefix that talks about "this bill" is a digest (all 34 such prefixes in the sample do)
             return lines[i:] if _NV_DIGEST_RE.search(" ".join(lines[:i])) else lines
     return lines
 
