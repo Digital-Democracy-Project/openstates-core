@@ -1,11 +1,45 @@
 """
 Washington's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536; OPEN-554 moved them here
 unchanged from the generic code that used to hold them).
+
+OPEN-982: Washington's label rule (`classify_action`), moved from the broker's read-time reader
+(ddp-broker-py `apps/ddp-broker/fetch/interfaces/OpenStates/bill_stage.py`, `_read_washington`, BROKER-474),
+unchanged: the broker drops it in BROKER-490 once this rule is live.
+
+The chamber's floor vote is "Third reading, passed; yeas, 94; nays, 0; ..." and the scraper's categorizer tags it only
+`reading-3` (1,728 stored lines on the Mac replica, 2026-11-29, none with `passage`). The lines tagged `passage` are
+mostly the officers' signatures on the enrolled bill, "Speaker signed." and "President signed." (1,419 stored lines,
+all tagged), plus "Passed final passage; ..." (the last chamber's vote, tagged correctly) and resolution adoptions.
+Left to the tags, "Passed one chamber" fires when the bill is already finished. So a floor vote gets `passage` and a
+signature loses it; every other label, and the order of the labels, is as given.
 """
 
 import re
 import textwrap
 import typing
+
+_FLOOR_PASSAGE = re.compile(r"^Third reading, (final passage, )?passed\b", re.I)
+_SIGNED = re.compile(r"^(Speaker|President) signed\.?$", re.I)
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: `passage` on a "Third reading, passed" line (a "final passage" wording is allowed for) and
+    off a "Speaker signed." or "President signed." line, every other label as given. Reads the text only, as the
+    broker did."""
+    text = description or ""
+    labels = list(classification)
+    if _FLOOR_PASSAGE.match(text):
+        if "passage" not in labels:
+            labels.append("passage")
+    elif "passage" in labels and _SIGNED.match(text):
+        labels = [c for c in labels if c != "passage"]
+    return labels
 
 
 # ── Pre-diff text cleaning (moved unchanged from openstates/cli/text_extract.py, OPEN-554) ──────────────────────────
