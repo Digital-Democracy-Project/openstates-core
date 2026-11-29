@@ -1,0 +1,110 @@
+"""
+Ohio's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
+"""
+
+import string
+import typing
+
+# ── Reader choice (OPEN-993; adds Ohio's `text/html` entry, which upstream does not have) ────────────────────────────
+
+# Every Ohio bill version carries two links from the legislature's own API: `.../legislation/<bill>/<version>/pdf/` and
+# `.../html/`, the same paper as a web page. The probe (2026-10-31, gate C) failed on it: no
+# `CONVERSION_FUNCTIONS['oh']['text/html']`. The page is a whole document, not a fragment: LibreOffice's HTML export of
+# the legislature's Word file (the `<body>` holds the bill and nothing else: no navigation, scripts or footer). Read on
+# 26 real versions (GET, 1 s apart, 2026-11-29): HB 10 with all 6 versions, SB 1 (136th) all 6, SB 2 (136th) 3 of its 6,
+# HCR 1, HJR 1, SJR 1, HB 96 (the operating budget: introduced, 22 MB, and enrolled, 30 MB), and HB 1 and SB 1 (3
+# versions) of the 135th General Assembly.
+#
+# * The body's children are `<p>` (one printed paragraph each: a section heading, a division, a sentence; the section
+#   number "Sec. 3715.60." is inside the paragraph) and `<table>`. Nothing else was seen; any other element raises.
+# * There are no margin line numbers, no page numbers and no running headers in the HTML (the PDF has them; its reader
+#   removes the line numbers by position). The first paragraph is the version's label ("As Reported by the House
+#   Agriculture Committee"), then "136th General Assembly", the bill number and the sponsors. They are kept, as the
+#   PDF reader keeps them. The HTML holds every word of the bill: against the PDF's raw text (page headers, page
+#   numbers and line numbers aside) the only differences were the PDF's line-end hyphen breaks. The PDF READER
+#   (`extract_line_post_numbered_pdf`, unchanged here) is the worse source on 6 versions compared: it returned 5,482 of
+#   7,479 words for HB 10 As Reported, 1,091 of 12,537 for HB 10 As Enrolled and 34 of 126 for HCR 1 As Enrolled.
+# * Struck words (matter being repealed) are `<strike>`; new matter is `<u>`. Ohio prints a revised code section in full
+#   with the old words struck and the new ones underlined (not as a clean comparison). Struck words are taken out, as
+#   Kansas's, Mississippi's and Washington's readers do, so the text reads as the paper reads once amended (the PDF
+#   reader keeps them, as it keeps struck words for every state it reads: it cannot see the strike). Underlined words
+#   stay. Those two were the only change markers in all 26 pages (no `<s>`, `<del>`, `<ins>`, no `line-through`).
+# * Tables are of two kinds. A table pasted from a spreadsheet (SB 2's renewable-energy schedule, HB 1's and SB 1's tax
+#   and rate tables, HB 96's pay ranges: 351 of the 400 tables seen) carries the spreadsheet's own frame: a first row of
+#   empty, "1", "2", ... and a first column "A", "B", ... That frame is not in the bill, so it is taken out by
+#   structure, and only when BOTH the row and the column are exactly that. A real Word table (the ballot wording in HB
+#   96: 49 of the 400, two columns, no frame) keeps every cell. A row is one line, its cells separated by a space.
+#
+# * Everything inside the body was one of 12 elements, on all 35 pages: p, table, tr, td, col, b, u, strike, i, font,
+#   span, br (`font`, `span`, `b`, `i`, `br` are formatting only). That list is the check: any other element (a `<s>`,
+#   `<del>` or `<ins>` that would mark change differently, a `<caption>`, `<thead>`, `<tbody>`, `<th>`, a link, an
+#   image) is a page this was not measured on, and it raises rather than keep struck words or drop a table's part.
+#
+# A page whose body holds anything but those, or that gives no text, is a layout this does not read: it raises, so the
+# archive step fails loudly (as upstream's element helpers do) rather than store something else as the bill.
+_BODY = "//body"
+_KNOWN = {"p", "table", "tr", "td", "col", "b", "u", "strike", "i", "font", "span", "br"}
+_LETTERS = list(string.ascii_uppercase)
+
+
+def _column_name(i: int) -> str:
+    """A spreadsheet row's letter: A..Z, then AA, AB, ..."""
+    return _LETTERS[i] if i < 26 else _LETTERS[i // 26 - 1] + _LETTERS[i % 26]
+
+
+def _words_of(el: typing.Any) -> str:
+    """The element's text without anything inside a `<strike>`."""
+    for struck in el.xpath(".//strike"):
+        struck.drop_tree()  # keeps the tail
+    return el.text_content()
+
+
+def _lines(texts: typing.Iterable[str]) -> typing.List[str]:
+    cleaned = (" ".join(text.replace("\xa0", " ").split()) for text in texts)
+    return [line for line in cleaned if line]
+
+
+def _table_rows(table: typing.Any) -> typing.List[typing.List[typing.Any]]:
+    rows = [row.xpath("./td") for row in table.xpath("./tr")]
+    assert rows, "a table without rows"
+    first_row = [" ".join(c.text_content().split()) for c in rows[0]]
+    first_col = [" ".join(row[0].text_content().split()) if row else None for row in rows[1:]]
+    framed = (
+        first_row[:1] == [""]
+        and first_row[1:] == [str(i) for i in range(1, len(first_row))]
+        and first_col == [_column_name(i) for i in range(len(first_col))]
+    )
+    if framed:  # the spreadsheet's column numbers and row letters
+        return [row[1:] for row in rows[1:]]
+    return rows
+
+
+def readers():
+    """Ohio's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from lxml import html
+
+    from openstates.fulltext.common import extract_line_post_numbered_pdf
+
+    def extract_oh_html(data: bytes, metadata: typing.Any) -> str:
+        bodies = html.fromstring(data).xpath(_BODY)
+        # As upstream's element helpers: fail if the page is not the one this reads.
+        assert len(bodies) == 1, f"{len(bodies)} matches for {_BODY}"
+        [body] = bodies
+        assert not (body.text or "").strip(), "text directly in the page body"
+        unknown = {el.tag for el in body.iterdescendants() if el.tag not in _KNOWN}
+        assert not unknown, f"elements this was not measured on: {sorted(map(str, unknown))}"
+        lines: typing.List[str] = []
+        for child in body:
+            if child.tag == "p":
+                lines += _lines([_words_of(child)])
+            elif child.tag == "table":
+                for row in _table_rows(child):
+                    lines += _lines([" ".join(_words_of(cell) for cell in row)])
+            else:
+                raise AssertionError(f"unexpected <{child.tag}> in the page body")
+            assert not (child.tail or "").strip(), "text between the paragraphs"
+        assert lines, "no text in the page body"
+        return "\n".join(lines)
+
+    return {"application/pdf": extract_line_post_numbered_pdf, "text/html": extract_oh_html}
