@@ -77,6 +77,8 @@ BILL_CLASSIFICATION_CHOICES = (
     ("communication", "Communication"),
     # OPEN-509: Massachusetts amendment papers ("Amendment S.2512"), listed under their real bill instead
     ("amendment", "Amendment"),
+    # OPEN-1015: Montana legislative draft requests ("LC 0382"), kept and linked to the bill that replaces them
+    ("draft request", "Draft Request"),
 )
 BILL_CLASSIFICATIONS = _keys(BILL_CLASSIFICATION_CHOICES)
 

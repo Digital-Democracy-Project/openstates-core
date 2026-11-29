@@ -379,3 +379,17 @@ def test_open509_amendment_is_a_bill_label():
     b.add_source("https://malegislature.gov/Bills/194/S2954")
     b.validate()
     assert b.classification == ["amendment"]
+
+
+def test_open1015_draft_request_is_a_bill_label():
+    # OPEN-1015: the Montana scraper labels a legislative draft request (an LC number, no bill number yet)
+    # "draft request"; the bill schema must accept it, or the first draft ends the strict Montana scrape.
+    b = Bill(
+        identifier="LC0382",
+        legislative_session="2027",
+        title="Generally revise laws related to drafting",
+        classification="draft request",
+    )
+    b.add_source("https://bills.legmt.gov/")
+    b.validate()
+    assert b.classification == ["draft request"]
