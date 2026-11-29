@@ -22,8 +22,9 @@ import typing
 #   Agriculture Committee"), then "136th General Assembly", the bill number and the sponsors. They are kept, as the
 #   PDF reader keeps them. The HTML holds every word of the bill: against the PDF's raw text (page headers, page
 #   numbers and line numbers aside) the only differences were the PDF's line-end hyphen breaks. The PDF READER
-#   (`extract_line_post_numbered_pdf`, unchanged here) is the worse source on 6 versions compared: it returned 5,482 of
-#   7,479 words for HB 10 As Reported, 1,091 of 12,537 for HB 10 As Enrolled and 34 of 126 for HCR 1 As Enrolled.
+#   (`extract_line_post_numbered_pdf`, no longer used for Ohio, OPEN-999) is the worse source on 6 versions compared: it
+#   returned 5,482 of 7,479 words for HB 10 As Reported, 1,091 of 12,537 for HB 10 As Enrolled and 34 of 126 for HCR 1
+#   As Enrolled.
 # * Struck words (matter being repealed) are `<strike>`; new matter is `<u>`. Ohio prints a revised code section in full
 #   with the old words struck and the new ones underlined (not as a clean comparison). Struck words are taken out, as
 #   Kansas's, Mississippi's and Washington's readers do, so the text reads as the paper reads once amended (the PDF
@@ -84,7 +85,7 @@ def readers():
     # imported at call time: openstates.fulltext builds its reader table from this function
     from lxml import html
 
-    from openstates.fulltext.common import extract_line_post_numbered_pdf
+    from openstates.fulltext import DoNotDownload
 
     def extract_oh_html(data: bytes, metadata: typing.Any) -> str:
         bodies = html.fromstring(data).xpath(_BODY)
@@ -107,4 +108,9 @@ def readers():
         assert lines, "no text in the page body"
         return "\n".join(lines)
 
-    return {"application/pdf": extract_line_post_numbered_pdf, "text/html": extract_oh_html}
+    # OPEN-999 (Ramon, 2026-11-29: "Skip PDFs, HTML only"): the web page is the only text source. Every one of the 350
+    # versions measured has both links, and the PDF reader (upstream's `extract_line_post_numbered_pdf`) loses most of a
+    # current bill (see above), so the PDF is not downloaded, as South Dakota's `text/html` and Alaska's PDF are. A
+    # version with no web page would now come out with no text (a gap) instead of a partly read PDF; none was seen in
+    # 350.
+    return {"application/pdf": DoNotDownload, "text/html": extract_oh_html}

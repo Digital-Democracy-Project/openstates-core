@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 from openstates.fulltext import CONVERSION_FUNCTIONS, DoNotDownload, get_extract_func
-from openstates.fulltext.common import extract_line_post_numbered_pdf
 
 TESTDATA = Path(__file__).parent / "testdata"
 META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:oh/government", "media_type": "text/html"}
@@ -42,10 +41,16 @@ def _table(rows: list) -> str:
     )
 
 
-def test_reader_is_registered_for_html_and_the_pdf_reader_is_untouched():
+def test_html_is_read_and_the_pdf_is_not_downloaded():
     assert CONVERSION_FUNCTIONS["oh"]["text/html"] is not DoNotDownload
     assert get_extract_func(META).__name__ == "extract_oh_html"
-    assert CONVERSION_FUNCTIONS["oh"]["application/pdf"] is extract_line_post_numbered_pdf
+    # OPEN-999: the PDF loses most of a current bill, so the web page is the only text source
+    assert CONVERSION_FUNCTIONS["oh"]["application/pdf"] is DoNotDownload
+    assert get_extract_func({**META, "media_type": "application/pdf"}) is DoNotDownload
+    # gate C (every media type present has an entry) needs these two and nothing more
+    assert set(CONVERSION_FUNCTIONS["oh"]) == {"application/pdf", "text/html"}
+    # the saved real page is still read in full
+    assert "Relative to a committee to wait upon the Governor" in _extract(_read("oh_hcr1_enrolled.html"))
 
 
 def test_resolution_is_read_whole_one_line_per_paragraph():
