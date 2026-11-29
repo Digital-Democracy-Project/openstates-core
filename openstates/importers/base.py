@@ -5,8 +5,10 @@ import json
 import logging
 import re
 import typing
+import unicodedata
 from datetime import datetime
-from django.db.models import Q, Model
+from django.db.models import F, Func, Q, Model, Value
+from django.db.models.functions import Lower
 from django.db.models.signals import post_save
 from .. import settings
 from ..data.models import LegislativeSession, Person, Bill
@@ -34,6 +36,41 @@ def _in_use_on(prefix: str, date: str) -> Q:
         | Q(**{prefix + "end_date__gte": date})
         | Q(**{prefix + "end_date__in": (date[:4], date[:7])})
     )
+
+
+# OPEN-998: two fall-backs for a printed name no person matches exactly (see `_resolve_name_fallback`). The fold: lower
+# case, hyphens and dashes read as spaces, accents dropped, spaces collapsed. The database side folds the same way
+# with `lower`, `replace` and `translate` (no extension needed); the table below is the accents it knows. Stored names
+# are precomposed (NFC): the Mac replica held 0 names with combining marks in people, other names, voters or sponsors
+# (2026-11-29), so no decomposed-accent folding is done on the database side.
+_FOLD_LETTERS = {
+    "a": "áàâäãåāăą", "c": "ćčç", "d": "ď", "e": "éèêëēěę", "g": "ğ", "i": "íìîïīį", "l": "ł", "n": "ńňñ",
+    "o": "óòôöõøōő", "r": "ř", "s": "śšşș", "t": "ťţț", "u": "úùûüūůűų", "y": "ýÿ", "z": "źžż",
+}
+_FOLD_FROM = "".join(_FOLD_LETTERS.values())
+_FOLD_TO = "".join(letter * len(chars) for letter, chars in _FOLD_LETTERS.items())
+_DASHES = "-\u2010\u2011\u2012\u2013\u2014"
+
+
+def _fold_name(text: str) -> str:
+    """A printed name folded for the OPEN-998 fall-backs (the same fold as `_fold_sql`)."""
+    text = unicodedata.normalize("NFC", text).lower()
+    for dash in _DASHES:
+        text = text.replace(dash, " ")
+    text = "".join(
+        _FOLD_TO[_FOLD_FROM.index(c)] if c in _FOLD_FROM else c
+        for c in unicodedata.normalize("NFC", text)
+    )
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _fold_sql(field: str) -> Func:
+    """`_fold_name` as a database expression over a column or related column."""
+    expr = Lower(F(field))
+    for dash in _DASHES:
+        expr = Func(expr, Value(dash), Value(" "), function="replace")
+    expr = Func(expr, Value(_FOLD_FROM), Value(_FOLD_TO), function="translate")
+    return Func(Func(expr, Value(r"\s+"), Value(" "), Value("g"), function="regexp_replace"), function="trim")
 
 
 def omnihash(obj: typing.Any) -> int:
@@ -797,6 +834,10 @@ class BaseImporter:
                     name_spec & before_start_spec
                 ).values("id", "current_role")
                 result_set = set([p["id"] for p in query_result])
+            # OPEN-998: still nobody: the same name under the folded spelling, then an extra middle word. Only when the
+            # exact lookups above found no one, so a name that matches today never changes.
+            if not result_set and name is not None:
+                result_set = self._resolve_name_fallback(name, common_spec, before_start_spec)
             if len(result_set) == 1:
                 result_id = result_set.pop()
             elif not result_set:
@@ -821,6 +862,52 @@ class BaseImporter:
             self.error(errmsg)
 
         return result_id
+
+    def _resolve_name_fallback(
+        self, name: str, window_spec: Q, before_start_spec: typing.Optional[Q]
+    ) -> typing.Set[str]:
+        """OPEN-998: for a printed name no seated person matches exactly (`iexact` on name, other name or family
+        name), the one person it fits under a fold or an extra middle word; an empty set when none, or when more than
+        one fits (never a guess). Same seats as the exact lookup: `window_spec`, then `before_start_spec`.
+
+        1. The fold (`_fold_name`: case, accents, hyphens and dashes read as spaces) of the printed name equals the
+           fold of the person's name, an other name or family name. "Faust Goudeau" fits Oletha Faust-Goudeau.
+        2. Only if (1) finds no one: a printed name of three or more words whose first word is the fold of one
+           person's given name and last word the fold of that person's family name. "Beryl Brown Piccolantonio"
+           fits Beryl Piccolantonio. Two people who fit leave it unmatched."""
+        folded = _fold_name(name)
+        if not folded:
+            return set()
+        words = folded.split(" ")
+        specs = [spec for spec in (window_spec, before_start_spec) if spec is not None]
+        # the fold over every seat window first, then (only if it found no one anywhere) the first and last word
+        for rule in (1, 2):
+            if rule == 2 and len(words) < 3:
+                break
+            for spec in specs:
+                if rule == 1:
+                    ids = set(
+                        Person.objects.annotate(
+                            fold_name=_fold_sql("name"),
+                            fold_family=_fold_sql("family_name"),
+                            fold_other=_fold_sql("other_names__name"),
+                        )
+                        .filter((Q(fold_name=folded) | Q(fold_family=folded) | Q(fold_other=folded)) & spec)
+                        .values_list("id", flat=True)
+                    )
+                else:
+                    ids = set(
+                        Person.objects.annotate(fold_given=_fold_sql("given_name"), fold_family=_fold_sql("family_name"))
+                        .filter(Q(fold_given=words[0]) & Q(fold_family=words[-1]) & spec)
+                        .values_list("id", flat=True)
+                    )
+                if ids:
+                    if len(ids) == 1:
+                        self.info("%s matched on its folded spelling or its first and last word", name)
+                        return ids
+                    self.info("%s fits %s people on its folded spelling: left unmatched", name, len(ids))
+                    return set()
+        return set()
 
     def _resolve_person_on_date(self, cache_key: _PersonCacheKey, date: str) -> typing.Optional[str]:
         """OPEN-767: of the people a session-wide match found for one name (two same-surname members
