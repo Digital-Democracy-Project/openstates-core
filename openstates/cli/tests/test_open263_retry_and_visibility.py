@@ -184,8 +184,12 @@ class TestFailedUploadIsRetryable:
         stuck = BillVersionDocument.objects.get(bill=bill, source_url=URL)
         assert stuck.raw_text == TEXT
 
+        # _make_bill's default jurisdiction is Alaska, whose PDFs are not read (OPEN-979), so a reader is given here
+        # as _patches() gives one; otherwise the second run would never reach the fetch that fails.
         with mock.patch(
             "openstates.cli.text_extract._fetch_bytes", side_effect=Exception("network blip")
+        ), mock.patch(
+            "openstates.cli.text_extract.get_extract_func", return_value=(lambda data, meta: "")
         ):
             second = archive_bill_versions(bill)
 
