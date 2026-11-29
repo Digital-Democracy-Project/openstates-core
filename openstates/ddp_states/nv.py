@@ -4,6 +4,88 @@ unchanged from the generic code that used to hold them).
 """
 
 import re
+import typing
+
+
+# ── Pre-diff text cleaning (OPEN-970) ───────────────────────────────────────────────────────────────────────────────
+
+
+# OPEN-970: Nevada's "As Enrolled" text is the printed enrolled PDF, while "As Introduced" and "Reprint <N>" are the
+# bill's body only, so every Enrolled comparison was mostly noise (the Nevada full-pipeline sample, 25 bills, 45 stored
+# comparisons, 23 of them ending at "As Enrolled": SB 7's "removes two rules" and SB 6's eight "Sections Modified"
+# were both inventions of this noise). Three shapes, all read on those texts:
+#   the front matter: an Enrolled text opens with a title page ("Senate Bill No. 7-Senator Cannizzaro", "CHAPTER....."
+#   or "FILE NUMBER.....", the title "AN ACT relating to ..."), the "Legislative Counsel's Digest:", the "EXPLANATION -
+#   Matter in bolded italics is new ..." line and, for a bill, "THE PEOPLE OF THE STATE OF NEVADA, REPRESENTED IN /
+#   SENATE AND ASSEMBLY, DO ENACT AS FOLLOWS:". Introduced and Reprint texts hold the same digest, with no heading, at
+#   the top, so the digest goes from both kinds: an Enrolled text from its title page to the enacting clause (or, for a
+#   resolution, to its first "RESOLVED" or "WHEREAS" line); any other text from its first line to its first
+#   "Section 1." / "Sec. 1." / "RESOLVED" / "WHEREAS" line, unless its first line is itself one of those or a numbered
+#   section (a bill with no digest starts at "Section 1." and is not cut) or that prefix never says "this bill" (or
+#   "this joint resolution"), which every digest in the sample does, so other pre-section text is kept;
+#   the page footers of the printed pages: the session line ("-  36th Special Session (2025)"), the page number
+#   ("-2-") and the end mark ("20   ~~~~~   25");
+#   indentation: every line is cut to its words and joined by one space (the printed text indents every section and
+#   subsection, the body-only texts do not), and blank lines go.
+# Every other line is kept with its words. A text whose front matter has no enacting clause and no "RESOLVED" or
+# "WHEREAS" line keeps it (nothing is guessed). The page footer shapes are the ones in the 36th Special Session; a
+# regular session's footer ("83rd Session (2025)") is matched by the same shape but was not seen.
+_NV_TITLE_PAGE_RE = re.compile(
+    r"\s*(?:Senate|Assembly)(?: Joint| Concurrent)? (?:Bill|Resolution) No\. [1-9]\d*\s*[–-]"
+)
+_NV_ENACTING_CLAUSE_RE = re.compile(r"\s*SENATE AND ASSEMBLY, DO ENACT AS FOLLOWS:\s*")
+_NV_PREAMBLE_RE = re.compile(r"\s*(?:RESOLVED|WHEREAS)\b")
+_NV_BODY_START_RE = re.compile(r"\s*(?:(?:Section|Sec\.) 1\.\s|RESOLVED\b|WHEREAS\b)")
+_NV_NUMBERED_SECTION_RE = re.compile(r"\s*(?:Section|Sec\.) [1-9]\d*(?:\.\d+)?\.\s")
+_NV_DIGEST_RE = re.compile(r"\bthis (?:bill|(?:joint |concurrent )?resolution)\b", re.IGNORECASE)
+_NV_FOOTER_RES = (
+    re.compile(r"\s*[–-]?\s*[1-9]\d*(?:st|nd|rd|th)(?: Special)? Session \(\d{4}\)\s*[–-]?\s*"),
+    re.compile(r"\s*[–-]\s*[1-9]\d*\s*[–-]\s*"),
+    re.compile(r"\s*\d+\s+~{3,}\s+\d+\s*"),
+)
+
+
+def _drop_nv_front_matter(lines: typing.List[str]) -> typing.List[str]:
+    """The lines without the title page and the digest (see the block comment above)."""
+    first = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if first is None:
+        return lines
+    if _NV_TITLE_PAGE_RE.match(lines[first]):
+        for i in range(first + 1, len(lines)):
+            if _NV_ENACTING_CLAUSE_RE.fullmatch(lines[i]):
+                return lines[i + 1 :]
+            if _NV_PREAMBLE_RE.match(lines[i]):
+                return lines[i:]
+        return lines
+    if _NV_BODY_START_RE.match(lines[first]) or _NV_NUMBERED_SECTION_RE.match(lines[first]):
+        return lines
+    for i in range(first + 1, len(lines)):
+        if _NV_BODY_START_RE.match(lines[i]):
+            # only a prefix that talks about "this bill" is a digest (all 51 such prefixes in the sample do)
+            return lines[i:] if _NV_DIGEST_RE.search(" ".join(lines[:i])) else lines
+    return lines
+
+
+def _clean_nv_text(text: str) -> str:
+    """Nevada-only cleaner, see the block comment above: the title page, the digest, the explanation and enacting
+    lines, the page footers, indentation and blank lines are dropped; every other line is kept with its words."""
+    kept = []
+    for line in _drop_nv_front_matter(text.split("\n")):
+        if line.strip() and not any(footer.fullmatch(line) for footer in _NV_FOOTER_RES):
+            kept.append(" ".join(line.split()))
+    return "\n".join(kept)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Nevada's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
+    return _clean_nv_text(prior_text), _clean_nv_text(raw_text)
 
 
 # ── Version rules ─────────────────────────────────────────────────────────────────────────────────────────────────────
