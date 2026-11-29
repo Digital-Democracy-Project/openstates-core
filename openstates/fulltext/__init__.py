@@ -15,6 +15,7 @@ from .common import (
     ExtractorFunc,
 )
 from .de import handle_delaware
+from .sc import handle_south_carolina_html
 from .ms import handle_mississippi_html
 
 
@@ -103,7 +104,13 @@ CONVERSION_FUNCTIONS = {
     "oh": {"application/pdf": extract_line_post_numbered_pdf},
     "or": {"application/pdf": extract_sometimes_numbered_pdf},
     "ok": {"application/pdf": extract_sometimes_numbered_pdf},
-    "sc": {"text/html": extract_from_p_tags_html},
+    "sc": {
+        # OPEN-977: struck-out words and the page's chrome left out (see fulltext/sc.py).
+        "text/html": handle_south_carolina_html,
+        # The scraper adds a Word copy beside the current page's HTML: the same text with the
+        # same strike/insert markup, so the archive reads the HTML only (as DE's .doc).
+        DOCX_MIMETYPE: DoNotDownload,
+    },
     "sd": {"text/html": extractor_for_elements_by_class("fullContent")},
     "tn": {"application/pdf": extract_simple_pdf},
     "ut": {"application/pdf": extract_line_numbered_pdf},
