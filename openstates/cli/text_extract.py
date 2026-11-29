@@ -4,6 +4,7 @@ import re
 import hashlib
 import difflib
 import typing
+import contextlib
 import sys
 import csv
 import datetime
@@ -57,7 +58,7 @@ from ..utils.version_ordering import (
     _DATE_ORDERED_JURISDICTIONS,
 )
 from openstates.exceptions import ScrapeError
-from openstates.ddp_states import state_rule_for_name
+from openstates.ddp_states import state_rule_for_name, state_values_by_name
 
 # OPEN-554: the per-state cleaners moved to openstates/ddp_states/<st>.py; their old names stay importable from here.
 from openstates.ddp_states.al import _clean_al_text  # noqa: F401
@@ -951,6 +952,9 @@ def _version_document_order(
     return sorted(rows, key=lambda row: (media_type(row), source_url(row)))
 
 
+# OPEN-971: the first two lines of every non-empty word comparison. Do not change the text: the website reads it.
+_WORD_DIFF_HEADER = ("--- words", "+++ words")
+
 # OPEN-967: words of unchanged text kept on each side of a change in the word-level comparison.
 _WORD_DIFF_CONTEXT = 8
 
@@ -962,13 +966,19 @@ def _word_diff(prior_text: str, raw_text: str) -> str:
     compares equal, and the words are matched with `difflib.SequenceMatcher` (autojunk off: with it on, words that
     repeat a lot in a bill, such as "the" and "shall", are ignored and a long text matches badly). Each change is
     printed as "-removed words" and "+added words" under an "@@ -a,b +c,d @@" header (positions and counts are in
-    words, so this is for reading, not a patch that can be applied), with `_WORD_DIFF_CONTEXT` unchanged words on each side as a " " line. Identical words give "" , as the
-    line diff does, so the same "nothing changed" tests hold."""
+    words, so this is for reading, not a patch that can be applied), with `_WORD_DIFF_CONTEXT` unchanged words on each
+    side as a " " line. OPEN-971: a non-empty comparison starts with the two `_WORD_DIFF_HEADER` lines, which mark it as
+    a word comparison. Identical words give "" (no header), as the line diff does, so the same "nothing changed" tests
+    hold."""
     prior_words = prior_text.split()
     raw_words = raw_text.split()
     matcher = difflib.SequenceMatcher(None, prior_words, raw_words, autojunk=False)
     out: list[str] = []
     for group in matcher.get_grouped_opcodes(_WORD_DIFF_CONTEXT):
+        if not out:
+            # OPEN-971: the marker that tells a stored word comparison from a line diff (whose headers are "--- " and
+            # "+++ "); readers (the website's label) match these two lines exactly. No change, no header: still "".
+            out.extend(_WORD_DIFF_HEADER)
         first, last = group[0], group[-1]
         old_len, new_len = last[2] - first[1], last[4] - first[3]
         # as unified_diff does: a side with no words starts at the word before (0 at the very top)
@@ -986,6 +996,22 @@ def _word_diff(prior_text: str, raw_text: str) -> str:
     return "\n".join(out)
 
 
+# OPEN-971: the states whose stored comparison is the word-level one, switched on one at a time by `WORDWISE_DIFF = True`
+# in the state's own file (openstates/ddp_states/<st>.py), as the other per-state switches are. No state sets it yet.
+_WORDWISE_JURISDICTIONS = frozenset(
+    name for name, flag in state_values_by_name("WORDWISE_DIFF").items() if flag
+)
+
+
+def _use_word_view(wordwise: typing.Optional[bool], jurisdiction_name: typing.Optional[str]) -> bool:
+    """OPEN-971: whether a comparison is the word view. An explicit `wordwise` (the `--wordwise` dry run, or a test)
+    decides; None leaves it to the state's `WORDWISE_DIFF` switch, which is off for every state unless its file says
+    so."""
+    if wordwise is not None:
+        return wordwise
+    return jurisdiction_name in _WORDWISE_JURISDICTIONS
+
+
 def _compare_texts(
     prior_text: str,
     raw_text: str,
@@ -994,15 +1020,16 @@ def _compare_texts(
     is_bill: bool,
     prior_media_type: typing.Optional[str],
     cur_media_type: str,
-    wordwise: bool = False,
+    wordwise: typing.Optional[bool] = None,
 ) -> str:
     """The stored comparison of `raw_text` against `prior_text`: the jurisdiction's pre-diff cleaning
     (`apply_prediff_cleaning`, OPEN-219) on local copies, then a unified diff. One function for the archiver,
     `recompute-diff-order` and its change list (OPEN-578).
 
-    OPEN-967: `wordwise=True` takes the word-level comparison (`_word_diff`) instead of the line diff. Only
-    `recompute-diff-order --wordwise` passes it, to measure and dry-run the change (OPEN-282); the archiver and every
-    other caller keep the line diff, so nothing stored changes until Ramon says go."""
+    OPEN-967: `wordwise=True` takes the word-level comparison (`_word_diff`) instead of the line diff.
+    OPEN-971: left as None, the state's `WORDWISE_DIFF` switch decides (`_use_word_view`), for the archiver and
+    `recompute-diff-order` alike so the two never disagree; off for every state, so nothing stored changes until a
+    state's file switches it on. `--wordwise` forces it for a dry run."""
     diff_prior_text, diff_raw_text = apply_prediff_cleaning(
         prior_text,
         raw_text,
@@ -1011,7 +1038,7 @@ def _compare_texts(
         prior_media_type=prior_media_type,
         cur_media_type=cur_media_type,
     )
-    if wordwise:
+    if _use_word_view(wordwise, jurisdiction_name):
         return _word_diff(diff_prior_text, diff_raw_text)
     return "\n".join(
         difflib.unified_diff(
@@ -1352,6 +1379,7 @@ def archive_bill_versions(
                 # OPEN-219: shared with recomputed_diffs_for_documents below. Applied to
                 # a local copy of each text, so the stored raw_text is untouched and every
                 # jurisdiction without a cleaner is byte-for-byte unchanged.
+                started = time.perf_counter()
                 diff_from_previous_version = _compare_texts(
                     prior_text,
                     raw_text,
@@ -1360,6 +1388,13 @@ def archive_bill_versions(
                     prior_media_type=prior_media_type,
                     cur_media_type=media_type,
                 )
+                if _use_word_view(None, jurisdiction_name):
+                    # OPEN-971: per comparison, so the biggest bills' timing on Fargate can decide whether a size
+                    # limit is needed. A state that is off prints nothing here.
+                    click.echo(
+                        f"word comparison {link.url}: {time.perf_counter() - started:.2f} s, "
+                        f"{len(diff_from_previous_version.encode())} bytes"
+                    )
                 # OPEN-539: the row whose text was just compared (the media type _diff_baseline chose).
                 diff_baseline_id = prior_id_by_media[prior_media_type]
 
@@ -1898,7 +1933,7 @@ def archive(state: str, session: str = None, n: int = None) -> None:
         sys.exit(1)
 
 
-def recompute_bill_diff_order(bill: typing.Any, wordwise: bool = False) -> dict[str, list]:
+def recompute_bill_diff_order(bill: typing.Any, wordwise: typing.Optional[bool] = None) -> dict[str, list]:
     """
     Recompute `diff_from_previous_version` for one bill's already-archived
     `BillVersionDocument` rows using `_version_sort_key()` ordering (OPEN-34), entirely from
@@ -1914,7 +1949,8 @@ def recompute_bill_diff_order(bill: typing.Any, wordwise: bool = False) -> dict[
     behavior for those. Callers decide whether to persist "changed" (see `recompute_diff_order`
     CLI command's --dry-run/--commit).
 
-    OPEN-967: `wordwise` takes the word-level comparison (`_word_diff`); see `_compare_texts`.
+    OPEN-967: `wordwise` takes the word-level comparison (`_word_diff`); see `_compare_texts` (OPEN-971: None, the
+    default, follows the state's switch).
     """
     from openstates.data.models import BillVersionDocument
 
@@ -1947,7 +1983,7 @@ def recomputed_diffs_for_documents(
     is_bill: bool,
     bill_identifier: str,
     current_versions: typing.Optional[set] = None,
-    wordwise: bool = False,
+    wordwise: typing.Optional[bool] = None,
 ) -> dict[str, list]:
     """The ordering-and-diffing half of `recompute_bill_diff_order`, split out (OPEN-211) so it
     can be exercised without a database -- it reads nothing but plain attributes off each
@@ -1978,7 +2014,12 @@ def recomputed_diffs_for_documents(
     OPEN-539: the result also has "baselines", a list of (doc, baseline_doc_or_None) for every document, in walk
     order: the document the recomputed comparison is taken against (the one `_diff_baseline` chose), None exactly
     when the recomputed comparison is None. Callers store `baseline_doc.id` as `diff_baseline_id` with the
-    comparison."""
+    comparison.
+
+    OPEN-971: the result also has "word_stats", a list of (doc, seconds, bytes) for each comparison made as the word
+    view (empty when the state is off and `wordwise` is not asked for): the time and output size per comparison."""
+    word_view = _use_word_view(wordwise, jurisdiction_name)
+    word_stats: list = []
     groups: dict[tuple, list] = {}
     for doc in docs:
         groups.setdefault((doc.version_note, doc.version_date), []).append(doc)
@@ -2040,6 +2081,7 @@ def recomputed_diffs_for_documents(
                 # both choose the baseline with the same _diff_baseline -- so the Michigan and
                 # Virginia cleaners' cross-media reflow branch stays unreachable from here,
                 # exactly as it is from the archive path.
+                started = time.perf_counter()
                 new_diff = _compare_texts(
                     prior_text,
                     doc.raw_text,
@@ -2047,8 +2089,10 @@ def recomputed_diffs_for_documents(
                     is_bill=is_bill,
                     prior_media_type=prior_media_type,
                     cur_media_type=doc.media_type,
-                    wordwise=wordwise,
+                    wordwise=word_view,
                 )
+                if word_view:
+                    word_stats.append((doc, time.perf_counter() - started, len(new_diff.encode())))
                 baseline_doc = prior_doc_by_media[prior_media_type]
             baselines.append((doc, baseline_doc))
             if new_diff != doc.diff_from_previous_version:
@@ -2062,7 +2106,7 @@ def recomputed_diffs_for_documents(
             prior_by_media.update(group_texts)
             prior_doc_by_media.update(group_docs)
 
-    return {"unchanged": unchanged, "changed": changed, "baselines": baselines}
+    return {"unchanged": unchanged, "changed": changed, "baselines": baselines, "word_stats": word_stats}
 
 
 def _baseline_changes(result: dict, *, diffs_written: bool) -> typing.Tuple[list, int]:
@@ -2169,6 +2213,11 @@ _COMPARISON_LIST_HEADER = [
 ]
 
 
+# OPEN-971: the word view's list has these four columns more, so the old comparison is on record and `--undo` can put
+# it back, and each comparison's time and output size are on record. A state that is off gets the list above, unchanged.
+_WORD_LIST_EXTRA = ["old_comparison_is_null", "old_comparison", "word_seconds", "word_bytes"]
+
+
 def _stored_comparison_source(doc: typing.Any, docs: list, jurisdiction_name: str, is_bill: bool) -> str:
     """OPEN-578: the ids of the documents of the same bill whose text reproduces `doc`'s stored comparison (the
     document it was made against; several when their texts clean to the same text), joined by ";", or "" when there is
@@ -2197,13 +2246,16 @@ def _stored_comparison_source(doc: typing.Any, docs: list, jurisdiction_name: st
     return ";".join(found)
 
 
-def _comparison_change_rows(bill: typing.Any, result: dict) -> list:
+def _comparison_change_rows(bill: typing.Any, result: dict, word_view: bool = False) -> list:
     """OPEN-578: `recompute-diff-order --list` without `--baseline-only`: one CSV row per document of `bill` whose
     stored comparison or `diff_baseline_id` the recompute would change. `comparison` is corrected, nulled, new or
     unchanged; the old baseline is the stored `diff_baseline_id` and, since comparisons stored before OPEN-539 name
     none, also every document whose text reproduces the stored comparison (`old_comparison_made_against`; for an
-    unchanged comparison whose baseline moves, both the old and the new baseline)."""
+    unchanged comparison whose baseline moves, both the old and the new baseline).
+
+    OPEN-971: with `word_view`, each row also carries `_WORD_LIST_EXTRA`."""
     jurisdiction_name = bill.legislative_session.jurisdiction.name
+    stats = {id(doc): (seconds, size) for doc, seconds, size in result.get("word_stats", [])}
     is_bill = bill.classification == ["bill"]
     new_diff = {id(doc): diff for doc, diff in result["changed"]}
     docs = [doc for doc, _ in result["baselines"]]
@@ -2236,6 +2288,16 @@ def _comparison_change_rows(bill: typing.Any, result: dict) -> list:
                 baseline_doc.version_date if baseline_doc is not None else "",
                 baseline_doc.media_type if baseline_doc is not None else "",
             ]
+            + (
+                [
+                    "1" if doc.diff_from_previous_version is None else "",
+                    doc.diff_from_previous_version or "",
+                    f"{stats[id(doc)][0]:.3f}" if id(doc) in stats else "",
+                    stats[id(doc)][1] if id(doc) in stats else "",
+                ]
+                if word_view
+                else []
+            )
         )
     return rows
 
@@ -2336,6 +2398,56 @@ def _stamp_baselines_only(
         click.secho(f"  change list: {list_path}", fg=color)
 
 
+def _jurisdiction_name_of(state: str) -> typing.Optional[str]:
+    """The jurisdiction's name for a postal code (`all` or an unknown code: None)."""
+    from openstates.metadata import lookup
+
+    try:
+        return lookup(abbr=state.upper()).name
+    except KeyError:
+        return None
+
+
+def _restore_comparisons(state: str, bills: typing.Any, undo_path: str, commit: bool) -> None:
+    """OPEN-971: `recompute-diff-order --undo FILE`, the way back from a word view commit: writes each listed
+    document's old comparison and old `diff_baseline_id` (both recorded in the committed `--list` file) back. A dry
+    run counts and writes nothing. A file naming a document outside the state (and session) is refused whole, so a list
+    cannot be applied to the wrong state. Nothing else on the document moves (`is_bill_version` follows its own rule)."""
+    from openstates.data.models import BillVersionDocument
+
+    # a word comparison of a big bill is megabytes in one CSV field
+    csv.field_size_limit(sys.maxsize)
+    try:
+        with open(undo_path, newline="") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+            columns = reader.fieldnames or []
+    except OSError as e:
+        raise click.ClickException(f"cannot read {undo_path}: {e}")
+    if not set(_COMPARISON_LIST_HEADER + _WORD_LIST_EXTRA) <= set(columns):
+        raise click.ClickException(f"{undo_path} is not a word-view `recompute-diff-order --list` file; nothing written")
+    ids = [int(row["doc_id"]) for row in rows]
+    with transaction.atomic():
+        docs = {
+            d.id: d
+            for d in BillVersionDocument.objects.select_for_update().filter(id__in=ids, bill__in=bills)
+        }
+        missing = sorted(set(ids) - set(docs))
+        if missing:
+            raise click.ClickException(
+                f"{undo_path} names documents that are not documents of this state and session "
+                f"(first: {missing[0]}); nothing written"
+            )
+        for row in rows:
+            doc = docs[int(row["doc_id"])]
+            doc.diff_from_previous_version = None if row["old_comparison_is_null"] else row["old_comparison"]
+            doc.diff_baseline_id = int(row["old_diff_baseline_id"]) if row["old_diff_baseline_id"] else None
+            if commit:
+                doc.save(update_fields=["diff_from_previous_version", "diff_baseline_id"])
+    mode = "COMMITTED" if commit else "DRY RUN"
+    click.secho(f"{state}: [{mode}] comparisons restored={len(rows)}", fg="green" if commit else "yellow")
+
+
 @main.command(
     help="recompute diff_from_previous_version for already-archived bill versions using the "
     "OPEN-34 ordering fix, instead of trusting original archive-time walk order (AC4)"
@@ -2365,15 +2477,17 @@ def _stamp_baselines_only(
     "--wordwise",
     is_flag=True,
     default=False,
-    help="OPEN-967: compare word by word, ignoring line wrapping, instead of line by line. For a dry run "
-    "(OPEN-282's measurement), refused with --commit until it is approved; nothing in the live archive path uses it",
+    help="OPEN-967: compare word by word, ignoring line wrapping, instead of line by line (the dry run for any "
+    "state, OPEN-282's measurement). With --commit (OPEN-971) only for a state whose WORDWISE_DIFF switch is on, so "
+    "the archiver and this command store the same view; it needs --list and --expect like every word-view commit",
 )
 @click.option(
     "--expect",
     type=int,
     default=None,
     help="with --baseline-only: abort before writing unless exactly this many documents would be "
-    "stamped (the agreed dry-run count)",
+    "stamped (the agreed dry-run count). With a word-view --commit (OPEN-971): unless exactly this many "
+    "comparisons would change; rolled back, nothing written",
 )
 @click.option(
     "--list",
@@ -2381,7 +2495,15 @@ def _stamp_baselines_only(
     default=None,
     help="write one CSV row per document whose diff_baseline_id would change (with --baseline-only, "
     "required with --commit); without --baseline-only (OPEN-578), one row per document whose stored "
-    "comparison or diff_baseline_id would change, with the old and new baseline",
+    "comparison or diff_baseline_id would change, with the old and new baseline. For the word view (OPEN-971) the "
+    "list also records each old comparison and each comparison's time and size, and is required with --commit",
+)
+@click.option(
+    "--undo",
+    "undo_path",
+    default=None,
+    help="OPEN-971: put back the old comparisons recorded in a committed word-view --list file (with --commit; "
+    "a dry run only counts)",
 )
 def recompute_diff_order(
     state: str,
@@ -2392,17 +2514,38 @@ def recompute_diff_order(
     wordwise: bool = False,
     expect: int = None,
     list_path: str = None,
+    undo_path: str = None,
 ) -> None:
+    name = _jurisdiction_name_of(state)
+    # OPEN-971: whether the comparisons this run makes are the word view (asked for, or the state's switch is on; for
+    # `all`, any state's)
+    word_view = bool(wordwise) or (
+        bool(_WORDWISE_JURISDICTIONS) if state == "all" else name in _WORDWISE_JURISDICTIONS
+    )
+    # the word view's commit discipline: a list that records the old comparisons, an agreed count
+    word_commit = commit and word_view and not (flags_only or baseline_only or undo_path)
+    if undo_path and (wordwise or flags_only or baseline_only or expect is not None or list_path):
+        raise click.ClickException("--undo puts back what a list records; it takes no other option but --commit")
+    if word_commit and state == "all":
+        # pm-review: once any state is on, a plain `all --commit` would otherwise become one mixed-state word commit
+        raise click.ClickException("a commit that stores the word view is one state at a time, not `all`; nothing written")
+    if wordwise and commit and not undo_path:
+        if name not in _WORDWISE_JURISDICTIONS and not (flags_only or baseline_only):
+            raise click.ClickException(
+                f"{state}: WORDWISE_DIFF is off for this state (openstates/ddp_states/{state.lower()}.py), so the archiver "
+                "would keep storing line comparisons beside the word ones; switch it on first. A dry run is fine; "
+                "nothing written"
+            )
+    if word_commit and not list_path:
+        raise click.ClickException("--commit of the word view needs --list FILE: that file records the old comparisons")
+    if word_commit and expect is None:
+        raise click.ClickException("--commit of the word view needs --expect N, the dry run's count of comparisons that change")
     if wordwise and (flags_only or baseline_only):
         raise click.ClickException("--wordwise changes the comparisons; --flags-only and --baseline-only leave them alone")
-    if wordwise and commit:
-        # OPEN-967: the archiver still writes line diffs, so a committed word diff would sit beside them; stored
-        # comparisons change only after OPEN-282's measurement and Ramon's go, in a change that also moves the archiver.
-        raise click.ClickException("--wordwise is a dry run only for now (OPEN-967/OPEN-282); nothing written")
     if baseline_only and flags_only:
         raise click.ClickException("--baseline-only and --flags-only each leave the other's column alone; pick one")
-    if expect is not None and not baseline_only:
-        raise click.ClickException("--expect goes with --baseline-only")
+    if expect is not None and not (baseline_only or word_view):
+        raise click.ClickException("--expect goes with --baseline-only or the word view")
     if list_path and flags_only:
         raise click.ClickException("--list lists comparisons; --flags-only leaves them alone")
     if baseline_only and commit and not list_path:
@@ -2435,6 +2578,10 @@ def recompute_diff_order(
     # command's job (correcting already-archived data), not archive()'s (fetching new data).
     bills = bills.filter(version_documents__isnull=False).distinct()
 
+    if undo_path:
+        _restore_comparisons(state, bills, undo_path, commit)
+        return
+
     if baseline_only:
         _stamp_baselines_only(state, bills, commit, expect, list_path)
         return
@@ -2455,62 +2602,81 @@ def recompute_diff_order(
     if list_path:
         change_list = open(f"{list_path}.partial" if commit else list_path, "w", newline="")
         change_writer = csv.writer(change_list)
-        change_writer.writerow(_COMPARISON_LIST_HEADER)
+        change_writer.writerow(_COMPARISON_LIST_HEADER + (_WORD_LIST_EXTRA if word_view else []))
     change_count = 0
     bill_count = 0
+    word_stats: list = []  # OPEN-971: (doc id, seconds, bytes) per word comparison, for the summary below
 
-    for bill in bills:
-        bill_count += 1
-        if flags_only:
-            # Every document goes through the flag loop below; no diff is computed or written.
-            result = {
-                "unchanged": list(
-                    BillVersionDocument.objects.filter(bill=bill).order_by("id")
-                ),
-                "changed": [],
-            }
-        else:
-            result = recompute_bill_diff_order(bill, wordwise=wordwise)
-            total_unchanged += len(result["unchanged"])
-            if change_list is not None:  # before a commit below sets the new values on the same objects
-                rows = _comparison_change_rows(bill, result)
-                change_writer.writerows(rows)
-                change_list.flush()
-                change_count += len(rows)
-        jurisdiction_name = bill.legislative_session.jurisdiction.name
-        fields_by_doc: dict[int, tuple] = {}
-        for doc, new_diff in result["changed"]:
-            if new_diff is None:
-                total_nulled += 1
-            else:
-                total_corrected += 1
-            if commit:
-                doc.diff_from_previous_version = new_diff
-                fields_by_doc[doc.id] = (doc, {"diff_from_previous_version"})
-        if not flags_only:
-            # OPEN-539: every comparison this run leaves stored names the document it was taken against.
-            for doc, old_id, new_id, _ in _baseline_changes(result, diffs_written=True)[0]:
-                baseline_changes.append((old_id, new_id))
-                if commit:
-                    doc.diff_baseline_id = new_id
-                    fields_by_doc.setdefault(doc.id, (doc, set()))[1].add("diff_baseline_id")
-        for doc in result["unchanged"] + [d for d, _ in result["changed"]]:
-            want = _is_bill_version(
-                jurisdiction_name, doc.version_note, bill.title, doc.raw_text
+    # OPEN-971: a word-view commit is one transaction over the state's documents, so a count that is not the agreed one
+    # (checked after the loop) rolls everything back; every other run writes as it always did.
+    with transaction.atomic() if word_commit else contextlib.nullcontext():
+        if word_commit:
+            list(
+                BillVersionDocument.objects.select_for_update()
+                .filter(bill__in=bills)
+                .values_list("id", flat=True)
             )
-            if not want:
-                flag_not_a_version += 1
-            if doc.is_bill_version is None:
-                flag_set += 1
-            elif doc.is_bill_version != want:
-                flag_changed += 1
+        for bill in bills:
+            bill_count += 1
+            if flags_only:
+                # Every document goes through the flag loop below; no diff is computed or written.
+                result = {
+                    "unchanged": list(
+                        BillVersionDocument.objects.filter(bill=bill).order_by("id")
+                    ),
+                    "changed": [],
+                }
             else:
-                continue
-            if commit:
-                doc.is_bill_version = want
-                fields_by_doc.setdefault(doc.id, (doc, set()))[1].add("is_bill_version")
-        for doc, fields in fields_by_doc.values():
-            doc.save(update_fields=sorted(fields))
+                result = recompute_bill_diff_order(bill, wordwise=True if wordwise else None)  # None: the state's switch
+                total_unchanged += len(result["unchanged"])
+                word_stats.extend((doc.id, seconds, size) for doc, seconds, size in result["word_stats"])
+                if change_list is not None:  # before a commit below sets the new values on the same objects
+                    rows = _comparison_change_rows(bill, result, word_view)
+                    change_writer.writerows(rows)
+                    change_list.flush()
+                    change_count += len(rows)
+            jurisdiction_name = bill.legislative_session.jurisdiction.name
+            fields_by_doc: dict[int, tuple] = {}
+            for doc, new_diff in result["changed"]:
+                if new_diff is None:
+                    total_nulled += 1
+                else:
+                    total_corrected += 1
+                if commit:
+                    doc.diff_from_previous_version = new_diff
+                    fields_by_doc[doc.id] = (doc, {"diff_from_previous_version"})
+            if not flags_only:
+                # OPEN-539: every comparison this run leaves stored names the document it was taken against.
+                for doc, old_id, new_id, _ in _baseline_changes(result, diffs_written=True)[0]:
+                    baseline_changes.append((old_id, new_id))
+                    if commit:
+                        doc.diff_baseline_id = new_id
+                        fields_by_doc.setdefault(doc.id, (doc, set()))[1].add("diff_baseline_id")
+            for doc in result["unchanged"] + [d for d, _ in result["changed"]]:
+                want = _is_bill_version(
+                    jurisdiction_name, doc.version_note, bill.title, doc.raw_text
+                )
+                if not want:
+                    flag_not_a_version += 1
+                if doc.is_bill_version is None:
+                    flag_set += 1
+                elif doc.is_bill_version != want:
+                    flag_changed += 1
+                else:
+                    continue
+                if commit:
+                    doc.is_bill_version = want
+                    fields_by_doc.setdefault(doc.id, (doc, set()))[1].add("is_bill_version")
+            for doc, fields in fields_by_doc.values():
+                doc.save(update_fields=sorted(fields))
+
+        if word_commit and expect != total_corrected + total_nulled:
+            change_list.close()  # the raise rolls the writes back, so the partial record is removed with them
+            os.remove(f"{list_path}.partial")
+            raise click.ClickException(
+                f"{total_corrected + total_nulled} comparisons would change, not the expected {expect}; "
+                "rolled back, nothing written"
+            )
 
     mode = "COMMITTED" if commit else "DRY RUN"
     if flags_only:
@@ -2529,6 +2695,16 @@ def recompute_diff_order(
     if not flags_only:
         click.secho(
             f"{state}: [{mode}] diff_baseline_id: {_baseline_counts_text(baseline_changes)}",
+            fg="green" if commit else "yellow",
+        )
+    if word_stats:
+        # OPEN-971: what the request note quotes, and what decides whether a size limit is ever needed
+        slowest = max(word_stats, key=lambda w: w[1])
+        biggest = max(word_stats, key=lambda w: w[2])
+        click.secho(
+            f"{state}: [{mode}] word comparisons={len(word_stats)} | seconds total={sum(w[1] for w in word_stats):.1f} "
+            f"max={slowest[1]:.2f} (document {slowest[0]}) | bytes total={sum(w[2] for w in word_stats)} "
+            f"max={biggest[2]} (document {biggest[0]})",
             fg="green" if commit else "yellow",
         )
     if change_list is not None:

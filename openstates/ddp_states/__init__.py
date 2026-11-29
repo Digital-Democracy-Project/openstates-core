@@ -16,6 +16,10 @@ applied by `relabel` alone so far. The labels two functions answer (OPEN-546):
 
 Both return the whole label list, and must give the same answer when called again on their own answer (the re-label
 pass refuses to write otherwise), so a second run, or a re-scrape of a re-labelled bill, changes nothing.
+
+A state can also switch on one flag (OPEN-971): ``WORDWISE_DIFF = True`` makes its stored comparison the word-level one
+(`text_extract._word_diff`, marked by the lines ``--- words`` / ``+++ words``) in the archiver and `recompute-diff-order`.
+No state sets it; absent means the line diff, as before.
 """
 
 import importlib

@@ -69,8 +69,18 @@ def compare(old, new, wordwise=True):
     )
 
 
+HEADER = ["--- words", "+++ words"]  # OPEN-971: the marker, read exactly by the website
+
+
+def hunks(diff):
+    """The comparison without its two marker lines (checked here, so every test below also pins them)."""
+    lines = diff.splitlines()
+    assert lines[:2] == HEADER
+    return lines[2:]
+
+
 def changed_lines(diff):
-    return [ln for ln in diff.splitlines() if ln[:1] in "+-"]
+    return [ln for ln in hunks(diff) if ln[:1] in "+-"]
 
 
 def test_a_re_wrapped_paragraph_is_no_change():
@@ -89,7 +99,7 @@ def test_the_right_the_next_draft_keeps_is_not_reported_removed():
 def test_a_few_changed_words_show_as_those_words_only():
     diff = compare(HB549_OLD, HB549_NEW)
     assert changed_lines(diff) == ["-twenty", "+thirty"]
-    assert diff.splitlines()[0].startswith("@@ -")
+    assert hunks(diff)[0].startswith("@@ -")
 
 
 def test_a_removed_sentence_is_shown_as_removed():
@@ -116,7 +126,7 @@ def test_a_changed_number_is_not_hidden_by_repeated_words():
 def test_context_is_eight_words_each_side():
     old = " ".join(f"w{i}" for i in range(100))
     new = old.replace("w50", "X50")
-    diff = compare(old, new).splitlines()
+    diff = hunks(compare(old, new))
     assert diff[0] == "@@ -43,17 +43,17 @@"
     assert diff[1] == " w42 w43 w44 w45 w46 w47 w48 w49"
     assert diff[2:4] == ["-w50", "+X50"]
@@ -126,19 +136,19 @@ def test_context_is_eight_words_each_side():
 def test_far_apart_changes_are_two_hunks():
     old = " ".join(f"w{i}" for i in range(200))
     new = old.replace("w20", "A").replace("w180", "B")
-    assert sum(1 for ln in compare(old, new).splitlines() if ln.startswith("@@")) == 2
+    assert sum(1 for ln in hunks(compare(old, new)) if ln.startswith("@@")) == 2
 
 
 def test_header_of_a_side_with_no_words_matches_unified_diff():
     # same convention as difflib.unified_diff: a side with no lines starts at 0
-    assert compare("", "one two").splitlines() == ["@@ -0,0 +1,2 @@", "+one two"]
-    assert compare("one two", "").splitlines() == ["@@ -1,2 +0,0 @@", "-one two"]
+    assert hunks(compare("", "one two")) == ["@@ -0,0 +1,2 @@", "+one two"]
+    assert hunks(compare("one two", "")) == ["@@ -1,2 +0,0 @@", "-one two"]
     assert line_diff("", "one two\n").splitlines()[2] == "@@ -0,0 +1 @@"
 
 
 def test_an_insert_at_the_very_top_and_very_end():
-    assert compare("b c", "a b c").splitlines() == ["@@ -1,2 +1,3 @@", "+a", " b c"]
-    assert compare("a b", "a b c").splitlines() == ["@@ -1,2 +1,3 @@", " a b", "+c"]
+    assert hunks(compare("b c", "a b c")) == ["@@ -1,2 +1,3 @@", "+a", " b c"]
+    assert hunks(compare("a b", "a b c")) == ["@@ -1,2 +1,3 @@", " a b", "+c"]
 
 
 def test_word_diff_of_identical_words_is_empty_string():
@@ -203,8 +213,8 @@ def test_the_command_refuses_wordwise_with_the_options_that_leave_comparisons_al
         assert "--wordwise changes the comparisons" in result.output
 
 
-def test_the_command_will_not_commit_a_word_diff_yet():
-    # refused before it opens the database, so nothing can be written
+def test_the_command_will_not_commit_a_word_diff_for_a_state_that_is_off():
+    # OPEN-971: refused before it opens the database, so nothing can be written
     result = CliRunner().invoke(recompute_diff_order, ["hi", "--wordwise", "--commit"])
     assert result.exit_code != 0
-    assert "dry run only" in result.output
+    assert "WORDWISE_DIFF is off" in result.output
