@@ -19,7 +19,7 @@ from openstates.fulltext.oregon import (
 
 import openstates.fulltext.oregon as _oregon
 
-_oregon.MARK_ENROLLED = "--enrolled" in sys.argv  # also mark the Enrolled papers (not the default)
+_oregon.MARK_ENROLLED = "--no-enrolled" not in sys.argv  # --no-enrolled: leave the Enrolled papers unmarked
 META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:or/government"}
 READ_OLD = without_bracketed_text(extract_sometimes_numbered_pdf)
 

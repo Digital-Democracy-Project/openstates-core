@@ -7,7 +7,8 @@ Fixtures are real pages of 2026R1 PDFs, each cut from the published file with Py
 * HB 4098, Introduced, page 2: "(d) ... (m)" paragraphs, each a bold letter and some bold words, a bold
   phrase that runs over a line break ("of a super- / vised financial institution.") and a deleted
   bracket right before it.
-* HB 4047, Enrolled, page 1: an Enrolled paper (cover prints "Enrolled"), all new sections in bold.
+* HB 4047, Enrolled, page 1: an Enrolled paper (cover prints "Enrolled"), all new sections in bold (marked
+  like every version; MARK_ENROLLED can switch that off).
 * HB 4010, Introduced, page 1: bracketed deletions beside bold new words.
 """
 
@@ -101,13 +102,15 @@ def test_a_deleted_bracket_beside_new_words_still_goes_and_new_words_are_wrapped
     assert "[shall]" not in marked and "[receipt" not in marked
 
 
-def test_an_enrolled_paper_gets_no_markers(monkeypatch):
+def test_an_enrolled_paper_is_marked_like_any_other_and_the_switch_turns_that_off(monkeypatch):
     data = _read("or_hb4047_enrolled_p1.pdf")
-    assert READ(data, META) == TODAY(data, META)
-    assert "**" not in READ(data, META)
-    monkeypatch.setattr(oregon, "MARK_ENROLLED", True)
-    assert "**" in READ(data, META)  # the switch works, and is the only thing holding the markers back
-    assert strip_bold_markers(READ(data, META)) == TODAY(data, META)
+    marked = READ(data, META)
+    assert "**SECTION" not in marked and "**" in marked
+    assert strip_bold_markers(marked) == TODAY(data, META)
+    assert "SECTION 1. **Section 2 of this 2026 Act is added to and made a part of ORS 441.015 to\n441.119.**" in marked
+    assert "Be It Enacted by the People of the State of Oregon:" in marked and "**Be It" not in marked
+    monkeypatch.setattr(oregon, "MARK_ENROLLED", False)
+    assert READ(data, META) == TODAY(data, META)  # the switch is the only thing that holds the markers back
 
 
 def test_a_text_that_already_holds_a_literal_marker_is_left_alone():
@@ -157,3 +160,19 @@ def test_only_9pt_bold_body_words_count_and_deleted_italic_words_are_not_in_the_
     assert "adopt" in new_law
     deleted = [w[0] for w in _pdf_words(_read("or_hb4010_introduced_p1.pdf"))]
     assert "[shall]" not in deleted and "must" in deleted  # the italic [shall] is a word the text has lost
+
+
+def test_clean_text_calls_exactly_one_underscored_cleaner_like_the_drift_check_reads_it():
+    # ddp-open-states check-jurisdiction-drift.py (ddp_states_cleaner_table) reads clean_text from the AST: exactly one
+    # underscored function called, and the manifest value is its name without the underscore.
+    import ast
+
+    path = Path(oregon.__file__).parent.parent / "ddp_states" / "or.py"
+    tree = ast.parse(path.read_text())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "clean_text")
+    called = {
+        inner.func.id
+        for inner in ast.walk(fn)
+        if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id.startswith("_")
+    }
+    assert called == {"_clean_or_text"}

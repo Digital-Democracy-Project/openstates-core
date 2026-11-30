@@ -1,7 +1,7 @@
 """OPEN-1045: the comparison of every consecutive pair of an Oregon bill's real versions (Introduced,
 A/B/C-Engrossed, Enrolled) is identical with and without the ** markers, through `apply_prediff_cleaning`.
 
-    python scripts/open1045_check_or_pairs.py <...sessions/2026R1/bills dir> [--enrolled]
+    python scripts/open1045_check_or_pairs.py <...sessions/2026R1/bills dir> [--no-enrolled]
 """
 import difflib
 import multiprocessing
@@ -13,7 +13,7 @@ from openstates.cli.text_extract import apply_prediff_cleaning
 from openstates.fulltext.common import extract_sometimes_numbered_pdf
 from openstates.fulltext.oregon import bold_marked, without_bracketed_text
 
-oregon.MARK_ENROLLED = "--enrolled" in sys.argv
+oregon.MARK_ENROLLED = "--no-enrolled" not in sys.argv
 META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:or/government"}
 ORDER = ["Introduced", "A_Engrossed", "B_Engrossed", "C_Engrossed", "Enrolled"]
 READ_OLD = without_bracketed_text(extract_sometimes_numbered_pdf)

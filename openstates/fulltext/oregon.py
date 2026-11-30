@@ -31,9 +31,9 @@ OPEN-1045: the new law a bill prints in bold is marked in the stored text with *
 new law is wrapped). `with_bold_markers` runs after the bracket reader, on the text it returns, and
 only INSERTS the two-character marker at word boundaries: stripping every "**" gives back exactly the
 text the reader gave before (`strip_bold_markers`; Oregon's `clean_text` does it before two versions
-are compared, so a marked Engrossed text and an unmarked Enrolled one compare on their words). New-law words are the bold 9pt body words of the
+are compared, so two marked versions, or a marked one against an unmarked stored one, compare on their words). New-law words are the bold 9pt body words of the
 PDF (NewCenturySchlbk-Bold), not the page headings (SECTION n., SUMMARY, A BILL FOR AN ACT, Be It
-Enacted ..., and the 7pt NOTE / LC lines). An Enrolled paper gets none (MARK_ENROLLED). They are lined
+Enacted ..., and the 7pt NOTE / LC lines). An Enrolled paper is marked like any other (MARK_ENROLLED, reversible). They are lined
 up with the text's words in order, and a word the text does not hold (a bold word inside a removed bracket, or a spacing difference) is simply left
 unmarked, never added. A marker runs over a line break only inside one paragraph: the next text line
 starts flush left (a paragraph's first line is indented in Oregon's layout, the PDF's geometry says so;
@@ -164,10 +164,11 @@ def _norm(word: str) -> str:
     return unicodedata.normalize("NFKC", word)
 
 
-# OPEN-1045 acceptance 3: an Enrolled paper gets no markers ("Enrolled PDFs (no bold)"). The premise is wrong
-# on the 2026R1 archive: every one of the 153 Enrolled PDFs prints new law in bold, like the earlier versions
-# (see the PR). The ticket's rule is followed; set this True to mark them too (the strip stays lossless).
-MARK_ENROLLED = False
+# OPEN-1045: Enrolled papers print new law in bold too (all 153 in the 2026R1 archive; the ticket first believed
+# they print none), so they are marked like every other version (Ramon, via the PM, 2026-11-30). One constant, and
+# reversible: set False and an Enrolled paper (cover prints "Enrolled") gets no markers; the strip is lossless
+# either way.
+MARK_ENROLLED = True
 
 
 def _is_enrolled(data: bytes) -> bool:
