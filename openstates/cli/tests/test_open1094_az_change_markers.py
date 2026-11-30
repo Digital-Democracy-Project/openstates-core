@@ -164,6 +164,35 @@ def test_the_header_forms_are_dropped_wherever_the_line_wraps(key, body):
     assert cleaned.lstrip().startswith(body)
 
 
+ENROLLED_HEADERS = [
+    "Be it enacted by the Legislature of the State of Arizona, with an amendment:",
+    "Be it\nenacted by the Legislature of the State of\nArizona, with an amendment:",
+    "Be it enacted by the Legislature of the State of Arizona, with amendments:",
+    "12 Be it enacted by the Legislature of the State of Arizona, with an amendment:",
+]
+
+
+@pytest.mark.parametrize("header", ENROLLED_HEADERS)
+def test_the_enrolled_header_form_is_dropped_like_the_plain_one(header):
+    # OPEN-1094 round 2: no stored Arizona document prints this form (0 of 9,186), but it is the same boilerplate line
+    cleaned = az._clean_az_text(header + "\nSection 1. Title 9, chapter 4 is amended.")
+    assert cleaned == "Section 1. Title 9, chapter 4 is amended."
+
+
+def test_the_plain_and_enrolled_headers_swap_is_not_a_change():
+    body = "\nSection 1. Title 9, chapter 4 is amended."
+    assert (
+        _changed("Be it enacted by the Legislature of the State of Arizona:" + body, ENROLLED_HEADERS[0] + body) == []
+    )
+
+
+def test_a_body_line_with_an_amendment_wording_is_kept():
+    text = (
+        "Section 1. Be it enacted by the Legislature of the State of Arizona, with an amendment: see the report.\nText."
+    )
+    assert "with an amendment: see the report" in az._clean_az_text(text)
+
+
 def test_the_header_swap_is_not_a_change():
     prior, raw = az.clean_text(
         HEADERS["21290"], HEADERS["126597"], is_bill=True, prior_media_type=None, cur_media_type="application/pdf"

@@ -185,7 +185,7 @@ def _reflow_paragraphs(text: str) -> str:
 # 2. drops the bracket and caret characters around the added words, which stay as plain words (like the introduced
 #    text that has no brackets), and any ** marker (see MARK_ADDED_WORDS below);
 # 3. drops the two header lines the same text prints before its body: "Be it enacted by the Legislature of the State of
-#    Arizona:" in a bill's own text and "The bill as proposed to be amended is reprinted as follows:" in an amendment
+#    Arizona:" in a bill's own text (also "..., with an amendment:", the Enrolled wording) and "The bill as proposed to be amended is reprinted as follows:" in an amendment
 #    (a resolution or memorial prints its own word for "bill"). The swap showed as a change in 1,698 of 3,060 stored
 #    comparisons (OPEN-1094). Either header may be wrapped over lines;
 # 4. then reflows the paragraphs as before (`_reflow_paragraphs`, OPEN-10).
@@ -211,7 +211,7 @@ _AZ_ADDED_SPAN = re.compile(r"\[([^\[\]]*)\]|" + _AZ_CARET_OPEN + "(.*?)" + _AZ_
 _AZ_MARKER_CHARS = re.compile(r"[\[\]]|" + _AZ_CARET_OPEN + "|" + _AZ_CARET_CLOSE)
 _AZ_HEADER_LINES = re.compile(
     r"^[ \t]*(?:[0-9]+[ \t]+)?(?:"
-    r"be\s+it\s+enacted\s+by\s+the\s+legislature\s+of\s+the\s+state\s+of\s+arizona:"
+    r"be\s+it\s+enacted\s+by\s+the\s+legislature\s+of\s+the\s+state\s+of\s+arizona(?:,\s+with\s+(?:an?\s+)?amendments?)?:"
     r"|the\s+(?:bill|resolution|memorial)\s+as\s+proposed\s+to\s+be\s+amended\s+is\s+reprinted\s+as\s+follows:"
     r")[ \t]*(?:\n|\Z)",
     re.I | re.M,
