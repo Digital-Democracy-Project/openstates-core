@@ -906,18 +906,20 @@ def test_a_file_pymupdf_cannot_open_is_an_extraction_error():
             _pdf(state)(b"%PDF-1.7\n" + b"\x00" * 64, META)
 
 
-def test_only_these_ten_states_read_pdfs_without_struck_text():
-    # Each of the five keeps its own text extractor underneath, and no other state's
+def test_only_these_eleven_states_read_pdfs_without_struck_text():
+    # Each of them keeps its own text extractor underneath, and no other state's
     # reader or media type changes.
     # (Washington's is wrapped twice: OPEN-580 takes the emptied "((" "))" marks out.)
     # Oregon's is wrapped too, but by its bracket reader (OPEN-600, test_or_bracketed.py): it
     # prints no strike line.
+    # Colorado's (OPEN-1043, test_co_struck.py) is a function of its own that also drops the page header.
     wrapped = {
         state: inspect.unwrap(funcs["application/pdf"])
         for state, funcs in CONVERSION_FUNCTIONS.items()
         if hasattr(funcs.get("application/pdf"), "__wrapped__") and state != "or"
     }
     assert wrapped == {
+        "co": extract_sometimes_numbered_pdf,  # OPEN-1043
         "ga": extract_sometimes_numbered_pdf,
         "id": extract_line_numbered_pdf,  # OPEN-895
         "la": extract_sometimes_numbered_pdf,
