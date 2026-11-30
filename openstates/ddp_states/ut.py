@@ -67,6 +67,9 @@ PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
     r"(house|senate) amendment [1-9]\d*"
     r"|comparison to (original bill|sub #[1-9]\d*)"
     r"|amended excerpts \d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}:\d+"
+    # OPEN-1091: a fiscal-note paper filed as a bill version (HB 190, 2026: "Dynamic Fiscal Note"), a PDF of the note, not
+    # the bill's text. The only such note among Utah's 762 distinct version notes (replica, 2026-11-30).
+    r"|dynamic fiscal note"
     r")\Z",
     re.IGNORECASE,
 )
