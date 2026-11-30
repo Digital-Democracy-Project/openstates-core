@@ -1959,3 +1959,29 @@ def test_hawaii_draft_rank_does_not_reach_other_states(note):
 )
 def test_note_stage_hawaii_draft_rule_does_not_widen(note):
     assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+# --- OPEN-1091: a fiscal-note paper filed as a bill version -------------------------------------------------
+
+
+def test_is_procedural_document_utah_dynamic_fiscal_note():
+    """HB 190 (2026) has a "Dynamic Fiscal Note" PDF stored as a version (the only such note among Utah's 762
+    distinct notes on the replica, 2026-11-30); it is not a bill version, so it does not sort after Enrolled."""
+    assert is_procedural_document("Utah", "Dynamic Fiscal Note") is True
+    assert is_procedural_document("Utah", "dynamic fiscal note") is True
+    # Real Utah version notes stay versions.
+    for note in ("Introduced", "Substitute #1", "Substitute #7", "Enrolled", "Amended 2/19/2026 13:02:338"):
+        assert is_procedural_document("Utah", note) is False
+    # Anchored, and Utah only.
+    assert is_procedural_document("Utah", "Dynamic Fiscal Note 2") is False
+    assert is_procedural_document("Utah", "Fiscal Note") is False
+    assert is_procedural_document("Virginia", "Dynamic Fiscal Note") is False
+
+
+def test_is_bill_version_utah_dynamic_fiscal_note():
+    """The stored flag (`BillVersionDocument.is_bill_version`) is what readers use: false for the fiscal-note paper,
+    true for the real versions."""
+
+    assert is_bill_version("Utah", "Dynamic Fiscal Note") is False
+    for note in ("Introduced", "Substitute #1", "Enrolled", "Amended 2/19/2026 13:02:338"):
+        assert is_bill_version("Utah", note) is True
