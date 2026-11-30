@@ -138,9 +138,10 @@ def readers():
 #      it begins with a subsection label "(1)", "(a)", "(A)", "(i)" and the line before it ends a sentence or list
 #      item (a period, semicolon or colon, or "and"/"or"). A label after a line that does not end that way is a
 #      reference that wrapped ("... under subsection" / "(3) of this section") and is joined. A line ending in a
-#      hyphen is joined to the next without a space, and the hyphen goes too when it is the printer's syllable break
-#      ("individ-" + "uals"), stays when the word is a compound (`_or_drops_wrap_hyphen`); the word is looked up in
-#      both texts of the comparison, because the two print a word's break in different places.
+#      hyphen is joined to the next without a space, and the hyphen goes too only on evidence that it is the printer's
+#      syllable break: the word printed whole, without the hyphen, in one of the two texts of the comparison, or split
+#      at two different places by the two (they wrap a word in different places), and never printed with the hyphen
+#      (`_or_known_words`, `_or_drops_wrap_hyphen`). Otherwise it stays.
 # Only a comparison with a plain-path printing (one that opens with the cover page) is cleaned: two numbered-path texts
 # already wrap alike and reflowing them measured worse (`_clean_or_text`). Every kept letter stays in its place: the
 # cleaned text, without white space and wrap hyphens, is a continuous run of the original's, with only the cover, the
@@ -152,6 +153,9 @@ _OR_ASSEMBLY_LINE = re.compile(r"\d+(?:st|nd|rd|th) OREGON LEGISLATIVE ASSEMBLY-
 # "CONCURRENT RESOLUTION" 10, "JOINT RESOLUTION" 2, "JOINT MEMORIAL" 1).
 _OR_PRINTED_TITLE = re.compile(
     r"(?:A BILL FOR AN ACT|AN ACT|CONCURRENT RESOLUTION|JOINT RESOLUTION|JOINT MEMORIAL)\b\s*"
+)
+_OR_MEASURE_NAME = re.compile(
+    r"(?:House|Senate) (?:Bill|Joint Resolution|Concurrent Resolution|Joint Memorial|Memorial|Resolution) \d+[A-Za-z]*"
 )
 _OR_CHAPTER_LINE = re.compile(r"CHAPTER \.+")
 _OR_PAGE_FOOTER = re.compile(r"Enrolled .+ \([A-Z]+ \d+[A-Z]*-[A-Z0-9]+\)\s+Page \d+")
@@ -190,6 +194,17 @@ def _or_signature_line(line: str) -> bool:
     )
 
 
+def _or_is_cover_paragraph(lines: typing.List[str]) -> bool:
+    """The paragraph that starts "Enrolled": the measure's name ("House Bill 4156") on its second line, then the
+    sponsors (3 to 9 lines on the 153 stored Enrolled papers, at most 12 here), and no line that opens the body."""
+    return (
+        3 <= len(lines) <= 12
+        and lines[0] == "Enrolled"
+        and bool(_OR_MEASURE_NAME.fullmatch(lines[1]))
+        and not any(_OR_NEW_PARAGRAPH.match(x) or x.startswith("Relating to") for x in lines[2:])
+    )
+
+
 def _or_cover_end(lines: typing.List[str]) -> int:
     """Index of the first line after the cover page, 0 when the text does not open with one."""
     i = 0
@@ -209,7 +224,7 @@ def _or_cover_end(lines: typing.List[str]) -> int:
 
     i, _ = paragraph(i)
     end, enrolled = paragraph(i)
-    if not enrolled or enrolled[0] != "Enrolled":
+    if not _or_is_cover_paragraph(enrolled):
         return 0
     while True:
         after, para = paragraph(end)
@@ -232,17 +247,42 @@ def _or_words(text: str) -> typing.Set[str]:
     return {w for w in (token.strip("\"'“”‘’()[].,;:") for token in text.split()) if w}
 
 
+def _or_wrap_words(text: str) -> typing.Dict[str, typing.Set[int]]:
+    """{word: where the text splits it at a line's end}: the word a hyphen at a line's end makes with the first word of
+    the next line ("expen-" + "ditures" gives "expenditures": {4})."""
+    lines = [x.split() for x in text.replace("\x0c", "\n").split("\n")]
+    lines = [x for x in lines if x]
+    splits: typing.Dict[str, typing.Set[int]] = {}
+    for line, following in zip(lines, lines[1:]):
+        head = line[-1].strip("\"'“”‘’([")
+        tail = following[0].rstrip(".,;:)]\"'“”‘’")
+        if head.endswith("-") and len(head) > 1 and tail:
+            splits.setdefault(head[:-1] + tail, set()).add(len(head) - 1)
+    return splits
+
+
+def _or_known_words(text: str, other: str) -> typing.Set[str]:
+    """The words either text prints whole, and the words the two split in different places at a line's end: a word
+    that cannot be split at its own hyphen in two ways is the printer's syllable break, so the hyphen is not part of
+    it (`_or_drops_wrap_hyphen`)."""
+    splits: typing.Dict[str, typing.Set[int]] = {}
+    for side in (_or_wrap_words(text), _or_wrap_words(other)):
+        for word, places in side.items():
+            splits.setdefault(word, set()).update(places)
+    return _or_words(text) | _or_words(other) | {word for word, places in splits.items() if len(places) > 1}
+
+
 def _or_drops_wrap_hyphen(before: str, line: str, known: typing.Set[str]) -> bool:
-    """Whether the hyphen that ends `before` is the printer's syllable break ("individ-" / "uals") and goes, or part of
-    the word ("out-" / "of-state") and stays. The printer breaks words at syllables far more often than a compound is
-    wrapped at its hyphen, so the word is looked up: printed with the hyphen somewhere in either text it keeps it,
-    printed without, it loses it, and a word printed nowhere else loses it too, except that a word with a hyphen of its
-    own ("cost-" / "of-service", "cost-of-" / "service") is a compound and keeps it."""
+    """Whether the hyphen that ends `before` is the printer's syllable break ("expen-" / "ditures") and goes, or part of
+    the word ("well-" / "being") and stays. It goes only on evidence: the word printed whole, without the hyphen, in
+    one of the two texts of the comparison (the other printing wrapped it somewhere else), or split at two different
+    places by the two (`_or_known_words`), and never with the hyphen. A word with no such evidence keeps its hyphen on both sides, which compares equal when both
+    wrapped it alike."""
     head = re.search(r"[^\s\"'“”‘’(\[]*\Z", before[:-1]).group(0)
     tail = re.match(r"[^\s.,;:)\]\"'“”‘’]*", line).group(0)
     if not head or not tail:
         return False
-    return "-" not in head + tail and head + "-" + tail not in known
+    return head + tail in known and head + "-" + tail not in known
 
 
 def _clean_or_side(text: str, known: typing.Set[str] = frozenset()) -> str:
@@ -289,7 +329,7 @@ def _clean_or_text(text: str, other: str = "") -> str:
     text, other = strip_bold_markers(text), strip_bold_markers(other)
     if not (_or_cover_end(text.split("\n")) or _or_cover_end(other.split("\n"))):
         return text
-    return _clean_or_side(text, _or_words(text) | _or_words(other))
+    return _clean_or_side(text, _or_known_words(text, other))
 
 
 def clean_text(

@@ -114,6 +114,19 @@ def test_the_cover_is_cut_only_when_the_text_opens_with_it():
     assert oregon._clean_or_side(odd).startswith("83rd OREGON")
 
 
+def test_a_cover_paragraph_that_holds_body_text_is_not_a_cover():
+    sponsors = "Sponsored by Representative X\n"
+    assert oregon._or_cover_end(COVER.split("\n")) > 0
+    # the body starts inside the "Enrolled" paragraph (a blank line lost in extraction): nothing is cut
+    merged = COVER.replace(sponsors + "\n\n", sponsors + "Relating to things;\n")
+    assert merged != COVER
+    assert oregon._or_cover_end(merged.split("\n")) == 0
+    assert oregon.clean_text(merged, merged, **KWARGS) == (merged, merged)
+    # no measure name on the second line, or a section opening inside the paragraph
+    assert oregon._or_cover_end(COVER.replace("House Bill 1", "Some text").split("\n")) == 0
+    assert oregon._or_cover_end(COVER.replace(sponsors, "SECTION 1. Text\n").split("\n")) == 0
+
+
 def test_the_signature_block_is_cut_only_when_everything_after_it_is_signature():
     sign = (
         "Passed by House March 3, 2026   Received by Governor:\n\n"
@@ -141,15 +154,24 @@ def test_a_label_starts_a_new_line_only_after_a_finished_item():
         assert oregon._clean_or_side("A wrapped\n" + line).split("\n")[0] == "A wrapped"
 
 
-def test_a_wrap_hyphen_goes_unless_the_word_is_a_compound():
+def test_a_wrap_hyphen_goes_only_on_evidence_that_it_is_the_printers():
     clean = oregon._clean_or_side
-    assert clean("an individ-\nuals right") == "an individuals right"
-    assert clean("a cost-\nof-service plan") == "a cost-of-service plan"  # the next fragment has a hyphen
+    # no evidence (the word is printed whole nowhere): the hyphen stays, a semantic hyphen is not erased
+    assert clean("a sense of well-\nbeing") == "a sense of well-being"
+    assert clean("an individ-\nuals right") == "an individ-uals right"
+    assert clean("a cost-\nof-service plan") == "a cost-of-service plan"
     assert clean("a cost-of-\nservice plan") == "a cost-of-service plan"
-    # the word printed with its hyphen elsewhere in either text keeps it
-    known = oregon._or_words("a non-profit group")
-    assert clean("a non-\nprofit group", known) == "a non-profit group"
-    assert clean("a non-\nprofit group") == "a nonprofit group"
+    # the word printed whole in the other text: the break goes
+    assert clean("on ex-\npenditures", {"expenditures"}) == "on expenditures"
+    # printed with the hyphen too: it is part of the word
+    assert clean("a non-\nprofit group", {"nonprofit", "non-profit"}) == "a non-profit group"
+    # the two texts split the word at different places: a syllable break, so the hyphen goes on both sides
+    known = oregon._or_known_words("the indi-\nviduals", "the individ-\nuals")
+    assert "individuals" in known
+    assert oregon._or_known_words("a well-\nbeing", "a well-\nbeing") == {"a", "well-", "being"}
+    got_prior, got_raw = oregon.clean_text("the individ-\nuals", COVER + "the indi-\nviduals\n", **KWARGS)
+    assert got_prior.split("\n")[-1] == got_raw.split("\n")[-1] == "the individuals"
+    assert oregon._or_words("a (non-profit) group,") == {"a", "non-profit", "group"}
 
 
 def test_clean_text_reads_the_hyphen_from_the_other_side_of_the_comparison():
