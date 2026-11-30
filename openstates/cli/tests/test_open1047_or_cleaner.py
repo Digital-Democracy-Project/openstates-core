@@ -174,6 +174,32 @@ def test_a_wrap_hyphen_goes_only_on_evidence_that_it_is_the_printers():
     assert oregon._or_words("a (non-profit) group,") == {"a", "non-profit", "group"}
 
 
+def test_a_compound_with_several_hyphens_wrapped_at_different_ones_keeps_all_of_them():
+    # "state-of-the-art" split at its first and at its second hyphen joins to two DIFFERENT strings ("state-ofthe-art",
+    # "state-of-theart"), so the two-places rule never fires on it: every real hyphen stays
+    prior = "a state-of-\nthe-art plan"
+    raw = COVER + "a state-of-the-\nart plan\n"
+    known = oregon._or_known_words(prior, raw)
+    assert "state-ofthe-art" not in known and "state-of-theart" not in known
+    got_prior, got_raw = oregon.clean_text(prior, raw, **KWARGS)
+    assert got_prior.split("\n")[-1] == got_raw.split("\n")[-1] == "a state-of-the-art plan"
+
+
+def test_a_hyphen_only_change_that_lands_on_a_line_end_is_hidden_when_nothing_else_shows_the_hyphenated_form():
+    # The one accepted false negative (OPEN-1047): the earlier printing wraps "well-" / "being" and the later one prints
+    # "wellbeing" whole, and neither text prints "well-being" anywhere else. That is the same evidence as a printer's
+    # syllable break, so the two compare equal. If either text prints "well-being" whole, the hyphen is a real one.
+    prior = "a sense of well-\nbeing"
+    raw = COVER + "a sense of wellbeing\n"
+    got_prior, got_raw = oregon.clean_text(prior, raw, **KWARGS)
+    assert got_prior.split("\n")[-1] == got_raw.split("\n")[-1] == "a sense of wellbeing"
+    prior = "well-being is one aim. a sense of well-\nbeing"
+    raw = COVER + "a sense of wellbeing\n"
+    got_prior, got_raw = oregon.clean_text(prior, raw, **KWARGS)
+    assert got_prior.split("\n")[-1] == "a sense of well-being"  # the hyphen stays: the text prints it whole elsewhere
+    assert got_raw.split("\n")[-1] == "a sense of wellbeing"
+
+
 def test_clean_text_reads_the_hyphen_from_the_other_side_of_the_comparison():
     prior = "A BILL FOR AN ACT\nThe limitation on expenditures is set."
     raw = COVER + "The limitation on ex-\npenditures is set.\n"
