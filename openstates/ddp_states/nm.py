@@ -42,7 +42,12 @@ _NM_HEADER_LINE_RES = tuple(
 )
 _NM_INTRODUCED_BY = re.compile(r"INTRODUCED BY\b.*")
 # The line that ends the sponsor lines: the bill's type ("AN ACT", "A MEMORIAL", "A JOINT RESOLUTION", "A JOINT
-# MEMORIAL", "A RESOLUTION"). Without one within the next eight lines, only the "INTRODUCED BY" line is dropped.
+# MEMORIAL", "A RESOLUTION"). Read on all 1,113 stored New Mexico documents (Mac replica, 2026-11-30): 816 print
+# "INTRODUCED BY", and the title line is 2 to 5 lines below it in 811 of them (571 at 2, 218 at 3, 20 at 4, 2 at 5).
+# The other five are not bills' texts as printed here: 3 "Amendments in Context" papers (not versions, OPEN-637) and
+# the two General Appropriation Acts (HB 133, SB 228), which print no "AN ACT" line at all, so a search with no limit
+# would take the whole bill for a sponsor list. Without a title line within the next eight lines (the limit leaves
+# room above the longest of 5), only the "INTRODUCED BY" line is dropped and the sponsor names stay in the comparison.
 _NM_TITLE_LINE = re.compile(r"AN ACT|A (?:JOINT )?(?:MEMORIAL|RESOLUTION)")
 _NM_TAG_AT_END = re.compile(r"\s{2,}(?:[A-Z]+/)?[A-Z]{1,4} ?\d+[A-Z]?(?:/[A-Za-z]+)*$")
 

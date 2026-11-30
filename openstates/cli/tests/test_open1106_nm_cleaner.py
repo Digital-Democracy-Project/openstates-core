@@ -139,3 +139,13 @@ def test_introduced_by_with_no_title_line_close_by_does_not_swallow_the_text():
     text = "INTRODUCED BY\n" + "".join(f"Body line {w}.\n" for w in words) + "AN ACT\n"
     cleaned = nm._clean_nm_text(text)
     assert cleaned.startswith("Body line alpha.\n") and "Body line lambda." in cleaned
+
+
+def test_the_sponsor_block_ends_at_a_title_line_up_to_eight_lines_below_and_not_beyond():
+    def text(sponsor_lines):
+        return "INTRODUCED BY\n" + "".join(f"Sponsor {n}\n" for n in range(sponsor_lines)) + "AN ACT\nBody.\n"
+
+    # title at 8 lines below "INTRODUCED BY": the whole block goes
+    assert nm._clean_nm_text(text(7)) == "AN ACT Body."
+    # title at 9 lines below: the limit is hit, only "INTRODUCED BY" goes, the sponsor names stay
+    assert nm._clean_nm_text(text(8)).startswith("Sponsor 0 ")
