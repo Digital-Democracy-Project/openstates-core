@@ -8,7 +8,6 @@ every first version the bold word / run counts.
 """
 import json
 import multiprocessing
-import re
 import sys
 from pathlib import Path
 

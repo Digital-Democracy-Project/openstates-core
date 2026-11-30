@@ -36,7 +36,6 @@ def READ(data, metadata):
     return strip_bold_markers(REGISTERED(data, metadata))
 
 
-
 def _read(name: str) -> bytes:
     return (TESTDATA / name).read_bytes()
 
