@@ -101,7 +101,27 @@ def readers():
     """Oregon's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext.common import extract_sometimes_numbered_pdf
-    from openstates.fulltext.oregon import without_bracketed_text
+    from openstates.fulltext.oregon import with_bold_markers, without_bracketed_text
     # OPEN-600: the words a bill deletes from current law, printed [italic and bracketed], are
     # left out (see fulltext/oregon.py).
-    return {"application/pdf": without_bracketed_text(extract_sometimes_numbered_pdf)}
+    # OPEN-1045: the words a bill adds, printed in bold, are wrapped in ** (the markers are only added, and
+    # `clean_text` takes them out again before two versions are compared).
+    return {"application/pdf": with_bold_markers(without_bracketed_text(extract_sometimes_numbered_pdf))}
+
+
+# ── Pre-diff cleaning (OPEN-1045) ────────────────────────────────────────────────────────────────────────────────────
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Oregon's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`): the ** new-law markers
+    come out, so a marked Engrossed text and an Enrolled one (no markers) compare on their words."""
+    from openstates.fulltext.oregon import strip_bold_markers
+
+    return strip_bold_markers(prior_text), strip_bold_markers(raw_text)

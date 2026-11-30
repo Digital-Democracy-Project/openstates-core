@@ -22,12 +22,19 @@ import pytest
 
 from openstates.fulltext import CONVERSION_FUNCTIONS
 from openstates.fulltext.common import extract_sometimes_numbered_pdf
-from openstates.fulltext.oregon import drop_bracketed, upright_brackets
+from openstates.fulltext.oregon import drop_bracketed, strip_bold_markers, upright_brackets
 from openstates.fulltext.utils import pdfdata_to_text
 
 TESTDATA = Path(__file__).parent / "testdata"
 META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:or/government"}
-READ = CONVERSION_FUNCTIONS["or"]["application/pdf"]
+REGISTERED = CONVERSION_FUNCTIONS["or"]["application/pdf"]
+
+
+def READ(data, metadata):
+    # OPEN-1045 wraps the new law in ** on top of this reader (tests in test_or_bold.py); these tests are about
+    # the words, so the markers come out.
+    return strip_bold_markers(REGISTERED(data, metadata))
+
 
 
 def _read(name: str) -> bytes:
@@ -160,6 +167,7 @@ def test_unreadable_pdf_with_brackets_is_an_error():
 
 
 def test_oregon_reads_its_own_extractor_without_the_strike_reader():
-    # Oregon prints no strike line: only the bracket reader wraps its usual PDF extractor.
-    assert READ.__wrapped__ is extract_sometimes_numbered_pdf
+    # Oregon prints no strike line: the bracket reader (and, since OPEN-1045, the bold marker on top of it)
+    # wraps its usual PDF extractor.
+    assert REGISTERED.__wrapped__.__wrapped__ is extract_sometimes_numbered_pdf
     assert set(CONVERSION_FUNCTIONS["or"]) == {"application/pdf"}
