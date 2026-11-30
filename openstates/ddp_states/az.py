@@ -172,6 +172,75 @@ def _reflow_paragraphs(text: str) -> str:
     return "\n".join(out)
 
 
+# ── Change markers in amendment documents (OPEN-1094) ────────────────────────────────────────────────────────────────
+#
+# Arizona's committee, floor and conference-committee amendment PDFs print every change inside brackets: each PDF's own
+# legend says "[GREEN UNDERLINING IN BRACKETS] indicates text added" and "[GREEN STRIKEOUT IN BRACKETS] indicates text
+# removed" ("<<Green carets>>" and "<<Green strikeout in carets>>" are the same pair for a whole section). The brackets
+# do not say which; only the drawn rule does (a thin line through the word, or under it). The PDF reader
+# (`readers()` below) now takes out the struck characters with Alabama's rule, which leaves the added words in their
+# brackets and a "[   ]" shell where a struck span was. This cleaner then, before the comparison:
+#
+# 1. drops the empty shells ("[ ]", "<< >>"), with the spaces just before them, so "word [ ]." reads "word.";
+# 2. drops the bracket and caret characters around the added words, which stay as plain words (like the introduced
+#    text that has no brackets), and any ** marker (see MARK_ADDED_WORDS below);
+# 3. drops the two header lines the same text prints before its body: "Be it enacted by the Legislature of the State of
+#    Arizona:" in a bill's own text (also "..., with an amendment:", the Enrolled wording) and "The bill as proposed to be amended is reprinted as follows:" in an amendment
+#    (a resolution or memorial prints its own word for "bill"). The swap showed as a change in 1,698 of 3,060 stored
+#    comparisons (OPEN-1094). Either header may be wrapped over lines;
+# 4. then reflows the paragraphs as before (`_reflow_paragraphs`, OPEN-10).
+#
+# The text, spacing aside, loses nothing but those characters, the shells and the two headers. HTML copies have no
+# brackets and are changed only by the headers.
+
+# New law is wrapped in ** in the stored text, as Oregon's (OPEN-1045, fulltext/oregon.py MARK) and Colorado's are: one
+# syntax, the markers come out again before two versions are compared (Ramon, 2026-11-30, OPEN-1094). Off by default:
+# the constant may only be switched on after AGENTS-292 (the LegBot test of marked text) passes or Ramon waives it in
+# writing. Off: the stored text has the added words in their brackets, as the PDF prints them. On: `readers()` below
+# replaces each bracketed added span by its words wrapped in ** (one pair per line of the span) and drops the empty
+# shells; struck words are already gone by then, so a bracket still holding words is an added span. Either way
+# `_clean_az_text` takes the markers (and any bracket still there) out before the comparison.
+MARK_ADDED_WORDS = False
+_MARK = "**"
+
+# Some PDFs print the carets in another encoding, which the reader gives as "≤≤" and "≥≥" (27 stored documents).
+_AZ_CARET_OPEN = r"(?:<<|≤≤)"
+_AZ_CARET_CLOSE = r"(?:>>|≥≥)"
+_AZ_EMPTY_SHELL = re.compile(r"[ \t]*(?:\[\s*\]|" + _AZ_CARET_OPEN + r"\s*" + _AZ_CARET_CLOSE + ")")
+_AZ_ADDED_SPAN = re.compile(r"\[([^\[\]]*)\]|" + _AZ_CARET_OPEN + "(.*?)" + _AZ_CARET_CLOSE, re.S)
+_AZ_MARKER_CHARS = re.compile(r"[\[\]]|" + _AZ_CARET_OPEN + "|" + _AZ_CARET_CLOSE)
+_AZ_HEADER_LINES = re.compile(
+    r"^[ \t]*(?:[0-9]+[ \t]+)?(?:"
+    r"be\s+it\s+enacted\s+by\s+the\s+legislature\s+of\s+the\s+state\s+of\s+arizona(?:,\s+with\s+(?:an?\s+)?amendments?)?:"
+    r"|the\s+(?:bill|resolution|memorial)\s+as\s+proposed\s+to\s+be\s+amended\s+is\s+reprinted\s+as\s+follows:"
+    r")[ \t]*(?:\n|\Z)",
+    re.I | re.M,
+)
+
+
+def _wrap_added(match: "re.Match[str]") -> str:
+    inner = match.group(1) if match.group(1) is not None else match.group(2)
+    return "\n".join(f"{_MARK}{part.strip()}{_MARK}" if part.strip() else part for part in inner.split("\n"))
+
+
+def _marked_added_words(text: str) -> str:
+    """`text` with each bracketed added span wrapped in ** (empty shells dropped), when MARK_ADDED_WORDS is on; a
+    text that already holds a literal ** is left as it is, so the strip stays lossless."""
+    if not MARK_ADDED_WORDS or _MARK in text:
+        return text
+    return _AZ_ADDED_SPAN.sub(_wrap_added, _AZ_EMPTY_SHELL.sub("", text))
+
+
+def _clean_az_text(text: str) -> str:
+    """Arizona-only cleaner, see the block comment above: the ** markers, the empty change-marker shells, the marker
+    characters and the two header lines are dropped, then the paragraphs are reflowed."""
+    text = text.replace(_MARK, "")
+    text = _AZ_EMPTY_SHELL.sub("", text)
+    text = _AZ_HEADER_LINES.sub("", text)
+    text = _AZ_MARKER_CHARS.sub("", text)
+    return _reflow_paragraphs(text)
+
+
 def clean_text(
     prior_text: str,
     raw_text: str,
@@ -181,8 +250,8 @@ def clean_text(
     cur_media_type: str,
 ) -> typing.Tuple[str, str]:
     """Arizona's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-554: moved unchanged
-    from that function's per-state if-chain)."""
-    return _reflow_paragraphs(prior_text), _reflow_paragraphs(raw_text)
+    from that function's per-state if-chain; OPEN-1094: the change markers and the two header lines go first)."""
+    return _clean_az_text(prior_text), _clean_az_text(raw_text)
 
 
 # ── Version rules (moved unchanged from openstates/utils/version_ordering.py, OPEN-554) ─────────────────────────────
@@ -191,12 +260,23 @@ def clean_text(
 PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\A(house|senate) - .+\bfailed( \(\d+\))?\Z", re.IGNORECASE)
 
 
+def _with_added_markers(extract):
+    """`extract`, then the added words wrapped in ** when MARK_ADDED_WORDS is on (read at call time)."""
+
+    def read(data, metadata):
+        return _marked_added_words(extract(data, metadata))
+
+    read.__wrapped__ = extract
+    return read
+
+
 # ── Reader choice (moved unchanged from openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS, OPEN-554) ────────────
 
 
 def readers():
     """Arizona's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
+    from openstates.fulltext.al import read_without_struck_text
     from openstates.fulltext.common import extract_sometimes_numbered_pdf, extractor_for_elements_by_class
     return {
         "text/html": extractor_for_elements_by_class("WordSection2"),
@@ -212,5 +292,9 @@ def readers():
         # raw_text="" -> is_error=True; that's an honest signal (OCR is future work, see
         # `dc`'s textract_extractor precedent), not a regression -- the raw PDF itself is
         # now preserved either way, which DoNotDownload never did.
-        "application/pdf": extract_sometimes_numbered_pdf,
+        #
+        # OPEN-1094: a bracketed change is struck (a drawn rule through the word) or added (a rule under it), and the
+        # brackets say which of the two only by that rule, so the struck characters are removed with Alabama's rule
+        # (fulltext/al.py, OPEN-530), the same reader as Louisiana's and Georgia's. `_clean_az_text` does the rest.
+        "application/pdf": _with_added_markers(read_without_struck_text(extract_sometimes_numbered_pdf)),
     }

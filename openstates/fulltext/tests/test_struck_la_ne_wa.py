@@ -918,6 +918,7 @@ def test_only_these_ten_states_read_pdfs_without_struck_text():
         if hasattr(funcs.get("application/pdf"), "__wrapped__") and state != "or"
     }
     assert wrapped == {
+        "az": extract_sometimes_numbered_pdf,  # OPEN-1094 (also wrapped by its added-word marker, off by default)
         "ga": extract_sometimes_numbered_pdf,
         "id": extract_line_numbered_pdf,  # OPEN-895
         "la": extract_sometimes_numbered_pdf,
