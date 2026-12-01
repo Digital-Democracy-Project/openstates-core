@@ -91,6 +91,14 @@ from .common import ExtractorFunc, Metadata, extract_line_numbered_pdf
 # (2026-11-26, all 1,295 local Wyoming PDFs of 2026, scripts/open560_compare_struck_text.py wy):
 # 230 lose struck text, no stored text gains a character, no rule at 0.6 or higher removes
 # anything, no errors.
+#
+# OPEN-1173: Rhode Island draws the same thin rule through removed words and an underline under
+# inserted words, and publishes only PDFs (HB 8482: "not more than fifteen (15) thirty (30)
+# years", where "fifteen (15)" is struck). Its strike sits inside the same band, so the same reader
+# is reused unchanged: every one of 63,646 removed runs sits at 0.55 of the span's height. Whole-archive
+# comparison (2026-12-01, all 6,389 PDFs of the local Rhode Island archive, 2026, which holds the replica's 3,378, scripts/open560_compare_struck_text.py
+# ri): 2,239 lose struck text, no stored text gains a character, no rule at 0.6 or higher removes anything,
+# no thin rule crosses text at 0.6 to 0.8, no errors.
 _RULE_MAX_HEIGHT = 2.0
 _STRIKE_LOW = 0.35
 _STRIKE_HIGH = 0.7
