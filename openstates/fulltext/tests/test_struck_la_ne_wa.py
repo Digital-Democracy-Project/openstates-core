@@ -80,6 +80,16 @@ reused unchanged. Pages cut and font-subset as above, from the 2026 Introduced P
 * Wyoming HB 166, page 4: "marihuana" struck before the new "marijuana"; the page that adds "(ii) Marijuana."
   to Schedule III.
 * Wyoming HB 166, page 8: nothing struck.
+
+OPEN-1173 adds Rhode Island (`extract_sometimes_numbered_pdf` underneath). Rhode Island draws a thin line
+through removed words and under inserted words; the reader is reused unchanged. Pages cut and font-subset as
+above, from the 2026 PDFs on webserver.rilegislature.gov:
+
+* Rhode Island HB 8482, page 2: "fifteen (15)" struck beside the new "thirty (30)" ("not more than fifteen (15)
+  thirty (30) years", the line LegBot can describe backwards), "ten" beside "twenty thousand dollars", and
+  "five (5)" beside "ten (10)".
+* Rhode Island HB 7255, page 1: one struck word ("and" before "associate directors").
+* Rhode Island HB 7429, page 1: new law underlined, nothing struck.
 """
 
 import difflib
@@ -899,14 +909,50 @@ def test_a_nevada_page_with_nothing_struck_is_read_exactly_as_before():
     assert _pdf("nv")(data, META) == extract_sometimes_numbered_pdf(data, META)
 
 
+def test_rhode_island_hb8482_reads_the_new_words_only():
+    data = _read("ri_h8482_p2.pdf")
+    old = "\n".join(_lines(extract_sometimes_numbered_pdf(data, META)))
+    new = "\n".join(_lines(_pdf("ri")(data, META)))
+    assert "not more than fifteen (15) thirty (30) years" in old  # the defect the ticket reports
+    assert "fifteen" not in new
+    assert "and for not more than thirty (30) years," in new
+    assert "ten thousand dollars ($10,000) twenty" in old
+    assert "($10,000)" not in new
+    assert "twenty thousand dollars ($20,000)" in new.replace("\n", " ")
+    # Characters are only taken out, never added (spacing aside).
+    rest = iter(old.replace(" ", "").replace("\n", ""))
+    assert all(ch in rest for ch in new.replace(" ", "").replace("\n", ""))
+
+
+def test_rhode_island_hb7255_loses_its_one_struck_word_and_nothing_else():
+    # The only struck word on the page is the "and" before "associate directors".
+    data = _read("ri_h7255_p1.pdf")
+    old = _lines(extract_sometimes_numbered_pdf(data, META))
+    new = _lines(_pdf("ri")(data, META))
+    assert len(old) == len(new)
+    changed = [(o, n) for o, n in zip(old, new) if o != n]
+    assert changed == [
+        (
+            "(adult services), assistant deputy director, chief of inspection, and associate directors, correctional",
+            "(adult services), assistant deputy director, chief of inspection, associate directors, correctional",
+        )
+    ]
+
+
+def test_a_rhode_island_page_with_only_underlines_is_read_exactly_as_before():
+    data = _read("ri_h7429_p1.pdf")
+    assert without_struck_text(data) is data
+    assert _pdf("ri")(data, META) == extract_sometimes_numbered_pdf(data, META)
+
+
 def test_a_file_pymupdf_cannot_open_is_an_extraction_error():
     # As for Alabama: no quiet fallback that would bring the struck words back.
-    for state in ("ga", "id", "la", "nc", "nd", "ne", "nv", "wa", "wy"):
+    for state in ("ga", "id", "la", "nc", "nd", "ne", "nv", "ri", "wa", "wy"):
         with pytest.raises(Exception):
             _pdf(state)(b"%PDF-1.7\n" + b"\x00" * 64, META)
 
 
-def test_only_these_ten_states_read_pdfs_without_struck_text():
+def test_only_these_states_read_pdfs_without_struck_text():
     # Each of the five keeps its own text extractor underneath, and no other state's
     # reader or media type changes.
     # (Washington's is wrapped twice: OPEN-580 takes the emptied "((" "))" marks out.)
@@ -927,6 +973,7 @@ def test_only_these_ten_states_read_pdfs_without_struck_text():
         "nd": extract_sometimes_numbered_pdf,
         "ne": extract_sometimes_numbered_pdf,
         "nv": extract_sometimes_numbered_pdf,
+        "ri": extract_sometimes_numbered_pdf,  # OPEN-1173
         "wa": extract_line_numbered_pdf,
         "wy": extract_sometimes_numbered_pdf,  # OPEN-927
     }
@@ -938,5 +985,6 @@ def test_only_these_ten_states_read_pdfs_without_struck_text():
     assert set(CONVERSION_FUNCTIONS["nd"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["ne"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["nv"]) == {"application/pdf"}
+    assert set(CONVERSION_FUNCTIONS["ri"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["wa"]) == {"text/html", "application/pdf"}
     assert set(CONVERSION_FUNCTIONS["wy"]) == {"application/pdf"}
