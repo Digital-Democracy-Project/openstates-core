@@ -1,0 +1,225 @@
+"""OPEN-1139: Illinois's bill text (the legacy .htm printings in the file repository), read with the legislature's marks.
+
+The fixtures are real, byte-exact copies of public ftp.ilga.gov files (fetched by the probe, committed by the prod agent
+to ddp-open-states branch notes/ops-handoff, commit 294f126, notes/fixtures-illinois-repository/); their sha256 is pinned
+below so they cannot drift:
+
+* Legislation/104/HB/10400HB0001.htm: HB 1 as introduced, a new Act (nothing is marked), 407 printed rows.
+* Legislation/104/HB/10400HB5838.htm: HB 5838 as introduced, an amendatory bill: 61 `<u>` and 9 `<strike>` elements.
+
+No saved amendment page (`...ham001.htm`) or engrossed/enrolled page exists yet, so none is tested here.
+"""
+
+import hashlib
+import html as htmllib
+import re
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from openstates.fulltext import CONVERSION_FUNCTIONS
+from openstates.fulltext.il import DELETED_MARK, NEW_MARK, handle_illinois_html, without_change_marks
+
+TESTDATA = Path(__file__).parent / "testdata"
+META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:il/government"}
+SHA256 = {
+    "il_hb0001_introduced.htm": "c584e32ddcaa9705eb0fcb4b70ef729e08132ab4a98a5ee3417aa5d64e1bfec6",
+    "il_hb5838_introduced.htm": "9608e70ab1d0192fe749ec57ff8709fc616f4c3bcdd583d19c38a7c09eb1ecc0",
+}
+HB1, HB5838 = "il_hb0001_introduced.htm", "il_hb5838_introduced.htm"
+# printed rows, words and lines before the first printed row, measured from the raw files (independent of the reader)
+MEASURED = {HB1: (407, 3423, 4), HB5838: (280, 2511, 6)}
+
+
+def _raw(name: str) -> bytes:
+    return (TESTDATA / name).read_bytes()
+
+
+def _read(name: str) -> str:
+    return handle_illinois_html(_raw(name), META)
+
+
+def _unmarked(text: str) -> str:
+    return text.replace(NEW_MARK, "").replace(DELETED_MARK, "")
+
+
+# ── the independent extraction: regular expressions on the raw bytes, no HTML parser ────────────────────────────────
+
+
+def _strip(fragment: str) -> str:
+    return htmllib.unescape(re.sub(r"<[^>]+>", "", fragment)).replace("\xa0", " ")
+
+
+def _rows(name: str) -> list:
+    """The printed rows' words, one string per margin-numbered row (the last row's `</td></tr>` is missing in the page)."""
+    raw = _raw(name).decode("latin-1")
+    pattern = r'<td class="number">\d+</td><td class="junk"></td><td class="xsl" ?>(.*?)(?:</td></tr>|</pre>)'
+    return [_strip(m).strip() for m in re.findall(pattern, raw, re.S)]
+
+
+def _all_words(name: str) -> list:
+    """Every word of the page except the style sheet, margin numbers, the title block and the page furniture."""
+    raw = _raw(name).decode("latin-1")
+    raw = re.sub(r"<style.*?</style>|<title>.*?</title>", "", raw, flags=re.S)
+    raw = re.sub(r'<table class="xsl" width="100%"><colgroup width="5%"></colgroup>.*?</table>', "", raw, flags=re.S)
+    raw = re.sub(r"<center><b><pre>.*?</pre></b></center>|<center><b>A BILL FOR</b></center>", "", raw, flags=re.S)
+    raw = re.sub(r'<td class="number">\d*</td>', "", raw)
+    return _strip(re.sub(r"<br>|</td>|</tr>|<p>|</p>", " ", raw)).split()
+
+
+def _tag_texts(name: str, tag: str) -> str:
+    raw = _raw(name).decode("latin-1")
+    return "".join(_strip(m) for m in re.findall(rf"<{tag}>(.*?)</{tag}>", raw, re.S)).replace(" ", "")
+
+
+def _spans(text: str, mark: str) -> str:
+    return "".join(re.findall(re.escape(mark) + r"(.+?)" + re.escape(mark), text)).replace(" ", "")
+
+
+def test_fixtures_are_the_real_files_byte_for_byte():
+    for name, digest in SHA256.items():
+        assert hashlib.sha256(_raw(name)).hexdigest() == digest
+
+
+def test_reader_is_registered_for_html():
+    assert CONVERSION_FUNCTIONS["il"] == {"text/html": handle_illinois_html}
+
+
+# ── acceptance 4: no markup noise, no lost body lines (numbers from the two real files) ─────────────────────────────
+
+
+@pytest.mark.parametrize("name", [HB1, HB5838])
+def test_no_markup_or_furniture_lines(name):
+    noise = re.compile(r"[<>]|&\w+;|&#|LRB\d|GENERAL ASSEMBLY|^\s*State of Illinois\s*$|A BILL FOR|^\s*- \d+ -\s*$|^\s*HB\d+\s*$|class=")
+    assert [line for line in _read(name).split("\n") if noise.search(line)] == []
+
+
+@pytest.mark.parametrize("name", [HB1, HB5838])
+def test_every_printed_row_is_one_line_and_none_is_lost(name):
+    rows_expected, _, header = MEASURED[name]
+    rows = _rows(name)
+    assert len(rows) == rows_expected
+    lines = [line.strip() for line in _unmarked(_read(name)).split("\n")]
+    assert lines[header:] == rows
+    assert len(lines) == header + rows_expected
+
+
+@pytest.mark.parametrize("name", [HB1, HB5838])
+def test_the_reader_keeps_exactly_the_words_of_the_page(name):
+    # same words as the independent dump of the page without its furniture: 0 missing, 0 extra
+    words = Counter(_unmarked(_read(name)).split())
+    expected = Counter(_all_words(name))
+    assert sum(expected.values()) == MEASURED[name][1]
+    assert not (expected - words) and not (words - expected)
+
+
+def test_the_header_keeps_sponsor_line_synopsis_and_statute_cites():
+    lines = _read(HB5838).split("\n")
+    assert lines[:5] == [
+        "Introduced 11/17/2026, by Rep. Curtis J. Tarver, II",
+        "SYNOPSIS AS INTRODUCED:",
+        "35 ILCS 17/10-10",
+        "35 ILCS 17/10-20",
+        "35 ILCS 17/10-45",
+    ]
+    assert lines[5].startswith("    Amends the Live Theater Production Tax Credit Act.")
+    assert lines[6] == "    AN ACT concerning revenue."
+
+
+# ── acceptance 1 and 2: marks kept, and deleted law never read as new law ───────────────────────────────────────────
+
+
+def test_new_law_and_deleted_law_are_each_wrapped_and_match_the_pages_elements():
+    text = _read(HB5838)
+    assert _spans(text, NEW_MARK) == _tag_texts(HB5838, "u")
+    assert _spans(text, DELETED_MARK) == _tag_texts(HB5838, "strike")
+    assert len(_tag_texts(HB5838, "u")) > 0 and len(_tag_texts(HB5838, "strike")) > 0
+
+
+def test_a_real_line_with_both_deleted_and_new_words():
+    # printed: "... facility <u>and has</u> <strike>with the goal of </strike> / <strike>having</strike> a presentation"
+    lines = _read(HB5838).split("\n")
+    i = lines.index("a qualified production facility **and has** ~~with the goal of~~")
+    assert lines[i + 1] == "~~having~~ a presentation scheduled for Broadway's Theater"
+
+
+def test_deleted_words_are_never_inside_a_new_law_pair():
+    lines = [line for line in _read(HB5838).split("\n") if NEW_MARK in line or DELETED_MARK in line]
+    assert any(DELETED_MARK in line for line in lines) and any(NEW_MARK in line for line in lines)
+    for line in lines:
+        assert line.count(NEW_MARK) % 2 == 0 and line.count(DELETED_MARK) % 2 == 0
+        assert not re.search(r"\*\*[^*]*~~[^*]*\*\*", line)  # a deleted pair inside a new pair
+        assert not re.search(r"~~[^~]*\*\*[^~]*~~", line)  # a new pair inside a deleted pair
+
+
+def test_cleaned_text_has_the_new_words_and_not_the_deleted_ones():
+    text = _read(HB5838)
+    clean = without_change_marks(text)
+    assert "with the goal of" in text and "with the goal of" not in clean
+    assert "a qualified production facility and has" in clean
+    assert "no later than 24 months" in clean
+    assert NEW_MARK not in clean and DELETED_MARK not in clean
+    # a line that held only deleted words is gone, a line with both keeps its new words
+    assert "having a presentation scheduled for Broadway's Theater" in clean
+    assert len(clean.split("\n")) < len(text.split("\n"))
+
+
+def test_cleaning_is_idempotent_and_keeps_an_unmarked_page_as_it_is():
+    text = _read(HB1)
+    assert NEW_MARK not in text and DELETED_MARK not in text
+    assert without_change_marks(text) == text
+    once = without_change_marks(_read(HB5838))
+    assert without_change_marks(once) == once
+
+
+def test_a_re_run_gives_the_same_text():
+    assert _read(HB5838) == _read(HB5838)
+    assert _read(HB1) == _read(HB1)
+
+
+# ── synthetic pages for the rules the two real files cannot show ────────────────────────────────────────────────────
+
+
+def _page(rows: str) -> bytes:
+    return f'<html><body><table class="xsl">{rows}</table></body></html>'.encode()
+
+
+def _row(n: int, cell: str) -> str:
+    return f'<tr><td class="number">{n}</td><td class="junk"></td><td class="xsl" >{cell}</td></tr>'
+
+
+def test_marker_pairs_hug_the_words_and_the_spaces_stay_outside():
+    page = _page(_row(1, "<code>keep </code><u><code> new words </code></u><code>and </code><strike><code>old </code></strike>"))
+    assert handle_illinois_html(page, META) == "keep  **new words** and ~~old~~"
+
+
+def test_a_literal_marker_raises_on_every_page_marked_or_not():
+    for cell in (
+        "<u><code>new</code></u><code> ** </code>",
+        "<strike><code>old</code></strike><code> ~~ </code>",
+        "<code>a ** b</code>",
+        "<code>a ~~ b ~~ c</code>",
+    ):
+        with pytest.raises(ValueError):
+            handle_illinois_html(_page(_row(1, cell)), META)
+
+
+def test_an_unknown_layout_raises_instead_of_storing_furniture():
+    with pytest.raises(ValueError):
+        handle_illinois_html(b"<html><body><p>Page not found</p></body></html>", META)
+
+
+def test_a_strike_wins_over_a_u_inside_it():
+    page = _page(_row(1, "<strike><u><code>both</code></u></strike>"))
+    assert handle_illinois_html(page, META) == "~~both~~"
+
+
+def test_the_diff_cleaner_compares_versions_on_their_law():
+    from openstates.cli.text_extract import apply_prediff_cleaning
+
+    marked = _read(HB5838)
+    prior, current = apply_prediff_cleaning(
+        marked, marked, jurisdiction_name="Illinois", is_bill=True, prior_media_type="text/html", cur_media_type="text/html"
+    )
+    assert prior == current == without_change_marks(marked)
