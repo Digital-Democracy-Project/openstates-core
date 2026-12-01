@@ -6,8 +6,11 @@ below so they cannot drift:
 
 * Legislation/104/HB/10400HB0001.htm: HB 1 as introduced, a new Act (nothing is marked), 407 printed rows.
 * Legislation/104/HB/10400HB5838.htm: HB 5838 as introduced, an amendatory bill: 61 `<u>` and 9 `<strike>` elements.
+* Legislation/104/HB/10400HB0004ham001.htm: House Amendment 001 to HB 4 (7,268 bytes, committed by the prod agent in
+  notes/fixtures-illinois-repository/, f355a3b): a whole-bill replacement amendment, 16 printed rows over two pages, one
+  new-law paragraph.
 
-No saved amendment page (`...ham001.htm`) or engrossed/enrolled page exists yet, so none is tested here.
+No saved engrossed/enrolled page exists yet, so none is tested here.
 """
 
 import hashlib
@@ -26,10 +29,12 @@ META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:il/government"}
 SHA256 = {
     "il_hb0001_introduced.htm": "c584e32ddcaa9705eb0fcb4b70ef729e08132ab4a98a5ee3417aa5d64e1bfec6",
     "il_hb5838_introduced.htm": "9608e70ab1d0192fe749ec57ff8709fc616f4c3bcdd583d19c38a7c09eb1ecc0",
+    "il_hb0004_house_amendment_001.htm": "cbab482c28258f1f456d7f5a86ee4178442f9177155095ae717e0853ee55ef8d",
 }
 HB1, HB5838 = "il_hb0001_introduced.htm", "il_hb5838_introduced.htm"
+HB4_AMENDMENT = "il_hb0004_house_amendment_001.htm"
 # printed rows, words and lines before the first printed row, measured from the raw files (independent of the reader)
-MEASURED = {HB1: (407, 3423, 4), HB5838: (280, 2511, 6)}
+MEASURED = {HB1: (407, 3423, 4), HB5838: (280, 2511, 6), HB4_AMENDMENT: (16, 130, 2)}
 
 
 def _raw(name: str) -> bytes:
@@ -86,16 +91,16 @@ def test_reader_is_registered_for_html():
     assert CONVERSION_FUNCTIONS["il"] == {"text/html": handle_illinois_html}
 
 
-# ── acceptance 4: no markup noise, no lost body lines (numbers from the two real files) ─────────────────────────────
+# ── acceptance 4: no markup noise, no lost body lines (numbers from the three real files) ─────────────────────────────
 
 
-@pytest.mark.parametrize("name", [HB1, HB5838])
+@pytest.mark.parametrize("name", [HB1, HB5838, HB4_AMENDMENT])
 def test_no_markup_or_furniture_lines(name):
     noise = re.compile(r"[<>]|&\w+;|&#|LRB\d|GENERAL ASSEMBLY|^\s*State of Illinois\s*$|A BILL FOR|^\s*- \d+ -\s*$|^\s*HB\d+\s*$|class=")
     assert [line for line in _read(name).split("\n") if noise.search(line)] == []
 
 
-@pytest.mark.parametrize("name", [HB1, HB5838])
+@pytest.mark.parametrize("name", [HB1, HB5838, HB4_AMENDMENT])
 def test_every_printed_row_is_one_line_and_none_is_lost(name):
     rows_expected, _, header = MEASURED[name]
     rows = _rows(name)
@@ -105,7 +110,7 @@ def test_every_printed_row_is_one_line_and_none_is_lost(name):
     assert len(lines) == header + rows_expected
 
 
-@pytest.mark.parametrize("name", [HB1, HB5838])
+@pytest.mark.parametrize("name", [HB1, HB5838, HB4_AMENDMENT])
 def test_the_reader_keeps_exactly_the_words_of_the_page(name):
     # same words as the independent dump of the page without its furniture: 0 missing, 0 extra
     words = Counter(_unmarked(_read(name)).split())
@@ -223,3 +228,66 @@ def test_the_diff_cleaner_compares_versions_on_their_law():
         marked, marked, jurisdiction_name="Illinois", is_bill=True, prior_media_type="text/html", cur_media_type="text/html"
     )
     assert prior == current == without_change_marks(marked)
+
+
+# ── acceptance 3: amendment papers are not bill versions (OPEN-1139; the rule is ddp_states/il.py AMENDMENT_TEXT_OPENING) ──
+
+BILLS = [HB1, HB5838]
+
+
+def test_the_real_amendment_paper_is_not_a_bill_version():
+    from openstates.utils.version_ordering import is_amendment_text, is_bill_version
+
+    text = _read(HB4_AMENDMENT)
+    assert text.splitlines()[2] == "AMENDMENT TO HOUSE BILL 4"  # after the sponsor and "Filed:" lines
+    assert is_amendment_text("Illinois", text) is True
+    for note in ("", "Amendment 001", "Introduced"):  # the note cannot tell: the text decides
+        assert is_bill_version("Illinois", note, raw_text=text) is False
+
+
+@pytest.mark.parametrize("name", BILLS)
+def test_the_real_bills_stay_bill_versions(name):
+    from openstates.utils.version_ordering import is_amendment_text, is_bill_version
+
+    text = _read(name)
+    assert "Be it enacted" in text
+    assert is_amendment_text("Illinois", text) is False
+    assert is_bill_version("Illinois", "Introduced", raw_text=text) is True
+
+
+def test_a_page_with_no_text_is_never_excluded():
+    from openstates.utils.version_ordering import is_bill_version
+
+    assert is_bill_version("Illinois", "Amendment 001", raw_text=None) is True
+    assert is_bill_version("Illinois", "Amendment 001", raw_text="") is True
+
+
+def test_the_senate_form_and_a_missing_sponsor_line_are_read_the_same_way():
+    # NOT seen on a real page (only the House Bill form is saved): the repository's own `sam001` naming, built from the shape
+    from openstates.utils.version_ordering import is_amendment_text
+
+    assert is_amendment_text("Illinois", "Sen. Jane Doe\nFiled: 3/5/2025\nAMENDMENT TO SENATE BILL 12\n    AMENDMENT NO. ____.")
+    assert is_amendment_text("Illinois", "AMENDMENT TO HOUSE BILL 4\n    AMENDMENT NO. ____.")
+
+
+def test_a_bill_that_mentions_an_amendment_further_down_is_not_one():
+    from openstates.utils.version_ordering import is_amendment_text
+
+    body = "Introduced 1/9/2025, by Rep. X\nSYNOPSIS AS INTRODUCED:\nNew Act\n    Creates a Act.\n    AMENDMENT TO HOUSE BILL 1 is mentioned here."
+    assert is_amendment_text("Illinois", body) is False
+
+
+def test_an_amendment_that_prints_the_enacting_clause_is_left_alone():
+    # core's own guard (is_amendment_text): a document holding "Be it enacted" is a bill text, never flagged
+    from openstates.utils.version_ordering import is_amendment_text
+
+    text = "AMENDMENT TO HOUSE BILL 4\n    Be it enacted by the People of the State of Illinois, represented in the General Assembly:"
+    assert is_amendment_text("Illinois", text) is False
+
+
+def test_only_the_bill_form_is_read_an_amendment_to_a_rule_or_a_resolution_is_left_alone():
+    # the one real form is "AMENDMENT TO HOUSE BILL n"; nothing else is claimed (pm-review)
+    from openstates.utils.version_ordering import is_amendment_text
+
+    for heading in ("AMENDMENT TO HOUSE", "AMENDMENT TO HOUSE RULE 5", "AMENDMENT TO HOUSE JOINT RESOLUTION 3"):
+        assert is_amendment_text("Illinois", heading + "\n    AMENDMENT NO. ____.") is False
