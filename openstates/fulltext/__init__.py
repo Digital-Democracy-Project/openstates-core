@@ -125,12 +125,7 @@ CONVERSION_FUNCTIONS = {
     },
     "ri": {"application/pdf": extract_sometimes_numbered_pdf},
     # aggressive, but the Washington & Texas HTML are both basically bare
-    # OPEN-1128: every Texas version is listed with both an HTML and a PDF copy of the same text
-    # (scrapers/tx/bills.py); the HTML is read, the PDF copy is not downloaded.
-    "tx": {
-        "text/html": extractor_for_element_by_xpath("//html"),
-        "application/pdf": DoNotDownload,
-    },
+    "tx": {"text/html": extractor_for_element_by_xpath("//html")},
     "va": {"text/html": extractor_for_element_by_id("mainC")},
     "vt": {"application/pdf": extract_sometimes_numbered_pdf},
     "wa": {"text/html": extractor_for_element_by_xpath("//html")},
