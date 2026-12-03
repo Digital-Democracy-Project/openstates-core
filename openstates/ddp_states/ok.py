@@ -6,6 +6,47 @@ import re
 import typing
 
 
+# ── Action labels (OPEN-1244, PLAN-state-specific-handling §5.4) ─────────────────────────────────────────────────────
+
+
+# OPEN-1244: a vetoed Oklahoma bill becomes law when both chambers vote to override the veto. The Governor's veto goes
+# back to the chamber the bill came from; each chamber then records "Veto overridden:  Ayes: <n>  Nays: <n>" (a lost
+# vote is "Veto override failed:  Ayes: ..."), and when the second chamber has overridden, the bill is "Filed with
+# Secretary of State" with no further line. The scraper labels each passed override `veto-override-passage` and nothing
+# says the bill is law, so the stage reader (ddp-broker-py `bill_stage`, which leaves Vetoed only for a later signature
+# or `became-law`; `veto-override-passage` makes no entry, once per chamber) kept 51 of the 114 vetoed bills at Vetoed.
+# Read on the Mac replica (sessions 2025 and 2026, 2026-12-03): 109 passed overrides in 58 bills; the 51 with both
+# chambers' overrides each end "Filed with Secretary of State"; the other 7 passed one override, all in the bill's own
+# chamber (the first vote), and no second. Verified on oklegislature.gov (BillInfo) for HB 1576, SB 443 and SB 713, and
+# HB 1521 (one override, no filing). The second chamber is the one that does not match the identifier's prefix (H for
+# the House, S for the Senate). Resolutions are not vetoed, so an override line only ever belongs to a bill.
+_OK_OVERRIDE_PASSED = re.compile(r"\AVeto overridden:\s+Ayes:", re.IGNORECASE)
+_OK_ORIGIN_CHAMBER = {"H": "lower", "S": "upper"}
+
+
+def classify_bill_action(
+    *,
+    identifier: typing.Optional[str],
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels given its bill: the passed veto override of the chamber the bill did not come from is
+    `became-law` as well (the second override completes it). Every other action keeps its labels."""
+    labels = list(classification)
+    origin = _OK_ORIGIN_CHAMBER.get((identifier or "").strip()[:1].upper())
+    if (
+        origin
+        and chamber in ("lower", "upper")
+        and chamber != origin
+        and _OK_OVERRIDE_PASSED.match((description or "").strip())
+        and "became-law" not in labels
+    ):
+        labels.append("became-law")
+    return labels
+
+
 # ── Version rules (OPEN-788) ─────────────────────────────────────────────────────────────────────────────────────────
 
 
