@@ -179,9 +179,80 @@ def test_an_ld_line_after_the_first_lines_is_law_not_a_cover():
     assert _clean_me_text(text).endswith("H.P. 1403 - L.D. 2088\nAn Act to read as a quotation\nand the text after it")
 
 
-def test_the_whole_ld2088_chapter_is_equal_to_its_introduced_bill_except_the_summary():
-    # the SUMMARY is pattern 3 (OPEN-1242); until then it is the only changed text left of this pair
-    diff = _compare(_paper("me_ld2088_introduced.txt"), _paper("me_ld2088_chapter.txt"))
+# ── Pattern 3: the Introduced bill's SUMMARY (OPEN-1242), and the three patterns together ────────────────────────────
+
+
+def test_the_summary_of_an_introduced_bill_is_not_removed_text():
+    # LD 1773 (Public Law, chapter 714), a bill of 6 lines with a 3-line SUMMARY; the words of the law are the same
+    assert "SUMMARY" in _paper("me_ld1773_introduced.txt")
+    assert _compare(_paper("me_ld1773_introduced.txt"), _paper("me_ld1773_chapter.txt")) == ""
+
+
+def test_the_whole_ld2088_pair_is_equal_once_cover_footers_spacing_and_summary_are_out():
+    # an emergency law with a gap where struck words were taken out: 4,297 and 4,796 characters, no changed line
+    assert _compare(_paper("me_ld2088_introduced.txt"), _paper("me_ld2088_chapter.txt")) == ""
+
+
+def test_the_summary_goes_and_the_law_before_it_is_untouched():
+    introduced = _paper("me_ld1773_introduced.txt")
+    cleaned = _clean_me_text(introduced).split("\n")
+    assert cleaned[0] == "Be it enacted by the People of the State of Maine as follows:"
+    assert cleaned[-1] == "electronics and commodities."
+    before_summary = introduced.split("\nSUMMARY\n")[0]
+    assert cleaned == [" ".join(line.split()) for line in before_summary.split("\n")]
+
+
+def test_a_real_change_shows_beside_a_summary_that_does_not():
+    # LD 289: the chapter law renamed a different bridge than the bill did (Bridge 2027, Austin Stream, against Bridge
+    # 3236, Kennebec River); the SUMMARY's own "Bridge 3236" line is not listed
+    diff = _compare(_paper("me_ld289_introduced.txt"), _paper("me_ld289_chapter.txt"))
+    removed = [line for line in diff.split("\n") if line.startswith("-") and not line.startswith("---")]
+    added = [line for line in diff.split("\n") if line.startswith("+") and not line.startswith("+++")]
+    assert len(removed) == 4 and len(added) == 4
+    assert not any("SUMMARY" in line or "This resolve directs" in line for line in removed)
+    assert "-Transportation shall designate Bridge 3236 on Bridge Street in the Town of Bingham," in removed
+    assert "+Transportation shall designate Bridge 2027, which carries Route 201 over Austin Stream" in added
+
+
+def test_the_real_ld600_pair_shows_only_its_one_changed_word():
+    diff = _compare(_paper("me_ld600_introduced.txt"), _paper("me_ld600_chapter.txt"))
     changed = [line for line in diff.split("\n") if line[:1] in "+-" and not line.startswith(("---", "+++"))]
-    assert changed and all(line.startswith("-") for line in changed)
-    assert changed[0] == "-SUMMARY"
+    assert changed == [
+        "-Any candidate other than the declared winner who",
+        "+Any candidate other than the apparent winner who",
+    ]
+
+
+def test_program_summary_in_a_budget_act_is_not_a_cut_point():
+    text = "Initiative: BASELINE BUDGET\nPROGRAM SUMMARY\nGENERAL FUND 2025-26\n"
+    assert _clean_me_text(text) == "Initiative: BASELINE BUDGET\nPROGRAM SUMMARY\nGENERAL FUND 2025-26"
+    assert _clean_me_text("The word SUMMARY in a sentence\nstays\n") == "The word SUMMARY in a sentence\nstays"
+
+
+def test_only_the_last_summary_line_cuts():
+    # no stored paper has two, but a law line that is only "SUMMARY" must not take the whole law with it
+    assert _clean_me_text("law\nSUMMARY\nmore law\nSUMMARY\nthe statement\n") == "law\nSUMMARY\nmore law"
+
+
+# ── Fail open: when a paper is not the shape measured, nothing is cut (pm-review) ────────────────────────────────────
+
+
+def test_a_chapter_paper_with_a_summary_line_keeps_every_line():
+    # a chapter law never prints the SUMMARY; if one ever carried that line, the law after it must not vanish
+    chapter = _paper("me_ld289_chapter.txt").replace("\f", "")
+    cleaned = _clean_me_text(chapter + "SUMMARY\nlaw printed after the line\n").split("\n")
+    assert cleaned[-2:] == ["SUMMARY", "law printed after the line"]
+
+
+def test_a_cover_without_a_blank_line_after_its_title_is_left_whole():
+    chapter = _paper("me_ld289_chapter.txt")
+    # the paper ends at the end of the title paragraph: nothing says where the law starts
+    truncated = chapter[: chapter.index("\n\n     Sec. 1.")]
+    assert truncated.endswith("Barry A. DeLong Bridge")
+    assert "STATE OF MAINE" in _clean_me_text(truncated)
+    assert _clean_me_text(truncated).split("\n")[-1] == "Resolve, to Rename a Bridge in Bingham the Barry A. DeLong Bridge"
+
+
+def test_a_cover_with_no_title_after_the_ld_line_is_left_whole():
+    text = "STATE OF MAINE\nH.P. 189 - L.D. 289\n\n\n"
+    assert _clean_me_text(text) == "STATE OF MAINE\nH.P. 189 - L.D. 289"

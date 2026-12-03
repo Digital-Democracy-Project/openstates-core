@@ -130,17 +130,26 @@ PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
 #    OUR LORD, TWO THOUSAND ..., the title), and every line that is only "Page 2 - 132LR1775(23)". The cut is by that
 #    shape, not at "Be it enacted": an emergency law's preamble follows its title and is law the bill prints too. The
 #    Introduced bill carries no cover (the reader keeps only its numbered lines), so it has no such line and is not cut,
-#    and two chapter papers whose text starts in a budget table have none either (970 of 972 have it). A bare number
+#    and two chapter papers whose text starts in a budget table have none either (970 of 972 have it). A cover that is
+#    not that shape (no title, or no blank line after the title) is left whole rather than cut to the end. A bare number
 #    line is NOT dropped: in the cover it is the chapter number, but elsewhere it is a budget program number ("0883")
 #    that is real text.
+# 3. The SUMMARY (OPEN-1242; 4.5% of the changed lines): from the last line that is only "SUMMARY" to the end of the
+#    paper. The Introduced bill ends with it (a statement of purpose the chapter law does not print), so every
+#    comparison listed it as removed text. All 2,241 stored Introduced papers have exactly one such line, nothing after
+#    it is a "Sec." line, a "Be it enacted" line or a page footer, and no chapter paper has one ("PROGRAM SUMMARY", the
+#    heading in the budget acts, is another line and stays). Only an exact line counts, so the word inside a sentence
+#    is never a cut point, and a paper that has a chapter cover (pattern 2) is never cut at one either.
 _LD_LINE = re.compile(r"\s*[HS]\.P\. \d+ - L\.D\. \d+\s*")
 _PAGE_FOOTER = re.compile(r"\s*Page \d+ - \d+LR\d+\(\d+\)\s*")
 _COVER_SEARCH_LINES = 40  # the "L.D." line is on line 15 or 17 of all 970 chapter papers that have one
 
 
-def _without_cover_block(lines: typing.List[str]) -> typing.List[str]:
+def _without_cover_block(lines: typing.List[str]) -> typing.Optional[typing.List[str]]:
     """`lines` without the cover block: everything up to the end of the title paragraph after the "L.D." line, which
-    has to be among the first lines. A paper with no such line is returned as it is."""
+    has to be among the first lines. None when the paper has no cover block, or when the cover is not the shape
+    measured (no title, or no blank line closing the title: the cut would not know where the law starts), so nothing
+    is cut."""
     for i, line in enumerate(lines[:_COVER_SEARCH_LINES]):
         if _LD_LINE.fullmatch(line):
             j = i + 1
@@ -148,14 +157,29 @@ def _without_cover_block(lines: typing.List[str]) -> typing.List[str]:
                 j += 1
             while j < len(lines) and lines[j].strip():  # the title, which may wrap
                 j += 1
+            if j == len(lines):  # no title, or no blank line after it
+                return None
             return lines[j:]
+    return None
+
+
+def _without_summary(lines: typing.List[str]) -> typing.List[str]:
+    """`lines` up to, not including, the last line that is only "SUMMARY"; all of them when there is none."""
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip() == "SUMMARY":
+            return lines[:i]
     return lines
 
 
 def _clean_me_text(text: str) -> str:
-    """Maine's comparison text: the cover block and the page footers out, then every line cut to its words and the
-    blank lines dropped."""
-    lines = [line for line in _without_cover_block(text.split("\n")) if not _PAGE_FOOTER.fullmatch(line)]
+    """Maine's comparison text: the cover block of a chapter law, or the SUMMARY of a paper without one, and the page
+    footers out, then every line cut to its words and the blank lines dropped."""
+    lines = text.split("\n")
+    without_cover = _without_cover_block(lines)
+    # a chapter law never prints the SUMMARY (the statement of purpose is the bill's), so a paper with a cover keeps
+    # every line it has, even one that is only "SUMMARY"
+    lines = _without_summary(lines) if without_cover is None else without_cover
+    lines = [line for line in lines if not _PAGE_FOOTER.fullmatch(line)]
     return "\n".join(line for line in (" ".join(line.split()) for line in lines) if line)
 
 
