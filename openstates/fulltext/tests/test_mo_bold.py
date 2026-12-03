@@ -191,12 +191,15 @@ def test_clean_text_strips_both_sides_so_versions_compare_on_their_words():
     assert marked != plain
     rule = state_rule_for_name("Missouri", "clean_text")
     assert rule is mo.clean_text
-    assert rule(marked, plain, is_bill=True, prior_media_type=None, cur_media_type="application/pdf") == (plain, plain)
+    # OPEN-1207's wrap rules also reshape the text, so the check is on what the markers must not change: the marked
+    # side and the unmarked side come out identical, with no marker left (the same words compare as the same text).
+    left, right = rule(marked, plain, is_bill=True, prior_media_type=None, cur_media_type="application/pdf")
+    assert left == right and "**" not in left and "**" in marked
     got = apply_prediff_cleaning(
         marked, plain, jurisdiction_name="Missouri", is_bill=True,
         prior_media_type="application/pdf", cur_media_type="application/pdf",
     )
-    assert got == (plain, plain)
+    assert got == (left, right)
 
 
 def test_clean_text_calls_exactly_one_underscored_cleaner_like_the_drift_check_reads_it():
