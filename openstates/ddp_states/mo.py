@@ -188,10 +188,15 @@ def extract_mo_pdf(data: bytes, metadata: typing.Any) -> str:
 
 def readers():
     """Missouri's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
-    return {"application/pdf": extract_mo_pdf}
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from openstates.fulltext.missouri import with_bold_markers
+
+    # OPEN-1203: the words a bill adds to current law, printed in bold, are wrapped in ** (the markers are only
+    # added, and `clean_text` takes them out again before two versions are compared; see fulltext/missouri.py).
+    return {"application/pdf": with_bold_markers(extract_mo_pdf)}
 
 
-# ── Pre-diff text cleaning (OPEN-1207) ───────────────────────────────────────────────────────────────────────────────
+# ── Pre-diff text cleaning (OPEN-1207, OPEN-1203) ────────────────────────────────────────────────────────────────────
 
 
 # OPEN-1207: two Missouri printings of the same words differ in spacing and line wraps (runs of spaces after
@@ -206,7 +211,12 @@ def readers():
 # spacing-only pairs are left as they are. The header and footer lines Nebraska drops are not needed: the Missouri
 # reader already keeps only the lines that carry a margin number (`extract_mo_pdf`).
 def _clean_mo_text(text: str) -> str:
-    """Missouri's comparison text: the words, the space after a hyphen or slash dropped, one sentence per line."""
+    """Missouri's comparison text: the ** added-law markers out (OPEN-1203), then the words, the space after a hyphen or
+    slash dropped, one sentence per line (OPEN-1207)."""
+    # imported at call time, as in `readers`: the markers come out first, so the rules below see the printed words
+    from openstates.fulltext.missouri import strip_bold_markers
+
+    text = strip_bold_markers(text)
     words = " ".join(text.split())
     words = HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
     return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
@@ -220,5 +230,9 @@ def clean_text(
     prior_media_type: typing.Optional[str],
     cur_media_type: str,
 ) -> typing.Tuple[str, str]:
-    """Missouri's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
+    """Missouri's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`): the ** added-law markers
+    come out (OPEN-1203, so versions compare on their words whether or not a marker was printed: an older stored text
+    has none), then the hyphenation and spacing rules (OPEN-1207). Exactly one underscored cleaner is called (the
+    manifest's `quality.diff_cleaner: clean_mo_text`, read by ddp-open-states' check-jurisdiction-drift.py); a later
+    Missouri cleaner extends `_clean_mo_text`, it does not add a second underscored call."""
     return _clean_mo_text(prior_text), _clean_mo_text(raw_text)

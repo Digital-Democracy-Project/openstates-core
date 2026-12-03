@@ -957,11 +957,12 @@ def test_only_these_states_read_pdfs_without_struck_text():
     # reader or media type changes.
     # (Washington's is wrapped twice: OPEN-580 takes the emptied "((" "))" marks out.)
     # Oregon's is wrapped too, but by its bracket reader (OPEN-600, test_or_bracketed.py): it
-    # prints no strike line.
+    # prints no strike line. Missouri's is wrapped by its added-word marker (OPEN-1203, test_mo_bold.py): its deleted
+    # words are bracketed in the text already.
     wrapped = {
         state: inspect.unwrap(funcs["application/pdf"])
         for state, funcs in CONVERSION_FUNCTIONS.items()
-        if hasattr(funcs.get("application/pdf"), "__wrapped__") and state != "or"
+        if hasattr(funcs.get("application/pdf"), "__wrapped__") and state not in ("or", "mo")
     }
     assert wrapped == {
         "az": extract_sometimes_numbered_pdf,  # OPEN-1094 (also wrapped by its added-word marker, off by default)
