@@ -111,6 +111,37 @@ PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
 )
 
 
+# ── Comparison text (OPEN-1240, OPEN-1241, OPEN-1242; found by OPEN-1234) ─────────────────────────────────────────────
+#
+# Every stored Maine comparison is an Introduced bill against its Chapter law (the amendment papers drop out of the
+# chain, see PROCEDURAL_DOCUMENT_NOTE_PATTERN). Read on the Mac replica (2026-12-03, all 972 of them): 21.7% of the
+# changed lines differ in spacing alone (the chapter law indents a paragraph's first line and pads the gap where struck
+# words were taken out, the bill does not) and 15.3% are blank lines. `clean_text` takes these out of both sides before
+# the two are compared; the stored text is not touched. Three patterns, one function (they only work together).
+#
+# 1. Spacing (OPEN-1240): every line is cut to its words (runs of spaces, tabs and the page-break form feed become one
+#    space, the line's own indentation goes) and blank lines are dropped. No word is touched and no line is joined to
+#    another.
+def _clean_me_text(text: str) -> str:
+    """Maine's comparison text: every line cut to its words and the blank lines dropped."""
+    return "\n".join(line for line in (" ".join(line.split()) for line in text.split("\n")) if line)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Maine's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`). Exactly one underscored cleaner
+    is called (the manifest's `quality.diff_cleaner: clean_me_text`, read by ddp-open-states'
+    check-jurisdiction-drift.py); a later Maine cleaner extends `_clean_me_text`, it does not add a second underscored
+    call."""
+    return _clean_me_text(prior_text), _clean_me_text(raw_text)
+
+
 def readers():
     """Maine's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
