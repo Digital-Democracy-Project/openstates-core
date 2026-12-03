@@ -27,6 +27,7 @@ from .cookie_provider import CookieProvider
 from .ddp_manifest import manifest_value
 from .mi_cookies import MI_COOKIE_PROVIDER
 from .fl_cookies import FL_COOKIE_PROVIDER
+from .ks_cookies import KS_COOKIE_PROVIDER
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,18 @@ RESILIENCE_PROFILES: typing.Dict[str, WafResilienceProfile] = {
         circuit_breaker_max_consecutive_blocks=manifest_value(
             "fl", "waf.max_consecutive_blocks", 3
         ),
+        retry_excluded_exceptions=(),
+        user_agent_rotation_enabled=False,
+    ),
+    # OPEN-1238: Kansas, Cloudflare challenge; cookie minted on the Mac and published like Michigan's.
+    # The 10/min and 3-block values are MI's tuned precaution, not measured for Kansas (no page has
+    # loaded from the cloud yet).
+    "ks": WafResilienceProfile(
+        name="ks",
+        netloc="www.kslegislature.gov",
+        cookie_provider=KS_COOKIE_PROVIDER,
+        requests_per_minute=10,
+        circuit_breaker_max_consecutive_blocks=3,
         retry_excluded_exceptions=(),
         user_agent_rotation_enabled=False,
     ),
