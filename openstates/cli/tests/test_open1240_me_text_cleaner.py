@@ -5,6 +5,7 @@ LD 600, LD 1773), cut to the lines each test needs or whole where the paper is s
 
 import ast
 import inspect
+import pathlib
 
 from openstates.cli.text_extract import _compare_texts, apply_prediff_cleaning
 from openstates.ddp_states import me
@@ -46,6 +47,13 @@ LD600_CHAPTER = (
     "    Any candidate other than the apparent winner who\n"
     "desires a recount must file with the Secretary of State a written request for a recount within\n"
 )
+
+
+DATA = pathlib.Path(__file__).parent / "data"
+
+
+def _paper(name):
+    return (DATA / name).read_text(encoding="utf-8")
 
 
 def _compare(prior, raw, state="Maine"):
@@ -121,3 +129,59 @@ def test_clean_text_calls_exactly_one_underscored_cleaner():
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id.startswith("_")
     ]
     assert calls == ["_clean_me_text", "_clean_me_text"]  # one function, one call for each side
+
+
+# ── Pattern 2: the chapter law's cover block and page footers (OPEN-1241) ────────────────────────────────────────────
+
+
+def test_the_cover_block_and_footers_of_an_emergency_law_go_but_its_preamble_stays():
+    # LD 2088 (Public Law, chapter 604): a cover block of 17 lines, then the title, then the emergency preamble, which
+    # the Introduced bill prints too; two "Page n - 132LR1403(n)" footers, the second after a form feed.
+    chapter = _paper("me_ld2088_chapter.txt")
+    assert "APPROVED" in chapter and "STATE OF MAINE" in chapter and "Page 1 - " in chapter
+    cleaned = _clean_me_text(chapter).split("\n")
+    assert cleaned[0].startswith("Emergency preamble. Whereas, acts and resolves of the Legislature")
+    for gone in ("APPROVED", "CHAPTER", "STATE OF MAINE", "OUR LORD", "TWO THOUSAND", "L.D. 2088", "An Act to", "Page "):
+        assert not any(gone in line for line in cleaned), gone
+
+
+def test_a_resolve_law_without_the_governors_signature_loses_its_cover_and_keeps_its_first_section():
+    # LD 289 (Resolves, chapter 27): "LAW WITHOUT GOVERNOR'S SIGNATURE" cover, the title "Resolve, to ..."
+    cleaned = _clean_me_text(_paper("me_ld289_chapter.txt")).split("\n")
+    assert cleaned[0] == "Sec. 1. Bridge in Bingham named. Resolved: That the Department of"
+    assert cleaned[-1] == "DeLong Bridge."
+    assert len(cleaned) == 4
+
+
+def test_a_page_footer_in_the_middle_of_the_text_goes_and_the_words_around_it_stay():
+    chapter = _clean_me_text(_paper("me_ld600_chapter.txt"))
+    assert "Page " not in chapter and "132LR1204" not in chapter
+    lines = chapter.split("\n")
+    i = lines.index("one candidate remains, that candidate is declared the winner and sworn into office.")
+    assert lines[i + 1].startswith("If the meeting is adjourned sine die before a tie vote is resolved")
+
+
+def test_a_bare_number_line_in_the_text_is_kept():
+    # budget program numbers are real text (LD 609, 1121): only the footer shape is dropped
+    text = "Capital Construction and Improvement Reserve Fund\n0883\nInitiative: BASELINE BUDGET\n"
+    assert _clean_me_text(text) == "Capital Construction and Improvement Reserve Fund\n0883\nInitiative: BASELINE BUDGET"
+
+
+def test_a_paper_without_the_cover_shape_is_not_cut():
+    # two chapter papers (LD 41, LD 2075) start in a budget table and have no "L.D." line
+    text = "MATURED TAX LIENS\n$95.64\n$194.81\n(estimated)      $295.50\n"
+    assert _clean_me_text(text) == "MATURED TAX LIENS\n$95.64\n$194.81\n(estimated) $295.50"
+
+
+def test_an_ld_line_after_the_first_lines_is_law_not_a_cover():
+    body = "".join(f"line {n} of the bill\n" for n in range(60))
+    text = body + "H.P. 1403 - L.D. 2088\n\nAn Act to read as a quotation\nand the text after it\n"
+    assert _clean_me_text(text).endswith("H.P. 1403 - L.D. 2088\nAn Act to read as a quotation\nand the text after it")
+
+
+def test_the_whole_ld2088_chapter_is_equal_to_its_introduced_bill_except_the_summary():
+    # the SUMMARY is pattern 3 (OPEN-1242); until then it is the only changed text left of this pair
+    diff = _compare(_paper("me_ld2088_introduced.txt"), _paper("me_ld2088_chapter.txt"))
+    changed = [line for line in diff.split("\n") if line[:1] in "+-" and not line.startswith(("---", "+++"))]
+    assert changed and all(line.startswith("-") for line in changed)
+    assert changed[0] == "-SUMMARY"

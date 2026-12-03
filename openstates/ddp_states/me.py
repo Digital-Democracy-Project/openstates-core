@@ -117,14 +117,46 @@ PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
 # chain, see PROCEDURAL_DOCUMENT_NOTE_PATTERN). Read on the Mac replica (2026-12-03, all 972 of them): 21.7% of the
 # changed lines differ in spacing alone (the chapter law indents a paragraph's first line and pads the gap where struck
 # words were taken out, the bill does not) and 15.3% are blank lines. `clean_text` takes these out of both sides before
-# the two are compared; the stored text is not touched. Three patterns, one function (they only work together).
+# the two are compared; the stored text is not touched. Three patterns, one function (they only work together: the cover
+# block must be gone before a line is compared, and the spacing rule is what makes a line that moved column equal to
+# the one it is compared with).
 #
 # 1. Spacing (OPEN-1240): every line is cut to its words (runs of spaces, tabs and the page-break form feed become one
 #    space, the line's own indentation goes) and blank lines are dropped. No word is touched and no line is joined to
 #    another.
+# 2. The chapter law's cover block and page footers (OPEN-1241; 4.2% and 2.4% of the changed lines): the lines from the
+#    top of the paper to the end of the title paragraph that follows the "H.P. 1403 - L.D. 2088" line (APPROVED /
+#    CHAPTER / BY GOVERNOR / PUBLIC LAW, or LAW WITHOUT GOVERNOR'S SIGNATURE, the date, STATE OF MAINE, IN THE YEAR OF
+#    OUR LORD, TWO THOUSAND ..., the title), and every line that is only "Page 2 - 132LR1775(23)". The cut is by that
+#    shape, not at "Be it enacted": an emergency law's preamble follows its title and is law the bill prints too. The
+#    Introduced bill carries no cover (the reader keeps only its numbered lines), so it has no such line and is not cut,
+#    and two chapter papers whose text starts in a budget table have none either (970 of 972 have it). A bare number
+#    line is NOT dropped: in the cover it is the chapter number, but elsewhere it is a budget program number ("0883")
+#    that is real text.
+_LD_LINE = re.compile(r"\s*[HS]\.P\. \d+ - L\.D\. \d+\s*")
+_PAGE_FOOTER = re.compile(r"\s*Page \d+ - \d+LR\d+\(\d+\)\s*")
+_COVER_SEARCH_LINES = 40  # the "L.D." line is on line 15 or 17 of all 970 chapter papers that have one
+
+
+def _without_cover_block(lines: typing.List[str]) -> typing.List[str]:
+    """`lines` without the cover block: everything up to the end of the title paragraph after the "L.D." line, which
+    has to be among the first lines. A paper with no such line is returned as it is."""
+    for i, line in enumerate(lines[:_COVER_SEARCH_LINES]):
+        if _LD_LINE.fullmatch(line):
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():  # the blank lines before the title
+                j += 1
+            while j < len(lines) and lines[j].strip():  # the title, which may wrap
+                j += 1
+            return lines[j:]
+    return lines
+
+
 def _clean_me_text(text: str) -> str:
-    """Maine's comparison text: every line cut to its words and the blank lines dropped."""
-    return "\n".join(line for line in (" ".join(line.split()) for line in text.split("\n")) if line)
+    """Maine's comparison text: the cover block and the page footers out, then every line cut to its words and the
+    blank lines dropped."""
+    lines = [line for line in _without_cover_block(text.split("\n")) if not _PAGE_FOOTER.fullmatch(line)]
+    return "\n".join(line for line in (" ".join(line.split()) for line in lines) if line)
 
 
 def clean_text(
