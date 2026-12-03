@@ -4,7 +4,6 @@ The names are every distinct South Dakota version note on the Mac replica (1,554
 the real versions are "Introduced", "Enrolled" and "<committee> Engrossed" (1,222); the amendment papers are the scraper's
 amendment file names, 317 of the shape "218A" and 15 of the shape "HCR6011A".
 """
-import re
 
 import pytest  # type: ignore
 from openstates.utils.version_ordering import STAGE_UNKNOWN, is_bill_version, note_stage
