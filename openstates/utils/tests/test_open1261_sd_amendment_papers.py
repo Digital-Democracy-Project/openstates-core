@@ -22,8 +22,18 @@ SD_VERSION_NOTES = [
 ]
 
 SD_PAPER_NOTES = [
-    "218A", "133B", "1259B", "10A",  # the bill shape (317 stored)
-    "HCR6001A", "HCR6015B", "HJR5001E", "HR7001D", "SCR604A", "SJR507A", "SR701A", "SR701C",  # the resolution shape (15 stored)
+    "218A",
+    "133B",
+    "1259B",
+    "10A",  # the bill shape (317 stored)
+    "HCR6001A",
+    "HCR6015B",
+    "HJR5001E",
+    "HR7001D",
+    "SCR604A",
+    "SJR507A",
+    "SR701A",
+    "SR701C",  # the resolution shape (15 stored)
 ]
 
 

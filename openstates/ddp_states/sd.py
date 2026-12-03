@@ -11,7 +11,9 @@ import re
 # South Dakota versions (21.4%; the Stage 3 gate's ceiling is 5.5%), 317 of the first shape and 15 of the second, read on
 # 2026-12-03. The real versions are all placed by their own names and never look like this: "Introduced", "Enrolled" and
 # "<committee> Engrossed" (all 1,222 others). Whole-name match only; nothing wider.
-PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\A(?:(?:hcr|hjr|hr|scr|sjr|sr))?\d+[a-z]\Z", re.IGNORECASE)
+PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
+    r"\A(?:(?:hcr|hjr|hr|scr|sjr|sr))?\d+[a-z]\Z", re.IGNORECASE
+)
 
 # ── Reader choice (OPEN-988; adds South Dakota's `application/pdf` entry, which upstream does not have) ───────────────
 
