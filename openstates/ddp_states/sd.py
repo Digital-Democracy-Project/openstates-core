@@ -1,6 +1,17 @@
 """
 South Dakota's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
+import re
+
+# ── Not-a-version papers (OPEN-1261) ──────────────────────────────────────────────────────────────────────────────────
+# The scraper stores each ADOPTED AMENDMENT's PDF as a bill version named by the amendment's own file name
+# (scrapers/sd/bills.py, "Motion to amend": add_version_link with the amendment's Filename): a number and one letter for a
+# bill ("218A", "133B", "1259B", "10A"), the measure's prefix first for a resolution ("HCR6011A", "HJR5001E", "SR701C").
+# They are amendment papers, not versions of the bill, and `note_stage` cannot place them: 332 of the 1,554 Mac-replica
+# South Dakota versions (21.4%; the Stage 3 gate's ceiling is 5.5%), 317 of the first shape and 15 of the second, read on
+# 2026-12-03. The real versions are all placed by their own names and never look like this: "Introduced", "Enrolled" and
+# "<committee> Engrossed" (all 1,222 others). Whole-name match only; nothing wider.
+PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\A(?:(?:hcr|hjr|hr|scr|sjr|sr))?\d+[a-z]\Z", re.IGNORECASE)
 
 # ── Reader choice (OPEN-988; adds South Dakota's `application/pdf` entry, which upstream does not have) ───────────────
 
