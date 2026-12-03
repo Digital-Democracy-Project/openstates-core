@@ -27,11 +27,18 @@ from pathlib import Path
 
 from openstates.fulltext import CONVERSION_FUNCTIONS
 from openstates.fulltext.common import extract_line_numbered_pdf
+from openstates.fulltext.missouri import strip_bold_markers
 from openstates.fulltext.utils import pdfdata_to_text
 
 TESTDATA = Path(__file__).parent / "testdata"
 META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:mo/government"}
-READ = CONVERSION_FUNCTIONS["mo"]["application/pdf"]
+# OPEN-1203: the reader now wraps added words in ** (test_mo_bold.py); these tests are about which lines are read, so they
+# read with the markers stripped.
+_MARKED = CONVERSION_FUNCTIONS["mo"]["application/pdf"]
+
+
+def READ(data: bytes, metadata: dict) -> str:
+    return strip_bold_markers(_MARKED(data, metadata))
 
 
 def _read(name: str) -> bytes:

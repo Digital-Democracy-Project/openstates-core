@@ -186,4 +186,35 @@ def extract_mo_pdf(data: bytes, metadata: typing.Any) -> str:
 
 def readers():
     """Missouri's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
-    return {"application/pdf": extract_mo_pdf}
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from openstates.fulltext.missouri import with_bold_markers
+
+    # OPEN-1203: the words a bill adds to current law, printed in bold, are wrapped in ** (the markers are only
+    # added, and `clean_text` takes them out again before two versions are compared; see fulltext/missouri.py).
+    return {"application/pdf": with_bold_markers(extract_mo_pdf)}
+
+
+# ── Pre-diff cleaning (OPEN-1203) ────────────────────────────────────────────────────────────────────────────────────
+
+
+def _clean_mo_text(text: str) -> str:
+    """One side's pre-diff cleaning: the ** added-law markers come out, every other character is kept."""
+    from openstates.fulltext.missouri import strip_bold_markers
+
+    return strip_bold_markers(text)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Missouri's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`): the ** added-law markers
+    come out, so versions compare on their words whether or not a marker was printed (an older stored text has none).
+    Exactly one underscored cleaner is called (the manifest's `quality.diff_cleaner: clean_mo_text`, read by
+    ddp-open-states' check-jurisdiction-drift.py); a later Missouri cleaner extends `_clean_mo_text`, it does not add
+    a second underscored call."""
+    return _clean_mo_text(prior_text), _clean_mo_text(raw_text)
