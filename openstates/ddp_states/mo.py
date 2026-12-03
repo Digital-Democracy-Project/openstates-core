@@ -5,6 +5,8 @@ Missouri's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+from openstates.ddp_states._text import HYPHEN_WRAP_SPACE, SENTENCE_BREAK
+
 
 # ── Action labels (OPEN-831) ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -187,3 +189,36 @@ def extract_mo_pdf(data: bytes, metadata: typing.Any) -> str:
 def readers():
     """Missouri's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     return {"application/pdf": extract_mo_pdf}
+
+
+# ── Pre-diff text cleaning (OPEN-1207) ───────────────────────────────────────────────────────────────────────────────
+
+
+# OPEN-1207: two Missouri printings of the same words differ in spacing and line wraps (runs of spaces after
+# "Section A.", a different width, a word broken after a hyphen), and the line diff then reports the text as changed.
+# HB 1840's "Senate Substitute (Senate Floor Substitute)" -> "Truly Agreed and Finally Passed" has the same words but
+# for two hyphenations ("de-" / "escalate") and a stored comparison of 28,876 characters, so ddp-sync wrote a changelog
+# for no change (SYNC-222). Read on the Mac replica (2026-12-03, all 4,856 stored Missouri documents; the recompute
+# without this rule reproduced every stored comparison): 774 comparisons are non-empty and at most 35 of them differ
+# in spacing alone. With the comparison text (never the stored text) cut into one sentence per line by Nebraska's
+# shared rule (`_text.py`, OPEN-497): 30 of the 35 become empty, 712 of the 774 get fewer changed lines (480,818 to
+# 105,214 in all), 28 the same and 4 more (the worst 27 to 35), and no empty comparison becomes non-empty. The other 5
+# spacing-only pairs are left as they are. The header and footer lines Nebraska drops are not needed: the Missouri
+# reader already keeps only the lines that carry a margin number (`extract_mo_pdf`).
+def _clean_mo_text(text: str) -> str:
+    """Missouri's comparison text: the words, the space after a hyphen or slash dropped, one sentence per line."""
+    words = " ".join(text.split())
+    words = HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
+    return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Missouri's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
+    return _clean_mo_text(prior_text), _clean_mo_text(raw_text)

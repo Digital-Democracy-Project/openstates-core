@@ -24,3 +24,16 @@ def _drop_page_footer_lines(text: str, footer_re: "re.Pattern[str]") -> str:
     """The shared page-footer routine (OPEN-400, reused by OPEN-496): drop every whole line that
     matches `footer_re` and leave every other line exactly as it was."""
     return "\n".join(line for line in text.split("\n") if not footer_re.match(line))
+
+
+# OPEN-1207: the sentence-per-line comparison text two states share (moved unchanged from ne.py, OPEN-486/OPEN-497, so
+# Missouri uses the same rule and there is one copy). A pre-diff cleaner joins a printing's words, drops the space a
+# join leaves after a hyphen or slash, and puts one sentence on each line, so a different line width or spacing is not
+# a changed line. Nebraska's own header drops and its ")(" rule stay in ne.py.
+SENTENCE_BREAK = re.compile(r"(?<=[.;:])\s+")
+
+# A line wrap can fall right after a hyphen or slash ("non-" / "Participating"): joined with a space it reads
+# "non- Participating", while a printing wrapped elsewhere reads "non-Participating". The words are the same and only
+# that space differs, so the space is dropped on both sides, wherever it sits (the PDF text also carries it inside a
+# line). A page-number-shaped "-4-" token is matched first so it is kept whole.
+HYPHEN_WRAP_SPACE = re.compile(r"(?:(?<!\S)-\d+-(?= ))|(?<=\S)([-/]) (?=\S)")
