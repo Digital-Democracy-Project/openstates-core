@@ -45,4 +45,6 @@ def test_ks_profile_uses_the_published_cookie_file_and_conservative_limits():
     assert ks.requests_per_minute == 10
     assert ks.circuit_breaker_max_consecutive_blocks == 3
     assert profile_for_netloc("www.kslegislature.gov").name == "ks"
-    assert profile_for_netloc("kslegislature.gov") is None  # exact host only, like the others
+    assert (
+        profile_for_netloc("kslegislature.gov") is None
+    )  # exact host only, like the others
