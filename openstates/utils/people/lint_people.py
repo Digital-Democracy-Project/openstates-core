@@ -47,6 +47,11 @@ class Missing:
     pass
 
 
+# How far ahead a role's start_date may be and still count as "pending" (about
+# two years: long enough for any elected term to be loaded after an election).
+MAX_PENDING_DAYS = 800
+
+
 def pending_legislative_roles(
         person: Person, as_of: typing.Optional[datetime.date] = None
 ) -> list[typing.Any]:
@@ -55,13 +60,18 @@ def pending_legislative_roles(
     earliest start first. Only roles with a start_date count: a role with no
     start_date is active from the beginning of time, never "pending".
     """
-    date = (as_of or datetime.datetime.utcnow().date()).isoformat()
+    today = as_of or datetime.datetime.utcnow().date()
+    date = today.isoformat()
+    # a start date far in the future is almost certainly a typo: it must not
+    # silently waive a seat, so it is not "pending" (the person then errors as
+    # having no active role)
+    limit = (today + datetime.timedelta(days=MAX_PENDING_DAYS)).isoformat()
     pending = [
         role
         for role in person.roles
         if role.type in LEGISLATIVE_ROLES
         and role.start_date != ""
-        and str(role.start_date) > date
+        and date < str(role.start_date) <= limit
     ]
     return sorted(pending, key=lambda role: str(role.start_date))
 
