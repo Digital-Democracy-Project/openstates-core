@@ -10,6 +10,7 @@ Fixtures are the legislature's own published PDFs (oklegislature.gov), the files
   line, so half of its lines were dropped (3,150 characters stored of 5,182); each page ends "ENGR. H. B. NO. 3588  Page N".
 """
 
+import inspect
 import re
 from pathlib import Path
 
@@ -21,7 +22,8 @@ from openstates.ddp_states import ok
 
 TESTDATA = Path(__file__).parent / "testdata"
 META = {"jurisdiction_id": "ocd-jurisdiction/country:us/state:ok/government"}
-READ = CONVERSION_FUNCTIONS["ok"]["application/pdf"]
+# OPEN-1246 wraps the reader to leave struck-out words out (test_ok_struck.py); these tests are about the lines it keeps.
+READ = ok.extract_ok_pdf
 
 
 def _read(name: str) -> bytes:
@@ -34,7 +36,7 @@ def _is_subsequence(old: str, new: str) -> bool:
 
 
 def test_the_reader_is_oklahomas_own():
-    assert READ is ok.extract_ok_pdf
+    assert inspect.unwrap(CONVERSION_FUNCTIONS["ok"]["application/pdf"]) is ok.extract_ok_pdf
 
 
 def test_a_paragraph_under_a_margin_number_on_its_own_line_is_kept():
