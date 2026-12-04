@@ -311,6 +311,9 @@ def test_filename_id_test():
 # --- future-dated roles, --date and the look-ahead -----------------------------------
 
 D = datetime.date
+# a start date near enough to be "pending" whatever day the tests run
+SOON = (datetime.date.today() + datetime.timedelta(days=90)).isoformat()
+EARLIER = (datetime.date.today() + datetime.timedelta(days=60)).isoformat()
 NE = "ocd-jurisdiction/country:us/state:ne/government"
 
 
@@ -358,10 +361,10 @@ def test_validate_roles_as_of():
 
 
 def test_pending_person_is_a_note_not_an_error():
-    person = _person_obj([_role(1, start="2099-01-01")])
+    person = _person_obj([_role(1, start=SOON)])
     result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
     assert result.errors == []
-    assert result.warnings == ["pending: starts 2099-01-01"]
+    assert result.warnings == ["pending: starts " + SOON]
     # --ignore-role-warnings silences the note, still no error
     result = validate_roles_key(person, PersonType.LEGISLATIVE, False, True)
     assert result.errors == result.warnings == []
@@ -375,7 +378,7 @@ def test_person_with_only_past_roles_still_errors():
 
 def test_pending_person_whose_role_is_not_legislative_still_errors():
     person = _person_obj(
-        [{"type": "governor", "jurisdiction": NE, "start_date": "2099-01-01",
+        [{"type": "governor", "jurisdiction": NE, "start_date": SOON,
           "end_date": "2100-01-01"}]
     )
     result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
@@ -404,7 +407,7 @@ def _seat_errors(v):
 
 
 def test_pending_person_waives_the_seat():
-    people = _all_seats_but_one() + [_person(1, [_role(1, start="2099-01-01")])]
+    people = _all_seats_but_one() + [_person(1, [_role(1, start=SOON)])]
     v = _validator(people)
     assert not any(v.errors.values())
     assert _seat_errors(v) == []
@@ -416,7 +419,7 @@ def test_seat_with_no_holder_and_no_pending_still_errors():
 
 
 def test_pending_person_for_another_district_does_not_waive():
-    people = _all_seats_but_one() + [_person(1, [_role(2, start="2099-01-01")])]
+    people = _all_seats_but_one() + [_person(1, [_role(2, start=SOON)])]
     v = _validator(people)
     assert _seat_errors(v) == ["missing legislator for legislature 1"]
 
@@ -424,12 +427,12 @@ def test_pending_person_for_another_district_does_not_waive():
 def test_pending_persons_waive_only_as_many_seats_as_they_are():
     # district 1 has one seat; the vacancy line takes it to zero, a pending
     # person on top of the vacancy is not an error today, and nothing else is hidden
-    people = _all_seats_but_one() + [_person(1, [_role(1, start="2099-01-01")])]
+    people = _all_seats_but_one() + [_person(1, [_role(1, start=SOON)])]
     v = _validator(people)
     assert _seat_errors(v) == []
     people = _all_seats_but_one(missing="1")
     people = [p for p in people if p["name"] != "Person 105"] + [
-        _person(5, [_role(5, start="2099-01-01")])
+        _person(5, [_role(5, start=SOON)])
     ]
     v = _validator(people)  # districts 1 and 5 missing, one pending (5)
     assert _seat_errors(v) == ["missing legislator for legislature 1"]
@@ -437,15 +440,15 @@ def test_pending_persons_waive_only_as_many_seats_as_they_are():
 
 def test_pending_person_in_unexpected_district_errors():
     people = _all_seats_but_one(missing="none") + [
-        _person(1, [_role(77, start="2099-01-01")])
+        _person(1, [_role(77, start=SOON)])
     ]
     v = _validator(people)
     assert _seat_errors(v) == ["extra legislator for unexpected seat legislature 77"]
 
 
 def test_date_moves_validation():
-    p = _person(1, [_role(1, start="2099-01-01")])
-    v = _validator([p], as_of=D(2099, 1, 1))
+    p = _person(1, [_role(1, start=SOON)])
+    v = _validator([p], as_of=datetime.date.fromisoformat(SOON))
     assert v.pending_legislators == {}
     assert list(v.active_legislators["legislature"]) == ["1"]
     assert not any(v.warnings.values())
@@ -584,21 +587,21 @@ def test_cli_future_only_person_is_green_and_lookahead_names_the_date(
     monkeypatch, tmp_path
 ):
     people = _all_seats_but_one(missing="none") + [
-        _person(1, [_role(1, start="2099-03-01")])
+        _person(1, [_role(1, start=SOON)])
     ]
-    # district 1 has a current holder who never ends: overlap from 2099-03-01
+    # district 1 has a current holder who never ends: overlap from SOON
     _write_people_dir(tmp_path, people)
     assert _run_lint(monkeypatch, tmp_path).exit_code == 0
     assert _run_lint(monkeypatch, tmp_path, "--lookahead-days", "5").exit_code == 0
-    # --date moves the lint date: on 2099-03-01 the overlap is a plain error
-    result = _run_lint(monkeypatch, tmp_path, "--date", "2099-03-01")
+    # --date moves the lint date: on SOON the overlap is a plain error
+    result = _run_lint(monkeypatch, tmp_path, "--date", SOON)
     assert result.exit_code == 99
     assert "extra legislator for legislature 1" in result.output
     result = _run_lint(
-        monkeypatch, tmp_path, "--date", "2099-02-01", "--lookahead-days", "60"
+        monkeypatch, tmp_path, "--date", EARLIER, "--lookahead-days", "60"
     )
     assert result.exit_code == 99
-    assert "on 2099-03-01 (look-ahead)" in result.output
+    assert f"on {SOON} (look-ahead)" in result.output
     assert "extra legislator for legislature 1" in result.output
 
 
@@ -607,3 +610,26 @@ def test_cli_rejects_a_bad_date(monkeypatch, tmp_path):
     result = _run_lint(monkeypatch, tmp_path, "--date", "next tuesday")
     assert result.exit_code == 2
     assert "YYYY-MM-DD" in result.output
+
+
+def test_start_date_far_in_the_future_is_not_pending():
+    # a typo like 2072 must not silently waive a seat: the person is an error
+    person = _person_obj([_role(1, start="2072-01-01")])
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
+    assert result.errors == ["no active roles"]
+    assert result.warnings == []
+
+
+def test_start_date_at_the_limit_is_still_pending():
+    from openstates.utils.people.lint_people import MAX_PENDING_DAYS
+
+    edge = (datetime.date.today() + datetime.timedelta(days=MAX_PENDING_DAYS)).isoformat()
+    person = _person_obj([_role(1, start=edge)])
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
+    assert result.errors == []
+    beyond = (
+        datetime.date.today() + datetime.timedelta(days=MAX_PENDING_DAYS + 1)
+    ).isoformat()
+    person = _person_obj([_role(1, start=beyond)])
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
+    assert result.errors == ["no active roles"]
