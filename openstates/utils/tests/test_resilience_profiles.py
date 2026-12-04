@@ -34,3 +34,17 @@ def test_profile_for_netloc_returns_none_for_unconfigured_host():
     # this framework now exists -- only ones that have actually shown WAF-blocking symptoms.
     assert profile_for_netloc("flsenate.gov") is None
     assert profile_for_netloc("legislature.utah.gov") is None
+
+
+def test_ks_profile_uses_the_published_cookie_file_and_conservative_limits():
+    """OPEN-1238: Kansas is keyed by its real host and reads ks_waf_cookies.json (the file the Mac mint publishes)."""
+    ks = RESILIENCE_PROFILES["ks"]
+    assert ks.netloc == "www.kslegislature.gov"
+    assert ks.cookie_provider.name == "ks"
+    assert ks.cookie_provider.cache_path.endswith("ks_waf_cookies.json")
+    assert ks.requests_per_minute == 10
+    assert ks.circuit_breaker_max_consecutive_blocks == 3
+    assert profile_for_netloc("www.kslegislature.gov").name == "ks"
+    assert (
+        profile_for_netloc("kslegislature.gov") is None
+    )  # exact host only, like the others
