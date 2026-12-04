@@ -14,7 +14,7 @@ from .general import (
     legacy_districts,
     load_municipalities,
 )
-from ...models.people import Person
+from ...models.people import Person, LEGISLATIVE_ROLES
 
 
 class BadVacancy(Exception):
@@ -47,12 +47,34 @@ class Missing:
     pass
 
 
+def pending_legislative_roles(
+        person: Person, as_of: typing.Optional[datetime.date] = None
+) -> list[typing.Any]:
+    """
+    Legislative roles that have not started yet on ``as_of`` (default: today),
+    earliest start first. Only roles with a start_date count: a role with no
+    start_date is active from the beginning of time, never "pending".
+    """
+    date = (as_of or datetime.datetime.utcnow().date()).isoformat()
+    pending = [
+        role
+        for role in person.roles
+        if role.type in LEGISLATIVE_ROLES
+        and role.start_date != ""
+        and str(role.start_date) > date
+    ]
+    return sorted(pending, key=lambda role: str(role.start_date))
+
+
 def validate_roles(
         person: Person,
         roles_key: str,
         retired: bool = False,
+        as_of: typing.Optional[datetime.date] = None,
 ) -> list[str]:
-    active = [role for role in getattr(person, roles_key) if role.is_active()]
+    active = [
+        role for role in getattr(person, roles_key) if role.is_active(as_of)
+    ]
     if len(active) == 0 and not retired:
         return [f"no active {roles_key}"]
     elif roles_key == "roles" and retired and len(active) > 0:
@@ -67,15 +89,27 @@ def validate_roles_key(
         person_type: PersonType,
         fix: bool,
         ignore_role_warnings: bool,
+        as_of: typing.Optional[datetime.date] = None,
 ) -> CheckResult:
     resp = CheckResult([], [], [])
     role_issues = validate_roles(
         person,
         "roles",
         person_type == PersonType.RETIRED,
+        as_of,
     )
 
-    if person_type in (PersonType.MUNICIPAL, PersonType.EXECUTIVE) and role_issues == [
+    pending = (
+        pending_legislative_roles(person, as_of)
+        if person_type == PersonType.LEGISLATIVE
+        else []
+    )
+    if pending and role_issues == ["no active roles"]:
+        # a newly elected member added before the start date: not an error, the
+        # seat accounting (compare_districts) accounts for them separately
+        if not ignore_role_warnings:
+            resp.warnings.append(f"pending: starts {pending[0].start_date}")
+    elif person_type in (PersonType.MUNICIPAL, PersonType.EXECUTIVE) and role_issues == [
         "no active roles"
     ]:
         # municipals missing roles is a warning to avoid blocking lint
@@ -112,7 +146,13 @@ def validate_offices(person: Person) -> list[str]:
     return errors
 
 
-def validate_name(person: Person, person_type: PersonType, fix: bool, ignore_role_warnings: bool) -> CheckResult:
+def validate_name(
+        person: Person,
+        person_type: PersonType,
+        fix: bool,
+        ignore_role_warnings: bool,
+        as_of: typing.Optional[datetime.date] = None,
+) -> CheckResult:
     """some basic checks on a persons name"""
     errors = []
     fixes = []
@@ -156,8 +196,18 @@ _ACTUAL_DISTRICTS_TYPE = defaultdict[str, defaultdict[str, list[str]]]
 
 
 def get_expected_districts(
-        settings: dict[str, dict], abbr: str
+        settings: dict[str, dict],
+        abbr: str,
+        as_of: typing.Optional[datetime.date] = None,
+        report: bool = True,
 ) -> _EXPECTED_DISTRICTS_TYPE:
+    """
+    Seats expected on ``as_of`` (default: today). With ``report=False`` nothing is
+    printed and a vacancy that has expired by ``as_of`` is not an error: its seat
+    simply counts again (used by the look-ahead, where the seat then shows up as
+    missing on the date it matters).
+    """
+    today = as_of or datetime.date.today()
     expected = {}
 
     state = metadata.lookup(abbr=abbr)
@@ -173,15 +223,18 @@ def get_expected_districts(
 
     # remove vacancies
     vacancies = settings.get(abbr, {}).get("vacancies", [])
-    if vacancies:
+    if vacancies and report:
         click.secho(f"Processing {len(vacancies)} vacancies:")
     for vacancy in vacancies:
-        if datetime.date.today() < vacancy["vacant_until"]:
+        if today < vacancy["vacant_until"]:
             expected[vacancy["chamber"]][str(vacancy["district"])] -= 1
-            click.secho(
-                "\t{chamber}-{district} (until {vacant_until})".format(**vacancy),
-                fg="green",
-            )
+            if report:
+                click.secho(
+                    "\t{chamber}-{district} (until {vacant_until})".format(**vacancy),
+                    fg="green",
+                )
+        elif not report:
+            continue
         else:
             click.secho(
                 "\t{chamber}-{district} expired {vacant_until} remove & re-run".format(
@@ -195,9 +248,22 @@ def get_expected_districts(
 
 
 def compare_districts(
-        expected: _EXPECTED_DISTRICTS_TYPE, actual: _ACTUAL_DISTRICTS_TYPE
+        expected: _EXPECTED_DISTRICTS_TYPE,
+        actual: _ACTUAL_DISTRICTS_TYPE,
+        pending: typing.Optional[_ACTUAL_DISTRICTS_TYPE] = None,
 ) -> list[str]:
+    """
+    ``pending`` (chamber -> district -> filenames) are people who hold no active role
+    yet but have one starting later: each one waives one missing seat in their
+    own chamber and district. Seats with neither an active nor a pending holder,
+    and every excess of holders over seats, are still errors.
+    """
     errors = []
+
+    def waived(chamber: str, district: str) -> int:
+        if pending is None or chamber not in pending:
+            return 0
+        return len(pending[chamber].get(district, []))
 
     if expected.keys() != actual.keys():
         errors.append(f"expected districts for {expected.keys()}, got {actual.keys()}")
@@ -207,12 +273,24 @@ def compare_districts(
         expected_districts = set(expected[chamber].keys())
         actual_districts = set(actual[chamber].keys())
         for district in sorted(expected_districts - actual_districts):
-            if expected[chamber][district]:
+            if expected[chamber][district] > waived(chamber, district):
                 errors.append(f"missing legislator for {chamber} {district}")
         for district in sorted(actual_districts - expected_districts):
             errors.append(f"extra legislator for unexpected seat {chamber} {district}")
+        if pending is not None:
+            for district in sorted(
+                set(pending.get(chamber, {}).keys())
+                - expected_districts
+                - actual_districts
+            ):
+                errors.append(
+                    f"extra legislator for unexpected seat {chamber} {district}"
+                )
         for district in sorted(actual_districts & expected_districts):
-            if len(actual[chamber][district]) < expected[chamber][district]:
+            if (
+                len(actual[chamber][district]) + waived(chamber, district)
+                < expected[chamber][district]
+            ):
                 errors.append(f"missing legislator for {chamber} {district}")
             if len(actual[chamber][district]) > expected[chamber][district]:
                 people = "\n\t".join(actual[chamber][district])
@@ -222,17 +300,112 @@ def compare_districts(
     return errors
 
 
+def _change_date(value: typing.Any) -> typing.Optional[datetime.date]:
+    """
+    The first day a start/end date takes effect. A partial date ("2027",
+    "2027-03") compares like its first day, see TimeScoped.is_active.
+    """
+    if isinstance(value, datetime.datetime):
+        return value.date()
+    if isinstance(value, datetime.date):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            return datetime.date.fromisoformat((value + "-01-01")[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def lookahead_dates(
+        people: list[Person],
+        vacancies: list[dict],
+        start: datetime.date,
+        days: int,
+) -> list[datetime.date]:
+    """
+    Dates after ``start``, up to ``days`` days later, on which a role starts or
+    ends or a vacancy runs out: the only dates on which the result can change.
+    """
+    last = start + datetime.timedelta(days=days)
+    found = set()
+    for person in people:
+        for role in person.roles:
+            for value in (role.start_date, role.end_date):
+                d = _change_date(value)
+                if d and start < d <= last:
+                    found.add(d)
+    for vacancy in vacancies:
+        d = _change_date(vacancy.get("vacant_until"))
+        if d and start < d <= last:
+            found.add(d)
+    return sorted(found)
+
+
+def lint_lookahead(
+        abbr: str,
+        settings: dict[str, dict],
+        entries: list[tuple[PersonType, Path, dict[str, typing.Any]]],
+        start: datetime.date,
+        days: int,
+) -> list[tuple[datetime.date, list[str]]]:
+    """
+    Re-check the date-dependent rules (roles per person, seats per district) on
+    every upcoming date within ``days`` where something changes, so an overlap,
+    a gap or a wrong end date is reported before the day it would turn the
+    lint red. Returns (date, errors) for each date that fails.
+    """
+    people = []
+    for person_type, filename, data in entries:
+        if person_type not in (PersonType.LEGISLATIVE, PersonType.RETIRED):
+            continue
+        try:
+            people.append((person_type, filename.name, Person(**data)))
+        except ValidationError:
+            continue  # reported by the normal pass
+    vacancies = settings.get(abbr, {}).get("vacancies", [])
+    failures = []
+    for date in lookahead_dates([p for _, _, p in people], vacancies, start, days):
+        v = Validator(abbr, settings, False, False, True, as_of=date, report=False)
+        errors = []
+        for person_type, name, person in people:
+            result = validate_roles_key(person, person_type, False, True, date)
+            errors.extend(f"{name}: {err}" for err in result.errors)
+            v.record_legislator(person, person_type, name)
+        errors.extend(
+            compare_districts(v.expected, v.active_legislators, v.pending_legislators)
+        )
+        if errors:
+            failures.append((date, errors))
+    return failures
+
+
 class Validator:
-    def __init__(self, abbr: str, settings: dict, fix: bool, save_all: bool, ignore_role_warnings: bool):
+    def __init__(
+            self,
+            abbr: str,
+            settings: dict,
+            fix: bool,
+            save_all: bool,
+            ignore_role_warnings: bool,
+            as_of: typing.Optional[datetime.date] = None,
+            report: bool = True,
+    ):
         self.fix = fix
         self.save_all = save_all
         self.ignore_role_warnings = ignore_role_warnings
-        self.expected = get_expected_districts(settings, abbr)
+        self.as_of = as_of
+        self.expected = get_expected_districts(settings, abbr, as_of, report)
         self.errors: defaultdict[str, list[str]] = defaultdict(list)
         self.warnings: defaultdict[str, list[str]] = defaultdict(list)
         self.fixes: defaultdict[str, list[str]] = defaultdict(list)
         # role type -> district -> filename
         self.active_legislators: defaultdict[
+            str, defaultdict[str, list[str]]
+        ] = defaultdict(lambda: defaultdict(list))
+        # role type -> district -> filename, for people whose only legislative
+        # role starts after the lint date
+        self.pending_legislators: defaultdict[
             str, defaultdict[str, list[str]]
         ] = defaultdict(lambda: defaultdict(list))
         # field name -> value -> filename
@@ -247,12 +420,14 @@ class Validator:
 
     def process_validator_result(
             self,
-            validator_func: typing.Callable[[Person, PersonType, bool, bool], CheckResult],
+            validator_func: typing.Callable[..., CheckResult],
             person: Person,
             person_type: PersonType,
             original_filename: Path,
     ) -> None:
-        result = validator_func(person, person_type, self.fix, self.ignore_role_warnings)
+        result = validator_func(
+            person, person_type, self.fix, self.ignore_role_warnings, self.as_of
+        )
         self.errors[original_filename.name].extend(result.errors)
         self.warnings[original_filename.name].extend(result.warnings)
         if result.fixes:
@@ -303,17 +478,7 @@ class Validator:
         for ident in person.other_identifiers:
             self.duplicate_values[ident.scheme][ident.identifier].append(print_filename)
 
-        # update active legislators
-        if person_type == PersonType.LEGISLATIVE:
-            role_type = district = None
-            for role in person.roles:
-                if role.is_active():
-                    role_type = role.type
-                    district = role.district
-                    break
-            self.active_legislators[str(role_type)][str(district)].append(
-                print_filename
-            )
+        self.record_legislator(person, person_type, print_filename)
 
         # special case for the auto-retirement fix
         if MOVED_TO_RETIRED in self.fixes[print_filename]:
@@ -323,6 +488,29 @@ class Validator:
             # save person if save_all, will re-order fields/etc.
             click.secho(f"re-saving {filename}", fg="green")
             dump_obj(person, filename=filename)
+
+    def record_legislator(
+            self, person: Person, person_type: PersonType, print_filename: str
+    ) -> None:
+        """Count a legislative person toward their seat on the lint date."""
+        if person_type != PersonType.LEGISLATIVE:
+            return
+        role_type = district = None
+        for role in person.roles:
+            if role.is_active(self.as_of):
+                role_type = role.type
+                district = role.district
+                break
+        if role_type is None:
+            pending = pending_legislative_roles(person, self.as_of)
+            if pending:
+                self.pending_legislators[str(pending[0].type)][
+                    str(pending[0].district)
+                ].append(print_filename)
+                # make sure the chamber is known even if nobody holds a seat yet
+                self.active_legislators[str(pending[0].type)]
+                return
+        self.active_legislators[str(role_type)][str(district)].append(print_filename)
 
     def validate_old_district_names(self, person: Person) -> list[str]:
         errors = []
@@ -374,7 +562,9 @@ class Validator:
             click.secho(err, fg="red")
             error_count += 1
 
-        errors = compare_districts(self.expected, self.active_legislators)
+        errors = compare_districts(
+            self.expected, self.active_legislators, self.pending_legislators
+        )
         for err in errors:
             click.secho(err, fg="red")
             error_count += 1

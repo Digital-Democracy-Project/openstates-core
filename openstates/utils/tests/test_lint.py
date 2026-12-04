@@ -10,6 +10,9 @@ from openstates.utils.people.lint_people import (
     Validator,
     BadVacancy,
     PersonType,
+    validate_roles_key,
+    lint_lookahead,
+    lookahead_dates,
 )  # noqa
 from openstates.models.people import Person, Role, Party, Office
 
@@ -303,3 +306,304 @@ def test_filename_id_test():
             break
     else:
         raise AssertionError("did not check for id in filename")
+
+
+# --- future-dated roles, --date and the look-ahead -----------------------------------
+
+D = datetime.date
+NE = "ocd-jurisdiction/country:us/state:ne/government"
+
+
+def _person(n, roles, party=True):
+    return {
+        "id": f"ocd-person/{n:08d}-0000-1111-2222-1234567890ab",
+        "name": f"Person {n}",
+        "given_name": "Person",
+        "family_name": str(n),
+        "party": [{"name": "Republican"}] if party else [],
+        "roles": roles,
+    }
+
+
+def _role(district, start="", end=""):
+    r = {"type": "legislature", "district": str(district), "jurisdiction": NE}
+    if start:
+        r["start_date"] = start
+    if end:
+        r["end_date"] = end
+    return r
+
+
+def _person_obj(roles):
+    return Person(**_person(1, roles))
+
+
+def test_is_active_as_of():
+    role = Role(type="legislature", jurisdiction=NE, district="1",
+                start_date="2030-01-01", end_date="2031-01-01")
+    assert not role.is_active()  # today is before 2030
+    assert role.is_active(D(2030, 1, 1))  # start inclusive
+    assert role.is_active(D(2030, 12, 31))
+    assert not role.is_active(D(2031, 1, 1))  # end exclusive
+    assert not role.is_active(D(2029, 12, 31))
+
+
+def test_validate_roles_as_of():
+    person = _person_obj([_role(1, start="2030-01-01")])
+    assert validate_roles(person, "roles") == ["no active roles"]
+    assert validate_roles(person, "roles", as_of=D(2030, 1, 1)) == []
+    assert validate_roles(person, "roles", retired=True, as_of=D(2030, 1, 1)) == [
+        "1 active roles on retired person"
+    ]
+
+
+def test_pending_person_is_a_note_not_an_error():
+    person = _person_obj([_role(1, start="2099-01-01")])
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
+    assert result.errors == []
+    assert result.warnings == ["pending: starts 2099-01-01"]
+    # --ignore-role-warnings silences the note, still no error
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, True)
+    assert result.errors == result.warnings == []
+
+
+def test_person_with_only_past_roles_still_errors():
+    person = _person_obj([_role(1, start="2000-01-01", end="2001-01-01")])
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
+    assert result.errors == ["no active roles"]
+
+
+def test_pending_person_whose_role_is_not_legislative_still_errors():
+    person = _person_obj(
+        [{"type": "governor", "jurisdiction": NE, "start_date": "2099-01-01",
+          "end_date": "2100-01-01"}]
+    )
+    result = validate_roles_key(person, PersonType.LEGISLATIVE, False, False)
+    assert result.errors == ["no active roles"]
+
+
+def _validator(people, settings=None, as_of=None):
+    v = Validator("ne", settings or {}, False, False, False, as_of=as_of)
+    for p in people:
+        v.validate_person(p, Path(f"{p['id'].split('/')[1]}.yml"), PersonType.LEGISLATIVE)
+    return v
+
+
+def _all_seats_but_one(missing="1"):
+    people = []
+    for d in range(1, 50):
+        if str(d) != missing:
+            people.append(_person(100 + d, [_role(d, start="2020-01-01")]))
+    return people
+
+
+def _seat_errors(v):
+    from openstates.utils.people.lint_people import compare_districts
+
+    return compare_districts(v.expected, v.active_legislators, v.pending_legislators)
+
+
+def test_pending_person_waives_the_seat():
+    people = _all_seats_but_one() + [_person(1, [_role(1, start="2099-01-01")])]
+    v = _validator(people)
+    assert not any(v.errors.values())
+    assert _seat_errors(v) == []
+
+
+def test_seat_with_no_holder_and_no_pending_still_errors():
+    v = _validator(_all_seats_but_one())
+    assert _seat_errors(v) == ["missing legislator for legislature 1"]
+
+
+def test_pending_person_for_another_district_does_not_waive():
+    people = _all_seats_but_one() + [_person(1, [_role(2, start="2099-01-01")])]
+    v = _validator(people)
+    assert _seat_errors(v) == ["missing legislator for legislature 1"]
+
+
+def test_pending_persons_waive_only_as_many_seats_as_they_are():
+    # district 1 has one seat; the vacancy line takes it to zero, a pending
+    # person on top of the vacancy is not an error today, and nothing else is hidden
+    people = _all_seats_but_one() + [_person(1, [_role(1, start="2099-01-01")])]
+    v = _validator(people)
+    assert _seat_errors(v) == []
+    people = _all_seats_but_one(missing="1")
+    people = [p for p in people if p["name"] != "Person 105"] + [
+        _person(5, [_role(5, start="2099-01-01")])
+    ]
+    v = _validator(people)  # districts 1 and 5 missing, one pending (5)
+    assert _seat_errors(v) == ["missing legislator for legislature 1"]
+
+
+def test_pending_person_in_unexpected_district_errors():
+    people = _all_seats_but_one(missing="none") + [
+        _person(1, [_role(77, start="2099-01-01")])
+    ]
+    v = _validator(people)
+    assert _seat_errors(v) == ["extra legislator for unexpected seat legislature 77"]
+
+
+def test_date_moves_validation():
+    p = _person(1, [_role(1, start="2099-01-01")])
+    v = _validator([p], as_of=D(2099, 1, 1))
+    assert v.pending_legislators == {}
+    assert list(v.active_legislators["legislature"]) == ["1"]
+    assert not any(v.warnings.values())
+    # before the start date the same person is pending, not active
+    v = _validator([p])
+    assert list(v.pending_legislators["legislature"]) == ["1"]
+    assert list(v.active_legislators["legislature"]) == []
+
+
+def test_date_moves_vacancy_expiry():
+    settings = {
+        "ne": {
+            "vacancies": [
+                {"chamber": "legislature", "district": "1", "vacant_until": D(2050, 1, 1)}
+            ]
+        }
+    }
+    assert get_expected_districts(settings, "ne", D(2049, 12, 31))["legislature"]["1"] == 0
+    with pytest.raises(BadVacancy):
+        get_expected_districts(settings, "ne", D(2050, 1, 1))
+    # not reporting: the seat counts again instead of aborting
+    quiet = get_expected_districts(settings, "ne", D(2050, 1, 1), report=False)
+    assert quiet["legislature"]["1"] == 1
+
+
+def _entries(people, person_type=PersonType.LEGISLATIVE):
+    return [(person_type, Path(f"p{i}.yml"), p) for i, p in enumerate(people)]
+
+
+def test_lookahead_dates():
+    people = [
+        Person(**_person(1, [_role(1, start="2027-01-06", end="2028-01-01")])),
+        Person(**_person(2, [_role(2, start="2027", end="2027-03")])),
+        Person(**_person(3, [_role(3, start="2020-01-01")])),
+    ]
+    vac = [{"vacant_until": D(2027, 2, 1)}, {"vacant_until": D(2030, 1, 1)}]
+    assert lookahead_dates(people, vac, D(2026, 12, 3), 100) == [
+        D(2027, 1, 1),
+        D(2027, 1, 6),
+        D(2027, 2, 1),
+        D(2027, 3, 1),
+    ]
+    assert lookahead_dates(people, vac, D(2026, 12, 3), 10) == []
+
+
+def test_lookahead_catches_overlap():
+    # predecessor has no end date: fine today, two holders once the winner starts
+    people = _all_seats_but_one(missing="none")
+    people.append(_person(1, [_role(1, start="2027-01-06")]))
+    failures = lint_lookahead("ne", {}, _entries(people), D(2026, 12, 3), 60)
+    assert [d for d, _ in failures] == [D(2027, 1, 6)]
+    assert any("extra legislator for legislature 1" in e for e in failures[0][1])
+
+
+def test_lookahead_catches_gap_when_role_ends_without_successor():
+    people = _all_seats_but_one(missing="1")
+    people.append(_person(1, [_role(1, start="2020-01-01", end="2027-01-01")]))
+    failures = lint_lookahead("ne", {}, _entries(people), D(2026, 12, 3), 60)
+    assert [d for d, _ in failures] == [D(2027, 1, 1)]
+    assert any(e.endswith(": no active roles") for e in failures[0][1])
+
+
+def test_lookahead_green_when_vacancy_is_filled_on_the_day():
+    people = _all_seats_but_one(missing="1")
+    people.append(_person(1, [_role(1, start="2027-01-06")]))
+    settings = {
+        "ne": {
+            "vacancies": [
+                {"chamber": "legislature", "district": "1", "vacant_until": D(2027, 1, 6)}
+            ]
+        }
+    }
+    assert lint_lookahead("ne", settings, _entries(people), D(2026, 12, 3), 60) == []
+
+
+def test_lookahead_catches_retired_file_with_active_role():
+    retired = _person(9, [_role(5, start="2027-01-01")])
+    people = _entries(_all_seats_but_one(missing="none"))
+    people += _entries([retired], PersonType.RETIRED)
+    failures = lint_lookahead("ne", {}, people, D(2026, 12, 3), 60)
+    assert [d for d, _ in failures] == [D(2027, 1, 1)]
+    assert any("active roles on retired person" in e for e in failures[0][1])
+
+
+def test_lookahead_catches_vacancy_running_out():
+    people = _all_seats_but_one(missing="1")
+    settings = {
+        "ne": {
+            "vacancies": [
+                {"chamber": "legislature", "district": "1", "vacant_until": D(2027, 1, 20)}
+            ]
+        }
+    }
+    failures = lint_lookahead("ne", settings, _entries(people), D(2026, 12, 3), 60)
+    assert [d for d, _ in failures] == [D(2027, 1, 20)]
+    assert failures[0][1] == ["missing legislator for legislature 1"]
+
+
+def test_lookahead_window_is_respected():
+    people = _all_seats_but_one(missing="none")
+    people.append(_person(1, [_role(1, start="2027-01-06")]))
+    assert lint_lookahead("ne", {}, _entries(people), D(2026, 12, 3), 30) == []
+
+
+def test_lookahead_includes_the_last_day():
+    people = _all_seats_but_one(missing="none")
+    people.append(_person(1, [_role(1, start="2027-01-06")]))
+    start = D(2026, 12, 7)
+    assert lint_lookahead("ne", {}, _entries(people), start, 29) == []
+    assert [d for d, _ in lint_lookahead("ne", {}, _entries(people), start, 30)] == [
+        D(2027, 1, 6)
+    ]
+
+
+def _write_people_dir(tmp_path, people):
+    import yaml
+
+    state = tmp_path / "data" / "ne"
+    for sub in ("legislature", "retired", "executive", "municipalities"):
+        (state / sub).mkdir(parents=True)
+    (tmp_path / "settings.yml").write_text("{}\n")
+    for p in people:
+        name = p["name"].replace(" ", "-") + "-" + p["id"].split("/")[1] + ".yml"
+        (state / "legislature" / name).write_text(yaml.safe_dump(p))
+
+
+def _run_lint(monkeypatch, tmp_path, *args):
+    from click.testing import CliRunner
+    from openstates.cli.people import lint
+
+    monkeypatch.setenv("OS_PEOPLE_DIRECTORY", str(tmp_path))
+    return CliRunner().invoke(lint, ["ne", "--no-municipal", *args])
+
+
+def test_cli_future_only_person_is_green_and_lookahead_names_the_date(
+    monkeypatch, tmp_path
+):
+    people = _all_seats_but_one(missing="none") + [
+        _person(1, [_role(1, start="2099-03-01")])
+    ]
+    # district 1 has a current holder who never ends: overlap from 2099-03-01
+    _write_people_dir(tmp_path, people)
+    assert _run_lint(monkeypatch, tmp_path).exit_code == 0
+    assert _run_lint(monkeypatch, tmp_path, "--lookahead-days", "5").exit_code == 0
+    # --date moves the lint date: on 2099-03-01 the overlap is a plain error
+    result = _run_lint(monkeypatch, tmp_path, "--date", "2099-03-01")
+    assert result.exit_code == 99
+    assert "extra legislator for legislature 1" in result.output
+    result = _run_lint(
+        monkeypatch, tmp_path, "--date", "2099-02-01", "--lookahead-days", "60"
+    )
+    assert result.exit_code == 99
+    assert "on 2099-03-01 (look-ahead)" in result.output
+    assert "extra legislator for legislature 1" in result.output
+
+
+def test_cli_rejects_a_bad_date(monkeypatch, tmp_path):
+    _write_people_dir(tmp_path, [])
+    result = _run_lint(monkeypatch, tmp_path, "--date", "next tuesday")
+    assert result.exit_code == 2
+    assert "YYYY-MM-DD" in result.output
