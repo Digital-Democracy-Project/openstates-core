@@ -1985,3 +1985,53 @@ def test_is_bill_version_utah_dynamic_fiscal_note():
     assert is_bill_version("Utah", "Dynamic Fiscal Note") is False
     for note in ("Introduced", "Substitute #1", "Enrolled", "Amended 2/19/2026 13:02:338"):
         assert is_bill_version("Utah", note) is True
+
+
+# --- OPEN-1297: Ohio's "As Offered", "As Pending in ...", "As Recommitted to ...", "As Reconsidered and Passed" ---
+# The 578 Ohio notes that had no stage (Mac replica, 2026-12-04): 570 + 2 + 1 + 1 + 1 + 1 + 1 + 1.
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("As Offered", (STAGE_INTRODUCED, 0.0)),
+        ("As Pending in the Senate Finance Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Pending in the Senate Energy Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Pending in the Senate Health Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Pending in the Senate Transportation Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Recommitted to the Senate Education Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Recommitted to the Senate Energy Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Reconsidered and Passed by the House", (STAGE_CHAMBER_PASSAGE, 0.5)),
+        # Not in the 2026-12-04 data, but the ticket words the rule for either chamber, as Ohio's "As Reported by the
+        # House|Senate ..." names are: the other chamber's form of the same wording.
+        ("As Pending in the House Finance Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Recommitted to the House Rules and Reference Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Reconsidered and Passed by the Senate", (STAGE_CHAMBER_PASSAGE, 0.5)),
+    ],
+)
+def test_note_stage_ohio_offered_pending_recommitted_reconsidered(note, expected):
+    assert note_stage(note) == expected
+
+
+def test_ohio_texts_keep_their_stages_and_reconsidered_passage_follows_passage():
+    """Ohio's existing names are unchanged; SB 9's reconsidered passage ranks after its passage, before Enrolled."""
+    assert note_stage("As Introduced") == (STAGE_INTRODUCED, 0.0)
+    assert note_stage("As Reported by the House Finance Committee") == (STAGE_CHAMBER_PASSAGE, 0.25)
+    assert note_stage("As Re-Referred to the Senate Finance Committee") == (STAGE_CHAMBER_PASSAGE, 0.25)
+    assert note_stage("As Enrolled") == (STAGE_FINAL_PASSAGE, 0.0)
+    sb9 = ["As Introduced", "As Passed by the House", "As Reconsidered and Passed by the House", "As Enrolled"]
+    for stored in (sb9, sb9[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "senate", "Ohio"))
+        assert ranked == sb9
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Offered", "As Offered by the House",
+        "As Pending in the Senate", "As Pending in the Committee", "As Pending in the Senate Finance",
+        "As Recommitted to the Committee", "As Recommitted to the House",
+        "Recommitted to the Senate Energy Committee", "As Reconsidered and Passed", "As Reconsidered by the House",
+        "As Reconsidered and Passed by the Senate Committee",
+    ],
+)
+def test_note_stage_ohio_rules_do_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
