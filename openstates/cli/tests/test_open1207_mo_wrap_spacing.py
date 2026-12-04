@@ -110,7 +110,7 @@ def test_another_state_is_not_cleaned_by_the_missouri_rule():
     prior, raw = apply_prediff_cleaning(
         "a  b\nc",
         "a b c",
-        jurisdiction_name="Oklahoma",
+        jurisdiction_name="Alaska",
         is_bill=True,
         prior_media_type="application/pdf",
         cur_media_type="application/pdf",
