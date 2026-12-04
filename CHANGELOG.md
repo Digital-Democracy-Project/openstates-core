@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- people lint: `--date` is now used (it was accepted and ignored); a legislator whose only role starts after the lint date is a note ("pending: starts DATE"), not an error, and waives one missing seat in their chamber and district; new `--lookahead-days N` re-checks roles and seats on every upcoming date within N days where a role starts or ends or a vacancy runs out. Default behaviour without the flags is unchanged for data without future-dated legislators.
+- `TimeScoped.is_active()` takes an optional `as_of` date.
+
 ## 6.26.5 - Oct 28, 2026
 - Add `non-concurrence` to `BILL_ACTION_CLASSIFICATION_CHOICES` (DATA-5822)
 
