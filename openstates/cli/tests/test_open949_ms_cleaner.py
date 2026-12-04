@@ -37,6 +37,14 @@ def _plain(prior, raw):
     return "\n".join(difflib.unified_diff(prior.splitlines(), raw.splitlines(), lineterm=""))
 
 
+def _one_space(line):
+    """OPEN-1262, written independently of the cleaner's regex: the words of the line joined by one space, the
+    leading and trailing spaces as they were."""
+    body = line.strip(" ")
+    lead, trail = line[: len(line) - len(line.lstrip(" "))], line[len(line.rstrip(" ")) :]
+    return lead + " ".join(word for word in body.split(" ") if word) + trail
+
+
 def test_a_version_that_only_gains_its_stage_line_compares_as_unchanged():
     prior, raw = _read("hb352_html_introduced.txt"), _read("hb352_html_passed_house.txt")
     # Without the cleaner the stage line is the whole change (and so are the blank lines around it).
@@ -116,12 +124,15 @@ def test_the_printed_shapes_are_dropped(line):
     ],
 )
 def test_close_shapes_are_kept(line):
-    assert ms._clean_ms_text(f"before\n{line}\nafter") == f"before\n{line}\nafter"
+    # OPEN-1262: a run of spaces inside a line is one space; nothing else about a kept line changes
+    expected = {"(a)  * * *": "(a) * * *"}.get(line, line)
+    assert ms._clean_ms_text(f"before\n{line}\nafter") == f"before\n{expected}\nafter"
 
 
-def test_blank_lines_go_and_every_other_line_stays_byte_for_byte():
+def test_blank_lines_go_and_every_other_line_keeps_its_words_and_its_outer_spaces():
+    # OPEN-1262: the spaces between words become one; the leading and trailing spaces of a line stay as printed
     text = "\n\n     SECTION\n1.  The  Union  County\n \n\t\nMuseum is designated.  \n\n"
-    assert ms._clean_ms_text(text) == "     SECTION\n1.  The  Union  County\nMuseum is designated.  "
+    assert ms._clean_ms_text(text) == "     SECTION\n1. The Union County\nMuseum is designated.  "
 
 
 def test_a_bill_cited_in_a_sentence_stays():
@@ -129,7 +140,7 @@ def test_a_bill_cited_in_a_sentence_stays():
     assert "one (1) full-time criminal investigator pursuant to House Bill No. 1020, 2023" in raw
     # The document's own two header lines go (the bill number and the stage); every other non-blank line is kept.
     header = ("House Bill 1927", "(As Sent to Governor)")
-    expected = [line for line in raw.split("\n") if line.strip() and line not in header]
+    expected = [_one_space(line) for line in raw.split("\n") if line.strip() and line not in header]
     assert ms._clean_ms_text(raw).split("\n") == expected
     assert len(expected) == len([line for line in raw.split("\n") if line.strip()]) - 2
 
@@ -140,9 +151,9 @@ def test_the_star_marks_of_a_pdf_go_and_the_text_around_them_stays():
     assert lines.count("* * *") >= 1 and any("* * *" in line and line != "* * *" for line in lines)
     cleaned = ms._clean_ms_text(raw).split("\n")
     assert "* * *" not in cleaned
-    assert cleaned == [line for line in lines if line != "* * *" and line.strip()]
-    # the inline marks are body text
-    assert any(line.startswith("75-29-951.   (1)   * * * A cottage food") for line in cleaned)
+    assert cleaned == [_one_space(line) for line in lines if line != "* * *" and line.strip()]
+    # the inline marks are body text (OPEN-1262: the padding between the section number, "(1)" and the mark is one space)
+    assert any(line.startswith("75-29-951. (1) * * * A cottage food") for line in cleaned)
 
 
 def test_the_cleaner_runs_through_the_state_file_for_mississippi_only():
