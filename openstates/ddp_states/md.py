@@ -46,12 +46,18 @@ def readers():
 
 _MD_NUMBERED_LINE = re.compile(r"^\s*\d+\s+(.*)")
 _MD_NUMBERED_RATIO = 0.10  # the shared reader's threshold: more numbered lines than this -> a line-numbered bill text
-# An unnumbered line is bill text when it sits in the text column (indented 12 to 45 spaces; the cover, the signature
-# block, the barcode and the "Italics indicate ..." legend sit further left or right) and is none of the lines every
-# bill prints between its numbered lines: the running bill-number head, the rules, the "EXPLANATION" legend.
-_MD_TEXT_INDENT = re.compile(r"^ {12,45}\S")
+# An unnumbered line between the first and last numbered line is bill text unless it is one of the lines every bill
+# prints there: the running bill-number head, the rules, the "EXPLANATION" legend (below), or a bare line number on a
+# line of its own (a joint resolution's table prints them). OPEN-1308 first kept only lines indented 12 to 45 columns;
+# OPEN-1315 took the bound out: real text sits outside it ("TECHNOLOGY” MEANS" at column 51 and a line at column 66 in
+# HB 1532, a salary table's row labels at column 9 in SJ 2), while the cover, the signature block and the barcode are
+# outside the numbered window or match the furniture list.
+_MD_BARE_NUMBER = re.compile(r"^\s*\d+\s*$")
+# A joint resolution's running head prints the page number on the left, so the numbered-line pattern takes it as a line
+# number and its words ("SENATE JOINT RESOLUTION 2") would stay in the middle of the text: dropped here, only this exact shape.
+_MD_JR_HEAD = re.compile(r"^(?:HOUSE|SENATE) JOINT RESOLUTION \d+\s*$")
 _MD_UNNUMBERED_FURNITURE = re.compile(
-    r"^\s*(?:(?:HOUSE|SENATE) BILL \d+\b.*|_{5,}.*|EXPLANATION:.*|Underlining indicates.*|Strike out indicates.*"
+    r"^\s*(?:(?:HOUSE|SENATE) (?:BILL|JOINT RESOLUTION) \d+\b.*|_{5,}.*|EXPLANATION:.*|Underlining indicates.*|Strike out indicates.*"
     r"|\[Brackets\] indicate.*|amendment\.|Italics indicate.*|\*[a-z]{2}\d+\*|CHAPTER\s*_+.*|ENROLLED BILL|EMERGENCY BILL"
     r"|Proofreader\.|President\.|Speaker.*|Governor\.|Approved:.*)\s*$"
 )
@@ -66,8 +72,9 @@ def _md_numbered_text(lines: typing.List[str]) -> str:
     for i, line in enumerate(lines):
         match = _MD_NUMBERED_LINE.match(line)
         if match:
-            kept.append(match.group(1))
-        elif first < i < last and _MD_TEXT_INDENT.match(line) and not _MD_UNNUMBERED_FURNITURE.match(line):
+            if not _MD_JR_HEAD.match(match.group(1)):
+                kept.append(match.group(1))
+        elif first < i < last and line.strip() and not _MD_BARE_NUMBER.match(line) and not _MD_UNNUMBERED_FURNITURE.match(line):
             kept.append(line.strip())
     return "\n".join(kept)
 
