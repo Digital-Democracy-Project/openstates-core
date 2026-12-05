@@ -111,7 +111,10 @@ def test_only_unnumbered_body_lines_are_added():
             "                                    SENATE BILL 388          2",
             "                    ____________________________________________________",
             "                    EXPLANATION: CAPITALS INDICATE MATTER ADDED TO EXISTING LAW.",
-            "     LEFT MARGIN NOTE THAT IS NOT BILL TEXT",
+            "     LEFT MARGIN TEXT KEPT: NO INDENT BOUND (OPEN-1315)",
+            "                                                   FAR RIGHT TEXT KEPT",
+            "28",
+            "                                SENATE JOINT RESOLUTION 2                   3",
             "                                                                *sb0388*",
             " 3   LAST NUMBERED LINE",
             "                    UNNUMBERED LINE AFTER THE LAST NUMBERED ONE",
@@ -125,6 +128,8 @@ def test_only_unnumbered_body_lines_are_added():
         "(2)",
         "UNNUMBERED BODY WORDS TO",
         "KEEP THE PARAGRAPH WHOLE.",
+        "LEFT MARGIN TEXT KEPT: NO INDENT BOUND (OPEN-1315)",
+        "FAR RIGHT TEXT KEPT",
         "LAST NUMBERED LINE",
     ]
 
@@ -152,3 +157,26 @@ def test_a_text_at_or_below_ten_percent_numbered_lines_goes_to_the_shared_reader
     page, text = read(11)  # 11.0%: Maryland's reader, numbers stripped
     assert text.split("\n")[:2] == ["NUMBERED 0", "NUMBERED 1"]
     assert text != page
+
+
+def test_text_lines_outside_columns_12_to_45_are_kept():
+    """OPEN-1315. House Bill 1532 (2026RS), Enrolled, page 43 (`2026RS/bills/hb/hb1532e.pdf`): the definition
+    "“GRID–ENHANCING" has its second line "TECHNOLOGY” MEANS" unnumbered at column 51 (OPEN-1308's bound of 45 dropped
+    it, and the Enrolled-to-Chapter comparison showed an invented change). Senate Joint Resolution 2, First Reader,
+    page 2 (`2026RS/bills/sj/sj0002f.pdf`): a salary table whose row labels are unnumbered at column 9 and whose
+    lines carry bare line numbers on lines of their own."""
+    hb = (TESTDATA / "md_hb1532_enrolled_p43.pdf").read_bytes()
+    text = _read("md_hb1532_enrolled_p43.pdf", "http://mgaleg.maryland.gov/2026RS/bills/hb/hb1532e.pdf")
+    assert extract_line_numbered_pdf(hb, {}).count("TECHNOLOGY” MEANS") == 0  # the shared reader, as the bug
+    lines = text.split("\n")
+    i = lines.index("[(5)] (6)       (I )   “GRID–ENHANCING")
+    assert lines[i + 1] == "TECHNOLOGY” MEANS"
+
+    sj = (TESTDATA / "md_sj2_first_p2.pdf").read_bytes()
+    text = _read("md_sj2_first_p2.pdf", "http://mgaleg.maryland.gov/2026RS/bills/sj/sj0002f.pdf")
+    lines = text.split("\n")
+    for label in ("Appellate Court of Maryland", "Circuit Courts", "District Court"):
+        assert label in lines
+    assert not any(line.strip().isdigit() for line in lines if line.strip() in {"28", "29", "30", "31", "32", "33"})
+    assert not any(line.startswith("SENATE JOINT RESOLUTION") for line in lines)
+    assert sj  # the fixture is a real page
