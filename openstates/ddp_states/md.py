@@ -15,6 +15,7 @@ def readers():
     """Maryland's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext.common import extract_sometimes_numbered_pdf
+    from openstates.fulltext.utils import pdfdata_to_text
 
     # OPEN-837: Maryland's chapter laws ("Chapters_noln/CH_<n>_<bill>.pdf", "noln" = no line numbers) are printed
     # without line numbers, and upstream's line-numbered reader keeps only numbered lines, so a chapter read to
@@ -24,7 +25,51 @@ def readers():
     # chapter PDF of 2026RS and 2026S1 (886), every Enrolled (238) and 306 First and 302 Third texts: a chapter
     # has at most 2% numbered lines and a bill text at least 29%, so every chapter reads whole and every bill text
     # reads exactly as before. The Racial Equity Impact Notes (69, no line numbers, at most 3%) read whole too.
-    return {"application/pdf": extract_sometimes_numbered_pdf}
+    # OPEN-1308: a bill text's amended paragraph often begins on a line that has no line number (the paragraph
+    # label "(2)" or "(C ) (1)" takes the numbered line and the first words of the paragraph sit on the line under
+    # it, indented, with the number column empty). The shared reader keeps only numbered lines, so those first words
+    # were lost from the stored Engrossed and Enrolled texts ("(2) REVIEW THE INFORMATION ..." for "(2) THE
+    # LEGISLATIVE POLICY COMMITTEE SHALL HAVE 60 DAYS TO REVIEW THE INFORMATION ...") and every comparison against the
+    # complete chapter law showed an invented change. Measured on the stored comparisons: at least 343 of 1,820.
+    def extract_md_pdf(data, metadata):
+        pdf_text = pdfdata_to_text(data)
+        lines = pdf_text.split("\n")
+        numbered = [line for line in lines if _MD_NUMBERED_LINE.match(line)]
+        if len(numbered) / len(lines) <= _MD_NUMBERED_RATIO:  # same decision as the shared reader (10%)
+            return extract_sometimes_numbered_pdf(data, metadata)
+        return _md_numbered_text(lines)
+
+    return {"application/pdf": extract_md_pdf}
+
+
+# ── Numbered bill texts keep their unnumbered body lines (OPEN-1308) ────────────────────────────────────────────────
+
+_MD_NUMBERED_LINE = re.compile(r"^\s*\d+\s+(.*)")
+_MD_NUMBERED_RATIO = 0.10  # the shared reader's threshold: more numbered lines than this -> a line-numbered bill text
+# An unnumbered line is bill text when it sits in the text column (indented 12 to 45 spaces; the cover, the signature
+# block, the barcode and the "Italics indicate ..." legend sit further left or right) and is none of the lines every
+# bill prints between its numbered lines: the running bill-number head, the rules, the "EXPLANATION" legend.
+_MD_TEXT_INDENT = re.compile(r"^ {12,45}\S")
+_MD_UNNUMBERED_FURNITURE = re.compile(
+    r"^\s*(?:(?:HOUSE|SENATE) BILL \d+\b.*|_{5,}.*|EXPLANATION:.*|Underlining indicates.*|Strike out indicates.*"
+    r"|\[Brackets\] indicate.*|amendment\.|Italics indicate.*|\*[a-z]{2}\d+\*|CHAPTER\s*_+.*|ENROLLED BILL|EMERGENCY BILL"
+    r"|Proofreader\.|President\.|Speaker.*|Governor\.|Approved:.*)\s*$"
+)
+
+
+def _md_numbered_text(lines: typing.List[str]) -> str:
+    """A line-numbered Maryland bill text: each numbered line's words, and between the first numbered line and the
+    last the unnumbered lines that carry bill text (OPEN-1308), in the order the PDF prints them."""
+    first = next(i for i, line in enumerate(lines) if _MD_NUMBERED_LINE.match(line))
+    last = max(i for i, line in enumerate(lines) if _MD_NUMBERED_LINE.match(line))
+    kept = []
+    for i, line in enumerate(lines):
+        match = _MD_NUMBERED_LINE.match(line)
+        if match:
+            kept.append(match.group(1))
+        elif first < i < last and _MD_TEXT_INDENT.match(line) and not _MD_UNNUMBERED_FURNITURE.match(line):
+            kept.append(line.strip())
+    return "\n".join(kept)
 
 
 # ── Pre-diff text cleaning (OPEN-1239) ───────────────────────────────────────────────────────────────────────────────
