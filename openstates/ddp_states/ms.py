@@ -43,6 +43,7 @@ _MS_HEADER_LINE_RE = re.compile(
 
 _MS_INNER_SPACES_RE = re.compile(r"(?<=\S) {2,}(?=\S)")
 
+
 # OPEN-1263 (Ramon, 2026-12-05: the comparison should stop showing capital-letters-only differences): the legislature
 # re-types a heading or a defined term between versions ("SECTION 1." against "Section 1.", "Twenty Thousand Dollars"
 # against "twenty thousand dollars", "Department" against "department"). Measured on the Mac replica over all 1,801 stored
@@ -67,7 +68,10 @@ def _match_case_only_lines(prior: str, raw: str) -> str:
     by_case: typing.Dict[str, str] = {}
     for line in prior_lines:
         by_case.setdefault(_case_key(line), line)
-    return "\n".join(line if line in exact else by_case.get(_case_key(line), line) for line in raw.split("\n"))
+    return "\n".join(
+        line if line in exact else by_case.get(_case_key(line), line)
+        for line in raw.split("\n")
+    )
 
 
 def _clean_ms_text(text: str) -> str:

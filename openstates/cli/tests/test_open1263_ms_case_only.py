@@ -95,8 +95,9 @@ def test_no_word_change_is_hidden_only_its_case(folder, a, b):
     # word difference of the comparison is the same as the one of the whole texts, so nothing but case was dropped.
     prior_text, raw_text = _read(folder, a), _read(folder, b)
     prior, raw = ms.clean_text(prior_text, raw_text, is_bill=True, prior_media_type="application/pdf", cur_media_type="application/pdf")
-    removed = collections.Counter(w.casefold() for l in _changed(_compare(prior_text, raw_text)) if l[0] == "-" for w in l[1:].split())
-    added = collections.Counter(w.casefold() for l in _changed(_compare(prior_text, raw_text)) if l[0] == "+" for w in l[1:].split())
+    changed = _changed(_compare(prior_text, raw_text))
+    removed = collections.Counter(w.casefold() for line in changed if line[0] == "-" for w in line[1:].split())
+    added = collections.Counter(w.casefold() for line in changed if line[0] == "+" for w in line[1:].split())
     removed.subtract(added)
     assert {w: n for w, n in removed.items() if n} == _signed_words(prior, raw)
 
