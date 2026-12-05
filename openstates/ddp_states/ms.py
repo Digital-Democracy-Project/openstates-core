@@ -43,6 +43,32 @@ _MS_HEADER_LINE_RE = re.compile(
 
 _MS_INNER_SPACES_RE = re.compile(r"(?<=\S) {2,}(?=\S)")
 
+# OPEN-1263 (Ramon, 2026-12-05: the comparison should stop showing capital-letters-only differences): the legislature
+# re-types a heading or a defined term between versions ("SECTION 1." against "Section 1.", "Twenty Thousand Dollars"
+# against "twenty thousand dollars", "Department" against "department"). Measured on the Mac replica over all 1,801 stored
+# PDF comparisons (LegBot's stream, 2026-12-05): 150 lines in 34 comparisons differ from a line of the other version only
+# by case, 204 of the 134,941 changed lines (0.15%); none of the 1,801 comparisons is only that. Only a LINE that is not in
+# the prior version as printed but is one apart from its capital letters is made the prior's line, so the diff does not
+# show it; every line with another word, a different spacing (already collapsed) or no counterpart stays, and the stored
+# text is never changed. A character-by-character check of all 150 rewritten lines found each one the same length as its
+# counterpart and differing only in the case of letters (no accent, spelling or other character), all plain ASCII.
+def _case_key(line: str) -> str:
+    """The line in lower case, for comparing lines that may differ only by capital letters. `casefold()` is not used: it
+    also equates different spellings ("Straße" and "STRASSE", a ligature and its letters); a line whose lower-case form
+    has another length is its own key, so it can only match itself."""
+    lowered = line.lower()
+    return lowered if len(lowered) == len(line) else line
+
+
+def _match_case_only_lines(prior: str, raw: str) -> str:
+    """`raw` with every line that differs from a line of `prior` only by capital letters replaced by that prior line."""
+    prior_lines = prior.split("\n")
+    exact = set(prior_lines)
+    by_case: typing.Dict[str, str] = {}
+    for line in prior_lines:
+        by_case.setdefault(_case_key(line), line)
+    return "\n".join(line if line in exact else by_case.get(_case_key(line), line) for line in raw.split("\n"))
+
 
 def _clean_ms_text(text: str) -> str:
     """Mississippi-only cleaner, see the block comment above: blank lines and the whole-line stage, bill number and
@@ -63,8 +89,10 @@ def clean_text(
     prior_media_type: typing.Optional[str],
     cur_media_type: str,
 ) -> typing.Tuple[str, str]:
-    """Mississippi's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
-    return _clean_ms_text(prior_text), _clean_ms_text(raw_text)
+    """Mississippi's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`). Each side is cleaned, then
+    a line of the new text that only changed its capital letters is matched to the prior text's (OPEN-1263)."""
+    prior = _clean_ms_text(prior_text)
+    return prior, _match_case_only_lines(prior, _clean_ms_text(raw_text))
 
 
 # ── Version rules (OPEN-807) ─────────────────────────────────────────────────────────────────────────────────────────
