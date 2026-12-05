@@ -1,5 +1,5 @@
 import datetime
-from typing import Union
+from typing import Optional, Union
 from .base import BaseImporter, _is_full_date
 from ._types import _JsonDict, Model
 from ..data.models import (
@@ -21,7 +21,7 @@ from ..data.models import (
 from .computed_fields import update_bill_fields
 from .organizations import OrganizationImporter
 from ..utils.version_ordering import ACTIONS_REVERSED_KEY, ORIGINAL_CLASSIFICATION_KEY
-from ..ddp_states import state_rule
+from ..ddp_states import apply_action_rules, state_rule
 from ..utils import jid_to_abbr
 
 
@@ -134,6 +134,8 @@ class BillImporter(BaseImporter):
         except KeyError:
             state = None
         self.classify_action = state_rule(state, "classify_action") if state else None
+        # OPEN-1244: the rule that also reads the bill's identifier (Oklahoma's veto override)
+        self.classify_bill_action = state_rule(state, "classify_bill_action") if state else None
         self.org_classification_cache: dict = {}
 
     def get_object(self, bill: _JsonDict) -> Model:
@@ -165,8 +167,8 @@ class BillImporter(BaseImporter):
             action["organization_id"] = self.org_importer.resolve_json_id(
                 action["organization_id"]
             )
-            if self.classify_action:
-                action["classification"] = self.apply_state_action_rule(action)
+            if self.classify_action or self.classify_bill_action:
+                action["classification"] = self.apply_state_action_rule(action, data["identifier"])
             for entity in action["related_entities"]:
                 if "organization_id" in entity:
                     entity["organization_id"] = self.org_importer.resolve_json_id(
@@ -214,7 +216,7 @@ class BillImporter(BaseImporter):
 
         return data
 
-    def apply_state_action_rule(self, action: _JsonDict) -> list:
+    def apply_state_action_rule(self, action: _JsonDict, identifier: Optional[str] = None) -> list:
         """
         OPEN-550: the action's labels as the state's `classify_action` gives them, read exactly as `os-text-extract
         relabel` reads a stored action (`_relabel_plan`): its text, its labels, its organization's classification as
@@ -230,7 +232,10 @@ class BillImporter(BaseImporter):
             )
         return list(
             dict.fromkeys(
-                self.classify_action(
+                apply_action_rules(
+                    self.classify_action,
+                    self.classify_bill_action,
+                    identifier=identifier,
                     description=action["description"],
                     classification=list(action["classification"]),
                     chamber=self.org_classification_cache[org_id],

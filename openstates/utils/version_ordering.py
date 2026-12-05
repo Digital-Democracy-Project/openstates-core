@@ -469,6 +469,26 @@ def note_stage(note: str) -> tuple:
         return (STAGE_CHAMBER_PASSAGE, 0.0)
     if lowered == "reprinted marked up":
         return (STAGE_CHAMBER_PASSAGE, 0.5)
+    # OPEN-1297: Ohio's version names, which are the legislature's own ("As Introduced", "As Reported by the House
+    # Finance Committee", ...). 578 of Ohio's 5,053 versions had no stage (11.4%, over the Stage 3 ceiling; Mac
+    # replica, 2026-12-04):
+    #   "As Offered" (570): the first text of a House resolution. Every one is the only version of its resolution, and
+    #   the resolutions are honorary (HR 82, 311, 331, 431, 546, 561 read). The introduced stage, as "As Introduced".
+    #   "As Pending in the <chamber> <committee> Committee" (5) and "As Recommitted to the <chamber> <committee>
+    #   Committee" (2): the text while the bill is in that committee. Ohio's other committee texts ("As Reported
+    #   by ...", "As Re-Referred to ...", "As Re-reported by ...") already rank as chamber passage + 0.25 (the "report"
+    #   and "referr" rules above; this module has no committee stage), so these sit at the same rank. Ohio's texts
+    #   carry no date, so those ties keep storage order, as they already do; ordering them is not part of this change.
+    #   "As Reconsidered and Passed by the <chamber>" (1, SB 9): the chamber passed the bill again after reconsidering
+    #   it, so chamber passage, just after "As Passed by the <chamber>" (0.25).
+    # Last for the same reason as the blocks above, and exact shapes: only Ohio has them (every distinct stored note in
+    # every jurisdiction on the Mac replica, 2026-12-04; Alabama's "... Amendment Offered" is a different shape).
+    if lowered == "as offered":
+        return (STAGE_INTRODUCED, 0.0)
+    if re.fullmatch(r"as (?:pending in|recommitted to) the (?:house|senate) .+ committee", lowered):
+        return (STAGE_CHAMBER_PASSAGE, 0.25)
+    if re.fullmatch(r"as reconsidered and passed by the (?:house|senate)", lowered):
+        return (STAGE_CHAMBER_PASSAGE, 0.5)
 
     return (STAGE_UNKNOWN, 0.0)
 

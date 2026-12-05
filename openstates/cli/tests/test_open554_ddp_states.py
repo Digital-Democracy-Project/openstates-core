@@ -3,7 +3,7 @@ generic code finds them there by the state's code or name instead of keeping its
 
 from openstates import ddp_states, fulltext
 from openstates.cli.text_extract import apply_prediff_cleaning
-from openstates.ddp_states import nc, nm, va, wa
+from openstates.ddp_states import nc, nm, tx, va, wa
 from openstates.utils import version_ordering as vo
 
 
@@ -22,16 +22,22 @@ def test_shared_helpers_are_not_states():
         "al",
         "az",
         "ga",
+        "il",
         "ky",
         "la",
         "ma",
+        "md",
+        "me",
         "mi",
+        "mo",
         "ms",
         "mt",
         "nc",
         "nd",
         "ne",
+        "nm",
         "nv",
+        "ok",
         "or",
         "pa",
         "va",
@@ -55,6 +61,7 @@ def test_the_cleaner_runs_through_the_state_file():
 def test_the_reader_table_takes_each_state_files_choice():
     assert set(fulltext.CONVERSION_FUNCTIONS["wa"]) == set(wa.readers())
     assert fulltext.CONVERSION_FUNCTIONS["va"]["text/html"] is va.readers()["text/html"]
+    assert set(fulltext.CONVERSION_FUNCTIONS["tx"]) == set(tx.readers())
 
 
 def test_the_version_tables_are_built_from_the_state_files():
