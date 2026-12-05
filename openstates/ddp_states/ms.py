@@ -44,6 +44,7 @@ _MS_HEADER_LINE_RE = re.compile(
 
 _MS_INNER_SPACES_RE = re.compile(r"(?<=\S) {2,}(?=\S)")
 
+
 # OPEN-1311 (Ramon, 2026-12-05: the comparison should stop showing re-wrapped lines): the PDF text is hard-wrapped, and a
 # word added or dropped early in a paragraph moves the line breaks after it, so a paragraph whose words did not change at
 # all can come out as removed and added lines ("... in force from and / after July 1" against "... in force from / and
@@ -57,8 +58,14 @@ def _match_rewrapped_blocks(prior: str, raw: str) -> str:
     """`raw` with every changed block that only re-wraps the same words replaced by the prior text's lines for it."""
     prior_lines, raw_lines = prior.split("\n"), raw.split("\n")
     out: typing.List[str] = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, prior_lines, raw_lines, autojunk=False).get_opcodes():
-        if tag == "replace" and " ".join(prior_lines[i1:i2]).split() == " ".join(raw_lines[j1:j2]).split():
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(
+        None, prior_lines, raw_lines, autojunk=False
+    ).get_opcodes():
+        if (
+            tag == "replace"
+            and " ".join(prior_lines[i1:i2]).split()
+            == " ".join(raw_lines[j1:j2]).split()
+        ):
             out.extend(prior_lines[i1:i2])
         else:
             out.extend(raw_lines[j1:j2])

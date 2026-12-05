@@ -71,7 +71,7 @@ def test_no_word_change_is_hidden_the_word_difference_is_the_texts_own():
     # The check run over all 1,801 real pairs for the measurement, on the committed pair, with the spacing rule applied to
     # both sides as the comparison does: the words the comparison removes and adds are the words the texts differ by.
     prior, raw = ms.clean_text(PRIOR, RAW, is_bill=True, prior_media_type="application/pdf", cur_media_type="application/pdf")
-    whole = _signed_words(["-" + l for l in prior.split("\n")] + ["+" + l for l in raw.split("\n")])
+    whole = _signed_words(["-" + line for line in prior.split("\n")] + ["+" + line for line in raw.split("\n")])
     assert _signed_words(_changed(_compare(PRIOR, RAW))) == whole
 
 
