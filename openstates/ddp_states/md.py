@@ -64,6 +64,30 @@ _MD_NOISE_LINES = (_MD_RUNNING_HEADER, _MD_PAGE_NUMBER, _MD_LAWS_HEAD, _MD_GOVER
 _MD_COVER_LINES = 5
 _MD_EN_DASH_WRAP_SPACE = re.compile(r"(?<=[^\s–])– (?=\S)")
 
+# OPEN-1309: spacing the printed texts do not agree on, after the OPEN-1239 rules. OPEN-1308's reading of all Maryland
+# comparisons (Mac replica, 2026-12-05): 5,730 of 57,422 changed lines (10.0%, 850 of the 1,820 comparisons) equal a line
+# on the other side once the spaces are taken out. By what sits next to the missing or extra space: 74% a paragraph
+# label and the word after it ("(1)Subject" / "(1) Subject", "(B)“APPLICABLE"), 6% a quotation mark or bracket next to
+# a word, 3% two labels ("(3)(I)" / "(3) (I)"), a space before a comma, semicolon or closing bracket or inside a label
+# ("country , OR", "(H )", "( F)"). Each rule below only adds or drops spaces, never a character, so no word is hidden.
+# Not covered: two words run together inside the PDF ("GENERALLYASSISTING"), 6% of these lines: a rule cannot know
+# where the space belongs.
+_MD_LABEL = re.compile(r"(?<!\w)\(\s*([A-Za-z]{1,4}|\d{1,3})\s*\)\s*(?=[^\s.,;:)\]])")
+_MD_NUMBER_LABEL = re.compile(r"(?<!\w)(\d{1,3})\.(?=[A-Z])")
+_MD_SPACE_BEFORE_PUNCT = re.compile(r"(?<=[\w)”])\s+(?=[,;\]])")
+_MD_SPACE_BEFORE_LEADER = re.compile(r"(?<=\))\s+(?=\.{3,})")
+_MD_SPACE_BEFORE_BRACKET = re.compile(r"(?<=[\w,;”])(?=\[)")
+_MD_SPACE_AFTER_CLOSER = re.compile(r"(?<=[\]”])(?=[A-Za-z“])")
+
+
+def _md_spacing(words: str) -> str:
+    words = _MD_LABEL.sub(lambda m: f"({m.group(1)}) ", words)
+    words = _MD_NUMBER_LABEL.sub(lambda m: f"{m.group(1)}. ", words)
+    words = _MD_SPACE_BEFORE_PUNCT.sub("", words)
+    words = _MD_SPACE_BEFORE_LEADER.sub("", words)
+    words = _MD_SPACE_BEFORE_BRACKET.sub(" ", words)
+    return _MD_SPACE_AFTER_CLOSER.sub(" ", words)
+
 
 def _clean_md_text(text: str) -> str:
     """Maryland's comparison text: the running bill-number, page-number, chapter cover and Code-citation lines out,
@@ -83,6 +107,7 @@ def _clean_md_text(text: str) -> str:
     words = " ".join(" ".join(kept).split())
     words = HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
     words = _MD_EN_DASH_WRAP_SPACE.sub("–", words)
+    words = _md_spacing(words)
     return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
 
 
