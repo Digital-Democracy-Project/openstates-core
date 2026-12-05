@@ -2,6 +2,7 @@
 Mississippi's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import difflib
 import re
 import typing
 
@@ -74,6 +75,33 @@ def _match_case_only_lines(prior: str, raw: str) -> str:
     )
 
 
+# OPEN-1311 (Ramon, 2026-12-05: the comparison should stop showing re-wrapped lines): the PDF text is hard-wrapped, and a
+# word added or dropped early in a paragraph moves the line breaks after it, so a paragraph whose words did not change at
+# all can come out as removed and added lines ("... in force from and / after July 1" against "... in force from / and
+# after July 1"). Only a changed BLOCK whose removed lines and added lines carry exactly the same words in the same order is
+# treated as a re-wrap (made equal to the prior's lines); a block with any other word, a word moved, a hyphenated word
+# broken at the line end, or a real edit anywhere in it stays exactly as it was, and the lines are not re-flowed (core's
+# Arizona and Michigan reflow notes say a blanket reflow coarsens the diff and can make it worse). Measured on the Mac
+# replica over all 1,801 stored PDF comparisons (LegBot's stream, 2026-12-05): 43 blocks in 38 comparisons are pure
+# re-wraps, 353 of the 134,941 changed lines (0.26%); none of the comparisons is only that. The stored text is never changed.
+def _match_rewrapped_blocks(prior: str, raw: str) -> str:
+    """`raw` with every changed block that only re-wraps the same words replaced by the prior text's lines for it."""
+    prior_lines, raw_lines = prior.split("\n"), raw.split("\n")
+    out: typing.List[str] = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(
+        None, prior_lines, raw_lines, autojunk=False
+    ).get_opcodes():
+        if (
+            tag == "replace"
+            and " ".join(prior_lines[i1:i2]).split()
+            == " ".join(raw_lines[j1:j2]).split()
+        ):
+            out.extend(prior_lines[i1:i2])
+        else:
+            out.extend(raw_lines[j1:j2])
+    return "\n".join(out)
+
+
 def _clean_ms_text(text: str) -> str:
     """Mississippi-only cleaner, see the block comment above: blank lines and the whole-line stage, bill number and
     "* * *" lines are dropped, a run of spaces between two characters becomes one space (OPEN-1262), every other
@@ -93,10 +121,13 @@ def clean_text(
     prior_media_type: typing.Optional[str],
     cur_media_type: str,
 ) -> typing.Tuple[str, str]:
-    """Mississippi's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`). Each side is cleaned, then
-    a line of the new text that only changed its capital letters is matched to the prior text's (OPEN-1263)."""
+    """Mississippi's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`). Each side is cleaned (blank
+    lines, stage lines, spacing, OPEN-1262); then a line of the new text that only changed its capital letters is matched to
+    the prior text's (OPEN-1263), and then a changed block that only re-wraps the prior text's words (OPEN-1311)."""
     prior = _clean_ms_text(prior_text)
-    return prior, _match_case_only_lines(prior, _clean_ms_text(raw_text))
+    return prior, _match_rewrapped_blocks(
+        prior, _match_case_only_lines(prior, _clean_ms_text(raw_text))
+    )
 
 
 # ── Version rules (OPEN-807) ─────────────────────────────────────────────────────────────────────────────────────────
