@@ -18,8 +18,9 @@ of a relabelled bill keeps its label. Keep the two equal.
 
 Virginia's action-label rule (OPEN-549) is `classify_action` below: the broker's read-time reader (ddp-broker-py
 `apps/ddp-broker/fetch/interfaces/OpenStates/bill_stage.py`, `_read_virginia`, BROKER-248 and BROKER-481), unchanged.
-It only takes a label off, so nothing of `_read_virginia` has to stay in the broker (BROKER-490) once this rule is live
-and the stored history is relabelled. On the Mac replica (2026-11-17, sessions 2026, 2026S1 and 2027):
+It takes a label off, so nothing of `_read_virginia` has to stay in the broker (BROKER-490) once this rule is live
+and the stored history is relabelled, and (OPEN-1080) puts `passage` on a chamber's adoption of a resolution. On the Mac
+replica (2026-11-17, sessions 2026, 2026S1 and 2027):
 
 * "Governor's recommendation adopted" (138 lines, all stored under the executive with `executive-signature`) is the
   legislature accepting the governor's amendments after both chambers concurred ("House concurred in Governor's
@@ -28,6 +29,14 @@ and the stored history is relabelled. On the Mac replica (2026-11-17, sessions 2
 * "Subcommittee failed to recommend ..." (11 lines with `committee-failure`, all House) is a subcommittee's
   recommendation to its committee, not the committee's decision: HB 625 and HB 871 (2026) were reconsidered the same
   day and reported. It loses `committee-failure`. The committee's own "Failed to report (defeated) in ..." keeps it.
+
+* "Agreed to by House" / "Agreed to by Senate" (OPEN-1080) is a chamber adopting a resolution, in every wording
+  LIS prints: with a tally "(97-Y 0-N 0-A)", "Block Vote", "(Voice Vote)", "with amendment (93-Y 0-N 0-A)", or
+  none. The scraper labels only the "by voice vote" wording, so 1,111 such lines on the Mac replica (2026-12-01,
+  sessions 2026 and 2026S1: HJ 361, SJ 369, HR 166, SR 215 lines) carried no label, and 142 joint resolutions
+  (SJ 127, HJ 15) read as "Passed both chambers" with no "Passed one chamber": their first labelled passage was the
+  second chamber's (HJ 5: "Agreed to by House" unlabelled, then "Agreed to by Senate by voice vote"). No HB or SB
+  line starts this way. A line that already has `passage` keeps it, once.
 
 Not touched here: the other Virginia lines the broker reads as they are (for example "Signed by President" and "Bill
 text as passed House and Senate", both stored with `passage`).
@@ -67,6 +76,7 @@ def classify_bill(
 # `^Subcommittee failed to recommend\b`, case-insensitive.
 _GOVERNOR_RECOMMENDATION_ADOPTED = re.compile(r"^Governor's recommendation adopted", re.I)
 _SUBCOMMITTEE_FAILED = re.compile(r"^Subcommittee failed to recommend\b", re.I)
+_RESOLUTION_AGREED_TO = re.compile(r"^Agreed to by (House|Senate)\b", re.I)
 
 
 def classify_action(
@@ -77,13 +87,16 @@ def classify_action(
     date: typing.Optional[str],
 ) -> typing.List[str]:
     """An action's labels: no `executive-signature` on "Governor's recommendation adopted", no `committee-failure` on
-    a subcommittee's "failed to recommend ...", every other label as given. Reads the text only, as the broker did."""
+    a subcommittee's "failed to recommend ...", `passage` on "Agreed to by House/Senate ..." (OPEN-1080), every other
+    label as given. Reads the text only, as the broker did."""
     text = description or ""
     labels = list(classification)
     if _GOVERNOR_RECOMMENDATION_ADOPTED.match(text):
         labels = [c for c in labels if c != "executive-signature"]
     if _SUBCOMMITTEE_FAILED.match(text):
         labels = [c for c in labels if c != "committee-failure"]
+    if _RESOLUTION_AGREED_TO.match(text) and "passage" not in labels:
+        labels.append("passage")
     return labels
 
 

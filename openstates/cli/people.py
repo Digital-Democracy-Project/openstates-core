@@ -23,7 +23,12 @@ from ..utils.people import (
     load_municipalities,
 )
 from ..utils.people.retire import retire_person, add_vacancy, retire_file
-from ..utils.people.lint_people import Validator, BadVacancy, PersonType
+from ..utils.people.lint_people import (
+    Validator,
+    BadVacancy,
+    PersonType,
+    lint_lookahead,
+)
 from ..utils.people.to_database import (
     create_municipalities,
     create_parties,
@@ -266,8 +271,16 @@ def write_csv(files: list[Path], jurisdiction_id: str, output_filename: str) -> 
 
 
 def lint_dir(
-        abbr: str, verbose: bool, municipal: bool, date: str, fix: bool, save_all: bool, ignore_role_warnings: bool
+        abbr: str,
+        verbose: bool,
+        municipal: bool,
+        date: typing.Optional[str],
+        fix: bool,
+        save_all: bool,
+        ignore_role_warnings: bool,
+        lookahead_days: int = 0,
 ) -> int:  # pragma: no cover
+    as_of = datetime.date.fromisoformat(date) if date else None
     state_dir = get_data_path(abbr)
     legislative_filenames = (state_dir / "legislature").glob("*.yml")
     executive_filenames = (state_dir / "executive").glob("*.yml")
@@ -280,7 +293,9 @@ def lint_dir(
         settings = yaml.safe_load(f)
 
     try:
-        validator = Validator(abbr, settings, fix, save_all, ignore_role_warnings)
+        validator = Validator(
+            abbr, settings, fix, save_all, ignore_role_warnings, as_of=as_of
+        )
     except BadVacancy:
         sys.exit(-1)
 
@@ -293,15 +308,27 @@ def lint_dir(
     if municipal:
         all_filenames.append((PersonType.MUNICIPAL, municipality_filenames))
 
+    entries = []
     for person_type, filenames in all_filenames:
         for filename in filenames:
             # load just the data here since validate_person will convert to Person and
             # catch errors
             with open(filename) as file:
                 data = yaml.safe_load(file)
+            entries.append((person_type, filename, data))
             validator.validate_person(data, filename, person_type)
 
     error_count = validator.print_validation_report(verbose)
+
+    if lookahead_days > 0:
+        start = as_of or datetime.datetime.utcnow().date()
+        for day, errors in lint_lookahead(
+                abbr, settings, entries, start, lookahead_days
+        ):
+            click.secho(f"on {day.isoformat()} (look-ahead):", bold=True)
+            for err in errors:
+                click.secho(f"  {err}", fg="red")
+                error_count += 1
 
     return error_count
 
@@ -645,7 +672,15 @@ def sync_images(abbreviations: list[str], skip_existing: bool) -> None:
     "--date",
     type=str,
     default=None,
-    help="Lint roles using a certain date instead of today.",
+    help="Lint roles using a certain date (YYYY-MM-DD) instead of today.",
+)
+@click.option(
+    "--lookahead-days",
+    type=click.IntRange(min=0),
+    default=0,
+    help="Also check the roles and seats on every date within this many days "
+    "after the lint date on which a role starts or ends or a vacancy runs out. "
+    "0 (default) checks only the lint date.",
 )
 @click.option(
     "--ignore-role-warnings/--do-not-ignore-role-warnings",
@@ -660,6 +695,7 @@ def lint(
         fix: bool,
         save_all: bool,
         ignore_role_warnings: bool,
+        lookahead_days: int,
 ) -> None:
     """
     Lint YAML files.
@@ -668,12 +704,21 @@ def lint(
     """
     error_count = 0
 
+    if date:
+        try:
+            datetime.date.fromisoformat(date)
+        except ValueError:
+            raise click.BadParameter("must be YYYY-MM-DD", param_hint="--date")
+
     if not abbreviations:
         abbreviations = get_all_abbreviations()
 
     for abbr in abbreviations:
         click.secho("==== {} ====".format(abbr), bold=True)
-        error_count += lint_dir(abbr, verbose, municipal, date, fix, save_all, ignore_role_warnings)
+        error_count += lint_dir(
+            abbr, verbose, municipal, date, fix, save_all, ignore_role_warnings,
+            lookahead_days,
+        )
 
     if error_count:
         click.secho(f"exiting with {error_count} errors", fg="red")

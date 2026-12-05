@@ -3,6 +3,7 @@ import os
 import re
 import hashlib
 import difflib
+import functools
 import typing
 import contextlib
 import sys
@@ -58,7 +59,7 @@ from ..utils.version_ordering import (
     _DATE_ORDERED_JURISDICTIONS,
 )
 from openstates.exceptions import ScrapeError
-from openstates.ddp_states import state_rule_for_name, state_values_by_name
+from openstates.ddp_states import apply_action_rules, state_rule_for_name, state_values_by_name
 
 # OPEN-554: the per-state cleaners moved to openstates/ddp_states/<st>.py; their old names stay importable from here.
 from openstates.ddp_states.al import _clean_al_text  # noqa: F401
@@ -2908,7 +2909,9 @@ def _new_labels(rule: typing.Callable, name: str, what: str, old: list, **contex
     return new
 
 
-def _relabel_plan(bills: typing.Any, classify_bill: typing.Any, classify_action: typing.Any) -> tuple:
+def _relabel_plan(
+    bills: typing.Any, classify_bill: typing.Any, classify_action: typing.Any, classify_bill_action: typing.Any = None
+) -> tuple:
     """OPEN-546: every stored bill and action of `bills` whose labels the state's current rules change, as change-list
     rows (`RELABEL_LIST_COLUMNS`, labels as lists), bills first, then actions in bill and stored order; and the
     number of items the rules leave as stored, by kind."""
@@ -2947,7 +2950,7 @@ def _relabel_plan(bills: typing.Any, classify_bill: typing.Any, classify_action:
                     read={"identifier": row["identifier"], "title": row["title"]},
                 )
             )
-    if classify_action:
+    if classify_action or classify_bill_action:
         actions = (
             BillAction.objects.filter(bill__in=bills)
             .order_by("bill_id", "order", "id")
@@ -2965,7 +2968,12 @@ def _relabel_plan(bills: typing.Any, classify_bill: typing.Any, classify_action:
         )
         for row in actions.iterator():
             new = _new_labels(
-                classify_action,
+                functools.partial(
+                    apply_action_rules,
+                    classify_action,
+                    classify_bill_action,
+                    identifier=row["bill__identifier"],
+                ),
                 "classify_action",
                 f"action {row['id']} of {row['bill__identifier']} ({row['description']!r})",
                 list(row["classification"]),
@@ -3176,13 +3184,14 @@ def relabel(
         raise click.ClickException(
             f"{list_path} (or its .partial) already exists: an earlier record is never overwritten; nothing written"
         )
-    classify_bill = classify_action = None
+    classify_bill = classify_action = classify_bill_action = None
     if not undo_path:
         classify_bill = state_rule(state, "classify_bill")
         classify_action = state_rule(state, "classify_action")
-        if classify_bill is None and classify_action is None:
+        classify_bill_action = state_rule(state, "classify_bill_action")
+        if classify_bill is None and classify_action is None and classify_bill_action is None:
             raise click.ClickException(
-                f"{state}: openstates/ddp_states/{state.lower()}.py has no classify_action or classify_bill; "
+                f"{state}: openstates/ddp_states/{state.lower()}.py has no classify_action or classify_bill (or classify_bill_action); "
                 "there is no rule to re-apply"
             )
 
@@ -3199,7 +3208,7 @@ def relabel(
         changes = _undo_plan(bills, undo_path)
         unchanged = None
     else:
-        changes, unchanged = _relabel_plan(bills, classify_bill, classify_action)
+        changes, unchanged = _relabel_plan(bills, classify_bill, classify_action, classify_bill_action)
 
     # Written aside and named only after the commit, as in reverse-action-order: a refused or rolled-back run leaves
     # no list that reads as done.

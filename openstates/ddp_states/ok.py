@@ -5,6 +5,49 @@ Oklahoma's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+from openstates.ddp_states._text import HYPHEN_WRAP_SPACE, SENTENCE_BREAK
+
+
+# ── Action labels (OPEN-1244, PLAN-state-specific-handling §5.4) ─────────────────────────────────────────────────────
+
+
+# OPEN-1244: a vetoed Oklahoma bill becomes law when both chambers vote to override the veto. The Governor's veto goes
+# back to the chamber the bill came from; each chamber then records "Veto overridden:  Ayes: <n>  Nays: <n>" (a lost
+# vote is "Veto override failed:  Ayes: ..."), and when the second chamber has overridden, the bill is "Filed with
+# Secretary of State" with no further line. The scraper labels each passed override `veto-override-passage` and nothing
+# says the bill is law, so the stage reader (ddp-broker-py `bill_stage`, which leaves Vetoed only for a later signature
+# or `became-law`; `veto-override-passage` makes no entry, once per chamber) kept 51 of the 114 vetoed bills at Vetoed.
+# Read on the Mac replica (sessions 2025 and 2026, 2026-12-03): 109 passed overrides in 58 bills; the 51 with both
+# chambers' overrides each end "Filed with Secretary of State"; the other 7 passed one override, all in the bill's own
+# chamber (the first vote), and no second. Verified on oklegislature.gov (BillInfo) for HB 1576, SB 443 and SB 713, and
+# HB 1521 (one override, no filing). The second chamber is the one that does not match the identifier's prefix (H for
+# the House, S for the Senate). Resolutions are not vetoed, so an override line only ever belongs to a bill.
+_OK_OVERRIDE_PASSED = re.compile(r"\AVeto overridden:\s+Ayes:", re.IGNORECASE)
+_OK_ORIGIN_CHAMBER = {"H": "lower", "S": "upper"}
+
+
+def classify_bill_action(
+    *,
+    identifier: typing.Optional[str],
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels given its bill: the passed veto override of the chamber the bill did not come from is
+    `became-law` as well (the second override completes it). Every other action keeps its labels."""
+    labels = list(classification)
+    origin = _OK_ORIGIN_CHAMBER.get((identifier or "").strip()[:1].upper())
+    if (
+        origin
+        and chamber in ("lower", "upper")
+        and chamber != origin
+        and _OK_OVERRIDE_PASSED.match((description or "").strip())
+        and "became-law" not in labels
+    ):
+        labels.append("became-law")
+    return labels
+
 
 # ── Version rules (OPEN-788) ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -175,3 +218,40 @@ def extract_ok_pdf(data: bytes, metadata: typing.Any) -> str:
 def readers():
     """Oklahoma's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     return {"application/pdf": extract_ok_pdf}
+
+
+# ── Pre-diff text cleaning (OPEN-1245) ───────────────────────────────────────────────────────────────────────────────
+
+
+# OPEN-1245: what Oklahoma's stored comparisons list as changed that is not a change. The PDFs print "SECTION 1.     NEW
+# LAW     A new section" and the "By:" line with a different number of spaces from one print to the next, wrap lines at
+# a different word when a few words are added, and carry blank lines. OPEN-1229 read all 8,296 stored comparisons (Mac
+# replica, 2026-12-03, 1,693,405 changed lines): 53.1% are spacing-only changes and 4,038 comparisons are 95% or more
+# such lines. One rule, the Missouri/Maryland one (shared with them in `_text.py`): the words are joined on single
+# spaces, the space a wrap leaves after a hyphen or slash is dropped, and each sentence goes on its own line, so a
+# different run of spaces, line width or blank line is not a changed line. No word is changed; the stored text is not.
+# Replay of all 8,297 stored pairs (scripts/open1245_compare_ok_spacing.py): changed lines 1,693,405 -> 397,596; re-spaced
+# line pairs 889,254 -> 0; 8,262 comparisons shrink, 12 stay, 22 grow (an edited sentence is one longer line), none
+# that was empty becomes non-empty; no character but white space changes. The cover block and the signature and
+# certification pages still show (not this ticket).
+def _clean_ok_text(text: str) -> str:
+    """Oklahoma's comparison text: the words on single spaces, a wrapped hyphen or slash joined, one sentence per line
+    (OPEN-1245)."""
+    words = " ".join(text.split())
+    words = HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
+    return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Oklahoma's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-1245). Exactly one
+    underscored cleaner is called (the manifest's `quality.diff_cleaner: clean_ok_text`, read by ddp-open-states'
+    check-jurisdiction-drift.py); a later Oklahoma cleaner extends `_clean_ok_text`, it does not add a second
+    underscored call."""
+    return _clean_ok_text(prior_text), _clean_ok_text(raw_text)

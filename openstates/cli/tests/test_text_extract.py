@@ -2840,10 +2840,17 @@ class TestArizonaReflowJurisdictionGate:
     reflow must only ever fire for jurisdiction.name == "Arizona".
     """
 
-    WRAPPED_INTRODUCED = "Be it\nenacted by the Legislature of the State of Arizona:"
-    WRAPPED_ENROLLED = (
-        "Be it\nenacted by the Legislature of the State of\nArizona, with an amendment:"
+    # OPEN-1094: Arizona's cleaner drops the "Be it enacted ..." header line (also its Enrolled ", with an amendment:"
+    # form), so each side carries a wrapped body line as well; the reflow is what the diff is about.
+    WRAPPED_INTRODUCED = (
+        "Be it\nenacted by the Legislature of the State of Arizona:\nSection 1. Title 9,\nchapter 4 is amended."
     )
+    WRAPPED_ENROLLED = (
+        "Be it\nenacted by the Legislature of the State of\nArizona, with an amendment:\n"
+        "Section 1. Title 9,\nchapter 5 is amended."
+    )
+    BODY_INTRODUCED = "Section 1. Title 9,\nchapter 4 is amended."
+    BODY_ENROLLED = "Section 1. Title 9,\nchapter 5 is amended."
 
     def _run_two_version_bill(self, jid, jurisdiction_name):
         bill = _make_bill(jid=jid, jurisdiction_name=jurisdiction_name)
@@ -2921,14 +2928,17 @@ class TestArizonaReflowJurisdictionGate:
         docs = self._run_two_version_bill(
             "ocd-jurisdiction/country:us/state:az/government", jurisdiction_name="Arizona"
         )
+        # the header lines (both wordings) are not a change; the reflowed bodies are what differ
         expected = "\n".join(
             difflib.unified_diff(
-                _reflow_paragraphs(self.WRAPPED_INTRODUCED).splitlines(),
-                _reflow_paragraphs(self.WRAPPED_ENROLLED).splitlines(),
+                _reflow_paragraphs(self.BODY_INTRODUCED).splitlines(),
+                _reflow_paragraphs(self.BODY_ENROLLED).splitlines(),
                 lineterm="",
             )
         )
+        assert "-Section 1. Title 9, chapter 4 is amended." in expected
         assert docs["Enrolled"].diff_from_previous_version == expected
+        assert "Be it" not in docs["Enrolled"].diff_from_previous_version
 
     def test_arizona_stored_raw_text_is_never_reflowed(self):
         # Only the *diff* is reflowed -- the persisted raw_text field must stay exactly

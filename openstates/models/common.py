@@ -98,8 +98,16 @@ class TimeScoped(BaseModel):
         validate_fuzzy_date
     )
 
-    def is_active(self) -> bool:
-        date = datetime.datetime.utcnow().date().isoformat()
+    def is_active(self, as_of: typing.Optional[datetime.date] = None) -> bool:
+        """
+        Is this scoped record in effect on ``as_of`` (default: today, UTC)?
+
+        start_date is inclusive, end_date is exclusive.
+        """
+        if as_of is None:
+            date = datetime.datetime.utcnow().date().isoformat()
+        else:
+            date = as_of.isoformat()
         return (self.end_date == "" or str(self.end_date) > date) and (
             self.start_date == "" or str(self.start_date) <= date
         )

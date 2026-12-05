@@ -225,3 +225,54 @@ def test_relabel_finds_no_action_left_to_change_after_an_import():
 
     assert result.exit_code == 0, result.output
     assert "actions changed=0 unchanged=22" in result.output
+
+
+# OPEN-1080: a chamber's adoption of a resolution, in every wording stored (Mac replica, 2026-12-01). HJ 5 is real: the
+# House adopts it with no tally, the Senate by voice vote, then the enrolled text.
+VA_HJ5 = [
+    ("2025-12-19", "lower", ["filing"], "Prefiled and laid on Speaker's table; Offered 01-14-2026 26100324D"),
+    ("2026-01-19", "lower", [], "Engrossed by House"),
+    ("2026-01-19", "lower", [], "Agreed to by House"),
+    ("2026-01-22", "upper", ["passage"], "Agreed to by Senate by voice vote"),
+    ("2026-04-01", "lower", ["passage"], "Bill text as passed House and Senate (HJ5ER)"),
+]
+VA_HJ5_RELABELLED = [list(labels) for _, _, labels, _ in VA_HJ5]
+VA_HJ5_RELABELLED[2] = ["passage"]
+
+
+@pytest.mark.parametrize(
+    "description,labels,expected",
+    [
+        ("Agreed to by House", [], ["passage"]),
+        ("Agreed to by Senate", [], ["passage"]),
+        ("Agreed to by Senate Block Vote (Voice Vote)", [], ["passage"]),
+        ("Agreed to by Senate by Block Vote (Voice Vote)", [], ["passage"]),
+        ("Agreed to by Senate block vote", [], ["passage"]),
+        ("Agreed to by House (97-Y 0-N 0-A)", [], ["passage"]),
+        ("Agreed to by House with amendment (93-Y 0-N 0-A)", [], ["passage"]),
+        ("agreed to by senate (40-Y 0-N 0-A)", [], ["passage"]),
+        # already labelled by the scraper: kept, once
+        ("Agreed to by House by voice vote", ["passage"], ["passage"]),
+        # added after the labels the line already has
+        ("Agreed to by House (97-Y 0-N 0-A)", ["reading-3"], ["reading-3", "passage"]),
+        # other lines are not touched: an amendment, a mid-line match, another body
+        ("Senate amendment agreed to by House (97-Y 0-N 0-A)", [], []),
+        ("House agreed to by Senate", [], []),
+        ("Amendment agreed to by Senate", ["amendment-passage"], ["amendment-passage"]),
+        ("Agreed to by Conference Committee", [], []),
+    ],
+)
+def test_a_chambers_adoption_of_a_resolution_is_passage(description, labels, expected):
+    assert _rule(description, labels, "lower") == expected
+
+
+@pytest.mark.django_db
+def test_hj5_has_a_first_chamber_passage_before_the_second_chambers():
+    _va()
+
+    BillImporter(VA).import_item(_scraped(VA_HJ5, "HJ 5", session="2026", chamber="lower"))
+    assert _stored("HJ 5") == VA_HJ5_RELABELLED
+
+    _, what = BillImporter(VA).import_item(_scraped(VA_HJ5, "HJ 5", session="2026", chamber="lower"))
+    assert what == "noop"
+    assert _stored("HJ 5") == VA_HJ5_RELABELLED

@@ -31,3 +31,16 @@ def classify_action(
     if "committee-failure" in classification and _HELD_FOR_FURTHER_STUDY.search(description or ""):
         return [c for c in classification if c != "committee-failure"]
     return list(classification)
+
+
+# ── Reader choice (replaces upstream's entry in openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS) ─────────────
+
+
+def readers():
+    """Rhode Island's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from openstates.fulltext.al import read_without_struck_text
+    from openstates.fulltext.common import extract_sometimes_numbered_pdf
+
+    # OPEN-1173: struck-out words removed by Alabama's reader, see fulltext/al.py.
+    return {"application/pdf": read_without_struck_text(extract_sometimes_numbered_pdf)}

@@ -17,6 +17,11 @@ applied by `relabel` alone so far. The labels two functions answer (OPEN-546):
 Both return the whole label list, and must give the same answer when called again on their own answer (the re-label
 pass refuses to write otherwise), so a second run, or a re-scrape of a re-labelled bill, changes nothing.
 
+A state whose rule needs the bill an action belongs to defines ``classify_bill_action(*, identifier, description,
+classification, chamber, date) -> list[str]`` (OPEN-1244): the same, given the bill's identifier too. It runs after
+``classify_action``, in the same two places, on that function's answer, and must also give the same answer when called
+again on its own answer. It reads the one action and its bill's identifier, never the other actions.
+
 A state can also switch on one flag (OPEN-971): ``WORDWISE_DIFF = True`` makes its stored comparison the word-level one
 (`text_extract._word_diff`, marked by the lines ``--- words`` / ``+++ words``) in the archiver and `recompute-diff-order`.
 No state sets it; absent means the line diff, as before.
@@ -42,6 +47,21 @@ def state_rule(state: str, name: str) -> typing.Optional[typing.Callable]:
             raise
         return None
     return getattr(module, name, None)
+
+
+def apply_action_rules(
+    classify_action: typing.Optional[typing.Callable],
+    classify_bill_action: typing.Optional[typing.Callable],
+    *,
+    identifier: typing.Optional[str],
+    **context: typing.Any,
+) -> typing.List[str]:
+    """OPEN-1244: an action's labels after the state's `classify_action` and then its `classify_bill_action` (either
+    may be None). `context` is description, classification, chamber and date, as both rules take them."""
+    labels = list(classify_action(**context)) if classify_action else list(context["classification"])
+    if classify_bill_action:
+        labels = list(classify_bill_action(identifier=identifier, **{**context, "classification": labels}))
+    return labels
 
 
 def state_rule_for_name(jurisdiction_name: typing.Optional[str], name: str) -> typing.Optional[typing.Callable]:

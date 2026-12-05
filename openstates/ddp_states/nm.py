@@ -3,6 +3,85 @@ New Mexico's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536;
 unchanged from the generic code that used to hold them).
 """
 
+import re
+import typing
+
+from openstates.ddp_states.az import _reflow_paragraphs
+
+
+# ── Pre-diff text cleaning (OPEN-1106) ───────────────────────────────────────────────────────────────────────────────
+
+
+# OPEN-1106: New Mexico had no cleaner. Read on every stored comparison (Mac replica, 2026-11-30: 213 non-empty
+# comparisons, 175 bills, 86,029 changed lines), most of the changed lines were not changes: the same words wrapped
+# at different widths and padded with different runs of spaces. The 127 "Final Version" comparisons (nmlegis.gov's
+# typeset final PDF against the last substitute or the introduced text) carry the most: the final PDF has no header
+# block, wraps at its own width, and prints a running bill tag at the end of some lines ("...a particularly          SM
+# 21", "...fund.   HAFC/HB 4/a"). 33 of the 213 comparisons were 95% or more such lines.
+#
+# What the cleaner does, on local copies for the comparison only (the stored text is never touched, as in every
+# state's cleaner):
+#   * drops the header block, which only the substitutes and the introduced text print: the bill line ("HOUSE BILL
+#     4", "SENATE MEMORIAL 21"), the session line ("57TH LEGISLATURE - STATE OF NEW MEXICO - SECOND SESSION, 2026"),
+#     "INTRODUCED BY" with the sponsor lines after it (and the "FOR THE ... COMMITTEE" line some print there), up to
+#     the title line ("AN ACT", "A MEMORIAL", "A JOINT RESOLUTION", ...);
+#   * drops each "- 3 -" page line and each Legislative Counsel tracking line (".233818.1", a different number on
+#     every substitute);
+#   * cuts the running bill tag off the end of a line (two or more spaces, then "SB 73", "SM 21", "HAFC/HB 4/a");
+#   * then Arizona's reflow (`_reflow_paragraphs`: runs of spaces to one, one sentence per line), so a different
+#     wrap width or spacing is not a difference.
+# Left as printed: "[bracketed]" deleted-language markers, "[NEW MATERIAL]", and every other word.
+_NM_HEADER_LINE_RES = tuple(
+    re.compile(pattern)
+    for pattern in (
+        r"(?:HOUSE|SENATE)(?: [A-Z]+)* (?:BILL|MEMORIAL|RESOLUTION) \d+[A-Z]*(?:/[A-Za-z]+)*",
+        r"\d+(?:ST|ND|RD|TH) LEGISLATURE - STATE OF NEW MEXICO\b.*",
+        r"- \d+ -",
+        r"\.\d+\.\d+",
+    )
+)
+_NM_INTRODUCED_BY = re.compile(r"INTRODUCED BY\b.*")
+# The line that ends the sponsor lines: the bill's type ("AN ACT", "A MEMORIAL", "A JOINT RESOLUTION", "A JOINT
+# MEMORIAL", "A RESOLUTION"). Read on all 1,113 stored New Mexico documents (Mac replica, 2026-11-30): 816 print
+# "INTRODUCED BY", and the title line is 2 to 5 lines below it in 811 of them (571 at 2, 218 at 3, 20 at 4, 2 at 5).
+# The other five are not bills' texts as printed here: 3 "Amendments in Context" papers (not versions, OPEN-637) and
+# the two General Appropriation Acts (HB 133, SB 228), which print no "AN ACT" line at all, so a search with no limit
+# would take the whole bill for a sponsor list. Without a title line within the next eight lines (the limit leaves
+# room above the longest of 5), only the "INTRODUCED BY" line is dropped and the sponsor names stay in the comparison.
+_NM_TITLE_LINE = re.compile(r"AN ACT|A (?:JOINT )?(?:MEMORIAL|RESOLUTION)")
+_NM_TAG_AT_END = re.compile(r"\s{2,}(?:[A-Z]+/)?[A-Z]{1,4} ?\d+[A-Z]?(?:/[A-Za-z]+)*$")
+
+
+def _clean_nm_text(text: str) -> str:
+    """New Mexico-only cleaner, see the block comment above: header, page and tracking lines dropped, the running bill
+    tag cut off, then the text reflowed to one sentence per line."""
+    lines = [line.strip() for line in text.split("\n")]
+    kept = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if _NM_INTRODUCED_BY.fullmatch(line):
+            end = next((j for j in range(i + 1, min(i + 9, len(lines))) if _NM_TITLE_LINE.fullmatch(lines[j])), i)
+            i = end if end > i else i + 1
+            continue
+        i += 1
+        if not line or any(p.fullmatch(line) for p in _NM_HEADER_LINE_RES):
+            continue
+        kept.append(_NM_TAG_AT_END.sub("", line))
+    return _reflow_paragraphs("\n".join(kept))
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """New Mexico's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
+    return _clean_nm_text(prior_text), _clean_nm_text(raw_text)
+
 
 # ── Version rules (moved unchanged from openstates/utils/version_ordering.py, OPEN-554) ─────────────────────────────
 
