@@ -24,7 +24,14 @@ import typing
 #   the "* * *" mark that stands for text left out between two sections (385 in the PDFs, none in the HTML), which
 #   moves from one version to the next.
 # Blank lines go as well: 31,962 of the short changed lines were empty, and a blank line added or removed is not a word.
-# Every other line is left exactly as it was. A bare year or number line ("1985.", "5") is body text (the tail of a
+# OPEN-1262: a run of spaces inside a line is one space. The PDF text pads a line differently from one version to the
+# next ("SECTION 1.      As used" against "SECTION 1.     As used"), and that padding alone made a changed line: 25.9% of
+# all changed lines in the 619 stored non-empty comparisons (Mac replica, 2026-12-03) were spacing-only, 18 comparisons
+# were nothing else (HR 12's only change is one padded line), and LegBot was asked to describe them. Only a run of two or
+# more spaces BETWEEN two non-space characters is collapsed; the leading and trailing spaces of a line, tabs and every
+# word stay as printed. Re-wrapped lines (the same words with the line break moved) are a separate question, left open
+# by OPEN-949 and parked with the word-level diff (OPEN-282, OPEN-967, OPEN-971).
+# Every other line is left as it was. A bare year or number line ("1985.", "5") is body text (the tail of a
 # wrapped sentence, a table cell) and stays; so do the budget lines ("........ $") and the list markers.
 _MS_HEADER_LINE_RE = re.compile(
     r"\((?:As Passed the (?:House|Senate)|As Sent to Governor"
@@ -34,10 +41,18 @@ _MS_HEADER_LINE_RE = re.compile(
 )
 
 
+_MS_INNER_SPACES_RE = re.compile(r"(?<=\S) {2,}(?=\S)")
+
+
 def _clean_ms_text(text: str) -> str:
     """Mississippi-only cleaner, see the block comment above: blank lines and the whole-line stage, bill number and
-    "* * *" lines are dropped, every other line is kept unchanged."""
-    return "\n".join(line for line in text.split("\n") if line.strip() and not _MS_HEADER_LINE_RE.fullmatch(line))
+    "* * *" lines are dropped, a run of spaces between two characters becomes one space (OPEN-1262), every other
+    line is kept as it was."""
+    return "\n".join(
+        _MS_INNER_SPACES_RE.sub(" ", line)
+        for line in text.split("\n")
+        if line.strip() and not _MS_HEADER_LINE_RE.fullmatch(line)
+    )
 
 
 def clean_text(
