@@ -38,6 +38,7 @@ def test_shared_helpers_are_not_states():
         "nm",
         "nv",
         "ok",
+        "or",
         "pa",
         "va",
         "wa",
