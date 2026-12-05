@@ -57,13 +57,9 @@ def test_padding_changes_go_and_the_real_edits_stay():
     plain = _changed(_plain(prior, raw))
     for padded in ("-(2)    The commission", "+(2)   The commission", "-(3)    The commission", "+(4)   The authority"):
         assert any(line.startswith(padded) for line in plain), padded
-    # What is left is exactly the two places where words changed: the case of "Levee Project" (OPEN-1263) and the added
-    # clause; the three list lines that only changed their padding are out of it.
+    # What is left is the one place where words changed, the added clause. The three list lines that only changed their
+    # padding are out of it (this ticket), and so is the case of "Levee Project" -> "levee project" (OPEN-1263).
     assert _changed(_compare(prior, raw)) == [
-        "-(5) The commission shall be authorized to maintain the Levee",
-        "-Project and to contract with one or more political subdivisions",
-        "+(5) The commission shall be authorized to maintain the levee",
-        "+project and to contract with one or more political subdivisions",
         "-years. A political subdivision may provide funding to defray the",
         "-cost to maintain the levee project.",
         "+years and shall further have the power to cede all rights of way",
