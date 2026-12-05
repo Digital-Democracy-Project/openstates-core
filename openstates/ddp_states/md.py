@@ -52,9 +52,17 @@ def readers():
 # does not decide how to show them).
 _MD_RUNNING_HEADER = re.compile(r"^\s*(?:HOUSE|SENATE) BILL \d+\s*$")
 _MD_PAGE_NUMBER = re.compile(r"^\s*[–-]\s*\d+\s*[–-]\s*$")
-_MD_LAWS_HEAD = re.compile(r"^\s*Ch\.\s*\d+\s+\d{4} LAWS OF MARYLAND\s*$")
-_MD_GOVERNOR_LINE = re.compile(r"^\s*[A-Z][\w.' -]*,\s+Governor\s+Ch\.\s*\d+\s*$")
-_MD_COVER_LINE = re.compile(r"^\s*(?:Chapter\s+\d+|\((?:House|Senate) Bill \d+\))\s*$")
+# OPEN-1310: a joint resolution's law is printed with the same running heads under "J.R. n" in place of "Ch. n" ("J.R. 2
+# 2026 LAWS OF MARYLAND", "WES MOORE, Governor   J.R. 2") and a cover of "Joint Resolution n" and "(Senate Joint
+# Resolution n)"; the lines were left in the middle of a sentence or table (SJ 2, 2026: "That after J.R. 2 2026 LAWS OF
+# MARYLAND considering the recommendations ...", a salary table split by "WES MOORE, Governor J.R. 2"). Measured on all
+# Maryland comparisons 2026-12-05: added lines with "LAWS OF MARYLAND" 6, "WES MOORE, Governor" 6 (the four joint
+# resolutions SJ 1, SJ 2, HJ 5, HJ 6 and their kin), none anywhere else.
+_MD_LAWS_HEAD = re.compile(r"^\s*(?:Ch\.|J\.R\.)\s*\d+\s+\d{4} LAWS OF MARYLAND\s*$")
+_MD_GOVERNOR_LINE = re.compile(r"^\s*[A-Z][\w.' -]*,\s+Governor\s+(?:Ch\.|J\.R\.)\s*\d+\s*$")
+_MD_COVER_LINE = re.compile(
+    r"^\s*(?:Chapter\s+\d+|Joint Resolution\s+\d+|\((?:House|Senate)(?: Joint Resolution| Bill) \d+\))\s*$"
+)
 _MD_APPROVED = re.compile(r"^\s*Approved by the Governor,.*$")
 _MD_CODE_CITATION = re.compile(
     r"^\s*(?:Annotated Code of Maryland|\(\d{4} Replacement Volume(?: and \d{4} [A-Za-z ]*Supplement)?\))\s*$"
