@@ -2,7 +2,7 @@
 import re
 
 from ..data import STATES_AND_TERRITORIES
-from ..data.states import NC, ND, VT
+from ..data.states import NC, ND, ME, VT
 
 
 def test_basics() -> None:
@@ -96,3 +96,20 @@ def test_nd_2022_subdistricts_are_legacy_only() -> None:
     assert "9A" not in current and "9B" not in current
     assert current["9"] == 2
     assert current["4A"] == 1 and current["4B"] == 1
+
+
+def test_me_house_has_four_tribal_seats() -> None:
+    # Maine's House has 151 numbered districts plus four Tribal Representative seats
+    # (legislature.maine.gov roster, 155 rows), one each for these nations.
+    lower = {d.name: d for d in ME.lower.districts}
+    assert ME.lower.num_seats == 155 == len(lower)
+    tribal = {
+        "Passamaquoddy Tribe": "passamaquoddy-tribe",
+        "Houlton Band of Maliseet Indians": "houlton-band",
+        "Mi'kmaq Nation": "mikmaq-nation",
+        "Penobscot Nation": "penobscot-nation",
+    }
+    for name, slug in tribal.items():
+        assert lower[name].num_seats == 1
+        assert lower[name].division_id == f"ocd-division/country:us/state:me/sldl:{slug}"
+    assert len([n for n in lower if n.isdigit()]) == 151
