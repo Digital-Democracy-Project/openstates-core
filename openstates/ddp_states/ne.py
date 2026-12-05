@@ -15,6 +15,8 @@ already carries `passage`.
 import re
 import typing
 
+from openstates.ddp_states._text import HYPHEN_WRAP_SPACE, SENTENCE_BREAK
+
 _FINAL_PASSAGE = re.compile(r"^Passed on Final Reading\b", re.I)
 
 
@@ -69,9 +71,6 @@ _NE_HEADER_LINE_RES = tuple(
 )
 
 
-_NE_SENTENCE_BREAK = re.compile(r"(?<=[.;:])\s+")
-
-
 # OPEN-497: a line wrap can fall right after a hyphen or slash ("non-" / "Participating",
 # "time/" / "temperature") or between two parenthesised labels ("(3)(c)" / "(i)"). Joining the
 # lines with a space then reads "non- Participating" or "(3)(c) (i)", while a printing wrapped
@@ -81,8 +80,7 @@ _NE_SENTENCE_BREAK = re.compile(r"(?<=[.;:])\s+")
 # sits, because the PDF text also carries it inside a line (joining only at wraps measured worse:
 # 7 pairs worse, 20 whitespace-only pairs left). It is a spacing normalisation of the comparison text
 # only; the stored text is untouched.
-# A page-number-shaped "-4-" token is matched first so it is kept whole.
-_NE_HYPHEN_WRAP_SPACE = re.compile(r"(?:(?<!\S)-\d+-(?= ))|(?<=\S)([-/]) (?=\S)")
+# The two patterns it uses (`HYPHEN_WRAP_SPACE`, `SENTENCE_BREAK`) moved unchanged to `_text.py` (OPEN-1207) so Missouri shares them.
 
 
 _NE_PAREN_WRAP_SPACE = re.compile(r"\) \(")
@@ -98,9 +96,9 @@ def _clean_ne_text(text: str) -> str:
             continue
         kept.append(line)
     words = " ".join(" ".join(kept).split())
-    words = _NE_HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
+    words = HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
     words = _NE_PAREN_WRAP_SPACE.sub(")(", words)
-    return "\n".join(part for part in _NE_SENTENCE_BREAK.split(words) if part)
+    return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
 
 
 def clean_text(

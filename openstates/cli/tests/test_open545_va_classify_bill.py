@@ -19,7 +19,8 @@ from openstates.ddp_states.va import classify_bill
 HR1 = [
     ("2025-11-24", "lower", ["filing"], "Prefiled and laid on Speaker's table; Offered 01-14-2026 26101082D"),
     ("2026-01-19", "lower", [], "Engrossed by House"),
-    ("2026-01-19", "lower", [], "Agreed to by House"),
+    # stored as Virginia's action rule leaves it (OPEN-1080); this test is about the bill label, not the actions
+    ("2026-01-19", "lower", ["passage"], "Agreed to by House"),
     ("2026-04-16", "lower", ["passage"], "Bill text as passed House (HR1ER)"),
 ]
 SJ10 = [
