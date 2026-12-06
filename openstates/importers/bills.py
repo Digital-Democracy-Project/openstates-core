@@ -1,6 +1,7 @@
 import datetime
+import time
 from typing import Optional, Union
-from .base import BaseImporter, _is_full_date
+from .base import BaseImporter, PROGRESS_LOG_SECONDS, _is_full_date
 from ._types import _JsonDict, Model
 from ..data.models import (
     Organization,
@@ -66,6 +67,10 @@ def resolve_related_bills(jurisdiction_id: str, session: Union[str, None], logge
             session_candidate_bills[session][bill.identifier] = bill
 
     matches_found = 0
+    # OPEN-1330: this loop saves and looks up one row at a time and can run for a long time
+    # with no other log line; see PROGRESS_LOG_SECONDS in base.py
+    checked = 0
+    last_progress = time.monotonic()
     for rb in related_bills:
         if rb.identifier in session_candidate_bills[rb.legislative_session]:
             rb.related_bill = session_candidate_bills[rb.legislative_session][rb.identifier]
@@ -74,6 +79,12 @@ def resolve_related_bills(jurisdiction_id: str, session: Union[str, None], logge
             logger.debug(f"Resolved {rb.legislative_session} {rb.bill.identifier}")
         else:
             logger.debug(f"FAILED to resolve {rb.legislative_session} {rb.bill.identifier}")
+        checked += 1
+        if time.monotonic() - last_progress >= PROGRESS_LOG_SECONDS:
+            logger.info(
+                f"postimport bill: {checked} of {len(related_bills)} related bills checked so far"
+            )
+            last_progress = time.monotonic()
 
     logger.info(f"Resolved {matches_found} bills out of {len(related_bills)} bills needing resolution")
 
