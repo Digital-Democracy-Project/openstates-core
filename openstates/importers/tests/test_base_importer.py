@@ -396,12 +396,12 @@ def _run_import(caplog, rows, seconds_per_row):
 
 @pytest.mark.django_db
 def test_a_long_import_logs_one_progress_line_per_interval_not_per_row(caplog):
-    # 130 rows at 1 s each: the line is written when row 61 starts (60 s since the start)
-    # and again when row 121 starts (60 s since that line)
+    # 130 rows at 1 s each: the line is written after row 60 is imported (60 s since the
+    # start) and again after row 120 (60 s since that line); it counts imported rows only
     lines = _run_import(caplog, rows=130, seconds_per_row=1.0)
     assert lines == [
-        "import test: 61 records so far",
-        "import test: 121 records so far",
+        "import test: 60 records so far",
+        "import test: 120 records so far",
     ]
 
 
@@ -412,10 +412,11 @@ def test_a_fast_import_logs_no_progress_line(caplog):
 
 @pytest.mark.django_db
 def test_progress_line_carries_only_the_record_type_and_a_count(caplog):
-    # one row per 100 s (slower than the interval): a line before rows 2 and 3, and still
+    # one row per 100 s (slower than the interval): a line after each row, and still
     # only the type and a count, never the record's content
     lines = _run_import(caplog, rows=3, seconds_per_row=100.0)
     assert lines == [
+        "import test: 1 records so far",
         "import test: 2 records so far",
         "import test: 3 records so far",
     ]

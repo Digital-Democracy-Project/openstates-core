@@ -397,11 +397,11 @@ class BaseImporter:
         records_seen = 0
         last_progress = time.monotonic()
         for json_id, data in self._prepare_imports(data_items):
+            obj_id, what = self.import_item(data, allow_duplicates)
             records_seen += 1
             if time.monotonic() - last_progress >= PROGRESS_LOG_SECONDS:
                 self.info(f"import {self._type}: {records_seen} records so far")
                 last_progress = time.monotonic()
-            obj_id, what = self.import_item(data, allow_duplicates)
             if not obj_id or not what:
                 "Skipping data because it did not have an associated ID or type"
                 continue
