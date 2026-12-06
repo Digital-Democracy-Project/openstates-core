@@ -64,6 +64,7 @@ import re
 import typing
 
 from openstates.ddp_states import NON_BILL_AMENDMENT, state_values_by_name  # noqa: F401 (NON_BILL_AMENDMENT: re-exported)
+from openstates.ddp_states.ak import version_name_kind as _ak_version_name_kind
 from openstates.ddp_states.al import _AL_FLOOR_MOTION_PAPER
 from openstates.ddp_states.mo import _MO_SENATE_AMENDMENT_CARD, TEXT_NUMBER_PREFIX as _MO_TEXT_NUMBER_PREFIX
 from openstates.ddp_states.ok import _OK_SENATE_FLOOR_AMENDMENT_FILE
@@ -489,6 +490,18 @@ def note_stage(note: str) -> tuple:
         return (STAGE_CHAMBER_PASSAGE, 0.25)
     if re.fullmatch(r"as reconsidered and passed by the (?:house|senate)", lowered):
         return (STAGE_CHAMBER_PASSAGE, 0.5)
+    # OPEN-1333: Alaska's version names (see openstates/ddp_states/ak.py for the shapes and the evidence). The bare bill
+    # is the introduced text; a committee substitute, a substitute, or a text "am"ended on the floor is an amended text;
+    # a conference committee substitute ("CCS") is chamber passage + 0.25, as every "conference" text above. The
+    # ordinals are all 0: Alaska's own version letter orders them (document_number). Last for the same reason as the
+    # blocks above, and exact shapes: only Alaska has them.
+    ak_kind = _ak_version_name_kind(note)
+    if ak_kind == "introduced":
+        return (STAGE_INTRODUCED, 0.0)
+    if ak_kind == "amendment":
+        return (STAGE_AMENDMENT, 0.0)
+    if ak_kind == "conference":
+        return (STAGE_CHAMBER_PASSAGE, 0.25)
 
     return (STAGE_UNKNOWN, 0.0)
 
@@ -503,6 +516,19 @@ def note_stage(note: str) -> tuple:
 _AZ_DOCUMENT_NUMBER_RE = re.compile(
     r"\Ahttps?://apps\.azleg\.gov/BillStatus/GetDocumentPdf/(\d+)", re.IGNORECASE
 )
+
+
+# OPEN-1333: Alaska's version letter, the last letter of the Hsid in the link (akleg.gov/basis/Bill/Text/34?Hsid=HB0263C,
+# or the PDF's own name, .../Bills/HB0263C.PDF): "A" is the bill as introduced, "Z" the enrolled text, and each text
+# between takes the next letter as it is published. A=1 ... Z=26. See ddp_states/ak.py.
+_AK_VERSION_LETTER_RE = re.compile(
+    r"\Ahttps?://www\.akleg\.gov/(?:basis/Bill/Text/\d+\?Hsid=|PDF/\d+/Bills/)[A-Z]+\d+([A-Z])(?:\.PDF)?\Z",
+    re.IGNORECASE,
+)
+
+
+def _ak_letter_number(match: "re.Match") -> int:
+    return ord(match.group(1).upper()) - ord("A") + 1
 
 
 # OPEN-602: Georgia's site numbers every document it publishes, in the order it publishes them
@@ -543,7 +569,7 @@ _VA_LIS_FILE_RE = re.compile(
 def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     """The site's own document number from a version's link URLs, read by the link's host: for
     Arizona's GetDocumentPdf links (OPEN-368) and Georgia's document links (OPEN-602) the smallest,
-    for Virginia's LIS file links the largest (OPEN-593), and 0 when no link is of these kinds --
+    for Alaska's version letter (OPEN-1333) the smallest, for Virginia's LIS file links the largest (OPEN-593), and 0 when no link is of these kinds --
     every other state's links."""
     urls = [u or "" for u in urls]
     numbers = [
@@ -553,6 +579,9 @@ def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     ]
     if numbers:
         return min(numbers)
+    numbers = [_ak_letter_number(m) for m in map(_AK_VERSION_LETTER_RE.match, urls) if m]
+    if numbers:
+        return min(numbers)  # OPEN-1333: Alaska's version letter
     numbers = [int(m.group(1)) for m in map(_VA_LIS_FILE_RE.match, urls) if m]
     return max(numbers) if numbers else 0
 
