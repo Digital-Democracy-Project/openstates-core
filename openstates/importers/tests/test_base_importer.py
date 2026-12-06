@@ -366,3 +366,57 @@ def test_resolve_bill_by_date_open_session():
     )
 
     assert bi.resolve_bill("HB 1", date="2021-05-06") == b.id
+
+
+class _FakeClock:
+    """A monotonic clock the test moves by hand (OPEN-1330)."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+
+def _run_import(caplog, rows, seconds_per_row):
+    clock = _FakeClock()
+
+    def fake_import_item(data, allow_duplicates=False):
+        clock.now += seconds_per_row
+        return "obj-id", "insert"
+
+    importer = FakeImporter("jid")
+    caplog.set_level("INFO", logger="openstates")
+    with mock.patch("openstates.importers.base.time", clock), mock.patch.object(
+        importer, "import_item", side_effect=fake_import_item
+    ):
+        importer.import_data([{"_id": f"id-{i}", "n": i} for i in range(rows)])
+    return [r.getMessage() for r in caplog.records if "records so far" in r.getMessage()]
+
+
+@pytest.mark.django_db
+def test_a_long_import_logs_one_progress_line_per_interval_not_per_row(caplog):
+    # 130 rows at 1 s each: the line is written when row 61 starts (60 s since the start)
+    # and again when row 121 starts (60 s since that line)
+    lines = _run_import(caplog, rows=130, seconds_per_row=1.0)
+    assert lines == [
+        "import test: 61 records so far",
+        "import test: 121 records so far",
+    ]
+
+
+@pytest.mark.django_db
+def test_a_fast_import_logs_no_progress_line(caplog):
+    assert _run_import(caplog, rows=5000, seconds_per_row=0.0) == []
+
+
+@pytest.mark.django_db
+def test_progress_line_carries_only_the_record_type_and_a_count(caplog):
+    # one row per 100 s (slower than the interval): a line before rows 2 and 3, and still
+    # only the type and a count, never the record's content
+    lines = _run_import(caplog, rows=3, seconds_per_row=100.0)
+    assert lines == [
+        "import test: 2 records so far",
+        "import test: 3 records so far",
+    ]
+    assert all("id-" not in line for line in lines)

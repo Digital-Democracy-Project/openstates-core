@@ -4,6 +4,7 @@ import glob
 import json
 import logging
 import re
+import time
 import typing
 import unicodedata
 from datetime import datetime
@@ -157,6 +158,12 @@ def items_differ(
         return True
 
     return False
+
+
+# OPEN-1330: ddp-sync stops a Fargate load after 45 minutes without a new log line, and an
+# import logs only at the start of each record type, so a healthy long loop logs one line
+# this often (wall seconds), never one per record.
+PROGRESS_LOG_SECONDS = 60
 
 
 class BaseImporter:
@@ -387,7 +394,13 @@ class BaseImporter:
             "records": {"insert": [], "update": [], "noop": []},
         }
 
+        records_seen = 0
+        last_progress = time.monotonic()
         for json_id, data in self._prepare_imports(data_items):
+            records_seen += 1
+            if time.monotonic() - last_progress >= PROGRESS_LOG_SECONDS:
+                self.info(f"import {self._type}: {records_seen} records so far")
+                last_progress = time.monotonic()
             obj_id, what = self.import_item(data, allow_duplicates)
             if not obj_id or not what:
                 "Skipping data because it did not have an associated ID or type"
