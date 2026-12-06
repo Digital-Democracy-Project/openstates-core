@@ -140,7 +140,9 @@ def test_a_resolution_loses_its_adoption_and_signature_block():
     assert "Concurred in by" not in current
     assert "____" not in current
     assert "Speaker of the House" not in current
-    assert current.split("\n")[-1] == _sd_lines(pair("hcr6005")[1])[_sd_lines(pair("hcr6005")[1]).index(next(l for l in _sd_lines(pair("hcr6005")[1]) if l.startswith("Adopted by"))) - 1]
+    body = _sd_lines(pair("hcr6005")[1])
+    adopted = next(i for i, line in enumerate(body) if line.startswith("Adopted by"))
+    assert current.split("\n")[-1] == body[adopted - 1]
     assert not [line for line in changed(compare(*pair("hcr6005"))) if "Adopted" in line or "____" in line]
 
 
