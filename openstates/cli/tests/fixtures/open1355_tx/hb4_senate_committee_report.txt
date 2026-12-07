@@ -1,0 +1,5 @@
+89(2) HB 4 - Senate Committee Report version * {margin:0; padding:0; text-indent:0; }
+ p { color: black; font-family:Calibri, sans-serif; font-style: normal; font-weight: normal; text-decoration: none; font-size: 11pt; margin:0pt; }
+ .a { color: #00F; font-family:Calibri, sans-serif; font-style: normal; font-weight: normal; text-decoration: underline; font-size: 11pt; }
+ .s1 { color: black; font-family:Calibri, sans-serif; font-style: normal; font-weight: normal; text-decoration: none; font-size: 11pt; }
+H.B. 4 as reported by committee Redistricting PLANC2333To view an interactive map of the H.B. 4 committee report plan go to District Viewer. For maps and reports that may be printed or downloaded go to the report packet.
