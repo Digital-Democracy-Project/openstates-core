@@ -502,6 +502,19 @@ def note_stage(note: str) -> tuple:
         return (STAGE_AMENDMENT, 0.0)
     if ak_kind == "conference":
         return (STAGE_CHAMBER_PASSAGE, 0.25)
+    # OPEN-1348: West Virginia's "Originating in Committee" (19) is a bill a committee introduced itself, so its text is
+    # the introduced one, like "Introduced Version". The resolutions' committee substitutes, "<type><n> sub<n>" ("sjr11
+    # sub1", "hr13 sub1", "hcr2 sub 1"; 12), are amendment-stage texts numbered by their own n, like "Committee
+    # Substitute". Together 31 of West Virginia's 4,543 versions (Mac replica, 2026-12-07) had no stage. Last for the same
+    # reason as the blocks above, and exact shapes (every distinct stored note in every jurisdiction on the replica: only
+    # West Virginia has them).
+    if lowered == "originating in committee":
+        return (STAGE_INTRODUCED, 0.0)
+    wv_resolution_sub = re.fullmatch(
+        r"(?:hr|hcr|hjr|sr|scr|sjr)\d+ sub ?(\d+)", lowered
+    )
+    if wv_resolution_sub:
+        return (STAGE_AMENDMENT, float(wv_resolution_sub.group(1)))
 
     return (STAGE_UNKNOWN, 0.0)
 
