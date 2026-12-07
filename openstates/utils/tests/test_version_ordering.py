@@ -2035,3 +2035,31 @@ def test_ohio_texts_keep_their_stages_and_reconsidered_passage_follows_passage()
 )
 def test_note_stage_ohio_rules_do_not_widen(note):
     assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+# --- OPEN-1352: Minnesota's "Introduction" ---
+# 10,565 of Minnesota's 11,794 versions (Mac replica, 2026-12-07); its other notes were already staged.
+def test_note_stage_minnesota_introduction_is_introduced():
+    assert note_stage("Introduction") == (STAGE_INTRODUCED, 0.0)
+
+
+def test_minnesota_texts_keep_their_stages_and_introduction_comes_first():
+    """Minnesota's existing names are unchanged; Introduction ranks before every engrossment, in either storage order."""
+    for note in ("1st Engrossment", "11th Engrossment", "1st Unofficial Engrossment", "4th Unofficial Engrossment"):
+        assert note_stage(note) == (STAGE_CHAMBER_PASSAGE, 0.0)
+    assert note_stage("CCR-SF4612")[0] == STAGE_UNKNOWN  # conference committee reports: still no stage, not in scope
+    bill = ["Introduction", "1st Engrossment", "2nd Engrossment"]
+    for stored in (bill, bill[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "senate", "Minnesota"))
+        assert ranked[0] == "Introduction"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Introductions", "Introduction ", "Introduction 1", "As Introduction", "Introduction Text",
+        "Reintroduction", "Pre-Introduction", "Introductory", "Intro", "",
+    ],
+)
+def test_note_stage_minnesota_introduction_rule_does_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
