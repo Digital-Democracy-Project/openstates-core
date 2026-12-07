@@ -208,6 +208,52 @@ def _strip_virginia_boilerplate(text: str) -> str:
     return "\n".join(cleaned_lines)
 
 
+# OPEN-1376: Enrolled and Chaptered papers were most of Virginia's noise. Measured on the Mac replica over all 13,808 stored
+# non-empty comparisons (2026-12-07): 5,002 (36%) were 95% or more noise, 2,930 of them Enrolled and 2,023 Chaptered.
+# _VA_LINE_PATTERNS above only knew the bare "ENROLLED" line and a line that is wholly a pattern with any padding; what was
+# left is below. Each shape is a WHOLE line, after the line's padding is taken off and a run of spaces inside it is one space:
+#   the signature and approval lines: "Approved" (the date is on the next line in the PDF), "Approved April 8, 2026",
+#   "Agreed to by the House of Delegates, March 12, 2026" (and the Senate), and the stage stamps "ENROLLE D" (the PDF
+#   breaks the word in two), "ENROLLED", "ENGROSSED", "REENROLLED" (_VA_LINE_PATTERNS has the first only when unbroken);
+#   the bare bill number the PDF prints in the page margin, "HR2002ER", "SJ58ER", "HB2056H1" (a Substitute's tag);
+#   the session line "2026 SPECIAL SESSION I", "RECONVENED SESSION" (bare or with the year);
+#   the page footer "3 of 12" and "Page 3 of 12" (the PDF reader sometimes leaves the tail "of 12" alone, OPEN-399);
+#   the amendment stamps "House Amendments in [ ] - February 5, 2026" and "Senate Amendments in [ ] - ...";
+#   "Referred to Committee for Courts of Justice" (the existing pattern knew only "Referred to Committee on").
+# Blank lines go, a line's own padding goes (the PDFs indent a continuation line by a different amount in each version:
+# 938 of HB 972's 1,021 changed lines were only that), and a run of spaces inside a line is one space. Every other
+# line is kept as printed, and the stored text is never changed. A line that holds anything more than the shape ("Approved
+# by the Governor on ...", a sentence that cites a bill or a date) is body text and stays.
+_VA_MONTH = (
+    r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+)
+
+
+_VA_NOISE_LINE_RE = re.compile(
+    r"Approved(?: " + _VA_MONTH + r" \d{1,2}, \d{4})?"
+    r"|Agreed to by the (?:House of Delegates|Senate), " + _VA_MONTH + r" \d{1,2}, \d{4}"
+    r"|ENROLLE ?D|ENGROSSED|REENROLLED"
+    r"|[HS][BJR] ?\d+(?:ER|[HS]\d+)?"
+    r"|(?:\d{4} )?(?:RECONVENED SESSION|SPECIAL SESSION [IVX]+)"
+    r"|(?:Page )?\d+ of \d+"
+    r"|(?:House|Senate) Amendments in \[ \] [-\u2014] " + _VA_MONTH + r" \d{1,2}, \d{4}"
+    r"|Referred to Committee for .+",
+    re.IGNORECASE,
+)
+
+
+_VA_INNER_SPACES_RE = re.compile(r"[ \t]{2,}")
+
+
+def _tidy_virginia_lines(text: str) -> str:
+    """Virginia's whole-line noise (see the OPEN-1376 note above): blank lines and the signature, stage, session, page and
+    amendment-stamp lines are dropped, every other line loses its padding and keeps its words."""
+    lines = (_VA_INNER_SPACES_RE.sub(" ", line.strip()) for line in text.split("\n"))
+    return "\n".join(
+        line for line in lines if line and not _VA_NOISE_LINE_RE.fullmatch(line)
+    )
+
+
 # 2026-08-15 rework, after independently re-validating PR #18's evaluation-time rejection
 # (see the ticket's comment thread): the line-pattern stripper above is real, solid work for
 # same-media-type transitions, but the ticket's own revised AC2/AC3 (Chaptered-stage and
@@ -306,8 +352,8 @@ def _clean_virginia_text(
         # near-empty garbage that no boilerplate stripping can meaningfully clean -- leave both
         # sides untouched rather than risk a misleading ratio (point 1 above).
         return prior_text, raw_text
-    prior_text = _strip_virginia_boilerplate(prior_text)
-    raw_text = _strip_virginia_boilerplate(raw_text)
+    prior_text = _tidy_virginia_lines(_strip_virginia_boilerplate(prior_text))
+    raw_text = _tidy_virginia_lines(_strip_virginia_boilerplate(raw_text))
     if prior_media_type != cur_media_type:
         prior_text = _reflow_virginia_text(prior_text)
         raw_text = _reflow_virginia_text(raw_text)
