@@ -21,6 +21,7 @@ def test_shared_helpers_are_not_states():
     assert set(ddp_states.state_values("clean_text")) == {
         "al",
         "az",
+        "fl",
         "ga",
         "il",
         "ky",

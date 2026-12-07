@@ -216,7 +216,6 @@ def test_is_dispatched_for_massachusetts_only():
     )
     for other in (
         "Utah",
-        "Florida",
         "United States",
         "Ohio",  # OPEN-842: Georgia has a cleaner now
     ):  # no cleaner of their own

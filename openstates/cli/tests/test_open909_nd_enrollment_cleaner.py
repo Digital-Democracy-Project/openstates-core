@@ -100,7 +100,7 @@ def test_north_dakota_cleans_both_sides_and_other_states_keep_the_text():
     prior, raw = _read("sb2032_whole.txt"), _read("hb1412_whole.txt")
     got = apply_prediff_cleaning(prior, raw, jurisdiction_name="North Dakota", **KWARGS)
     assert got == (_clean_nd_text(prior), _clean_nd_text(raw)) and got != (prior, raw)
-    for jurisdiction in ("South Dakota", "Florida", "Utah", "Ohio"):
+    for jurisdiction in ("South Dakota", "Utah", "Ohio"):
         assert apply_prediff_cleaning(prior, raw, jurisdiction_name=jurisdiction, **KWARGS) == (prior, raw)
 
 
