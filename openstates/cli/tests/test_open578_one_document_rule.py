@@ -63,7 +63,7 @@ def _pre_open593_version_order():
     substitutes' notes' own ordinals), so the tied versions keep the order they arrive in (see the docstring)."""
     with mock.patch(
         "openstates.cli.text_extract._version_sort_key",
-        lambda note, date, urls=(), origin=None, jurisdiction_name=None: version_sort_key(note, date, (), origin),
+        lambda note, date, urls=(), origin=None, jurisdiction_name=None, text=None: version_sort_key(note, date, (), origin),
     ):
         yield
 
