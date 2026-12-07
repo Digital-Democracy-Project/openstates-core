@@ -490,6 +490,14 @@ def note_stage(note: str) -> tuple:
         return (STAGE_CHAMBER_PASSAGE, 0.25)
     if re.fullmatch(r"as reconsidered and passed by the (?:house|senate)", lowered):
         return (STAGE_CHAMBER_PASSAGE, 0.5)
+    # OPEN-1352: Minnesota's "Introduction", the legislature's own name for a bill's first text (revisor.mn.gov's list:
+    # "Introduction", then "1st Engrossment", ...). 10,565 of Minnesota's 11,794 versions had no stage (89.6%; the
+    # Stage 3 ceiling is 5.5%; Mac replica, 2026-12-07): "introduction" does not contain "introduced", so the generic
+    # introduced rule above never matched. It is the bill's first text, so the introduced stage, as "As Introduced".
+    # Last for the same reason as the blocks above, and an exact name: only Minnesota has it (every distinct stored note
+    # in every jurisdiction on the Mac replica, 2026-12-07, matched case-insensitively and as a substring).
+    if lowered == "introduction":
+        return (STAGE_INTRODUCED, 0.0)
     # OPEN-1333: Alaska's version names (see openstates/ddp_states/ak.py for the shapes and the evidence). The bare bill
     # is the introduced text; a committee substitute, a substitute, or a text "am"ended on the floor is an amended text;
     # a conference committee substitute ("CCS") is chamber passage + 0.25, as every "conference" text above. The
