@@ -23,6 +23,10 @@ OPEN-593 since orders Virginia's substitutes by LIS file number (Subcommittee #2
 Appropriations), which moves every comparison stored here. The stored comparisons were made in the order before it, and
 these tests are about which document of a version is the baseline, not about the version order, so they keep that order
 (`_pre_open593_version_order`); test_open593_va_substitute_order.py covers the new one.
+
+OPEN-1376 since drops Virginia's signature, stage and blank lines and a line's padding before the diff, so the stored
+comparisons here (made without it) would change too; the tests keep the cleaning they were made with
+(`_pre_open1376_cleaning`) and test_open1376_va_enrolled_chaptered.py covers the new one.
 """
 
 import csv
@@ -65,6 +69,13 @@ def _pre_open593_version_order():
         "openstates.cli.text_extract._version_sort_key",
         lambda note, date, urls=(), origin=None, jurisdiction_name=None: version_sort_key(note, date, (), origin),
     ):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _pre_open1376_cleaning():
+    """Virginia's pre-diff cleaning as it was when the stored comparisons were made (OPEN-9's line patterns only)."""
+    with mock.patch("openstates.ddp_states.va._tidy_virginia_lines", lambda text: text):
         yield
 
 
