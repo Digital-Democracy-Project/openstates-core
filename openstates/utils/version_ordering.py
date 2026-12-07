@@ -670,7 +670,7 @@ _DOCUMENT_ORDERED_JURISDICTIONS = frozenset(
 )
 
 # OPEN-788: a state whose version's place depends on the bill's origin chamber, not only on its note (Oklahoma's
-# `version_rank` in openstates/ddp_states/ok.py, Missouri's in mo.py (OPEN-806), Hawaii's in hi.py (OPEN-804): (stage,
+# `version_rank` in openstates/ddp_states/ok.py, Missouri's in mo.py (OPEN-806), Hawaii's in hi.py (OPEN-804), Texas's in tx.py (OPEN-1354): (stage,
 # ordinal), or None to keep note_stage's).
 _VERSION_RANKS = state_values_by_name("version_rank")
 
@@ -708,7 +708,7 @@ def version_sort_key(
     for one in `_DOCUMENT_ORDERED_JURISDICTIONS` (Georgia, OPEN-602) the site's document number
     comes first, (document-number, stage, date-or-empty, ordinal). For Virginia an amendment-stage
     version's ordinal is 0, so its LIS file number orders it (OPEN-593).
-    For a state with a `version_rank` (Oklahoma, OPEN-788; Missouri, OPEN-806) its (stage, ordinal) replaces note_stage's
+    For a state with a `version_rank` (Oklahoma, OPEN-788; Missouri, OPEN-806; Texas, OPEN-1354) its (stage, ordinal) replaces note_stage's
     for the notes it names, given `origin`.
 
     A note matching none of the known patterns returns stage STAGE_UNKNOWN -- the caller

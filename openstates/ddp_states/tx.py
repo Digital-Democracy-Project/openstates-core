@@ -101,3 +101,28 @@ def clean_text(
 ) -> typing.Tuple[str, str]:
     """Texas's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
     return _clean_tx_text(prior_text), _clean_tx_text(raw_text)
+
+
+# ── Version order (OPEN-1354) ────────────────────────────────────────────────────────────────────────────────────────
+
+# Texas's committee reports are named for their chamber ("House Committee Report", "Senate Committee Report"), and the
+# order of a bill's texts depends on whether that chamber is the bill's own: the origin chamber's committee reports the
+# bill, then the chamber passes it ("Engrossed"), then the second chamber's committee reports it, then "Enrolled".
+# note_stage's "report" rule gives both reports chamber passage + 0.25, after "Engrossed" (0), which is right only for
+# the second chamber's: the origin chamber's reports (22 House and 15 Senate where the bill also has an Engrossed text,
+# OPEN-1024 measurement, Mac replica, 2026-12-07) were ordered after the Engrossed text they precede.
+# So the origin chamber's report is an amendment-stage text (the stage
+# before chamber passage), as Oklahoma's committee texts in their own chamber (ok.py); the second chamber's keeps note_stage's rank. Exact names: the only two Texas notes naming a committee (every distinct Texas note on the replica:
+# Introduced, Enrolled, Engrossed, House Committee Report, Senate Committee Report).
+_COMMITTEE_REPORT_CHAMBER = {"house committee report": "house", "senate committee report": "senate"}
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Texas's (stage, ordinal) for `version_ordering.version_sort_key`, given the version's note and the bill's origin
+    chamber ("house" / "senate"), or None to keep `note_stage`'s. See the block comment above."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_AMENDMENT
+
+    if origin is not None and _COMMITTEE_REPORT_CHAMBER.get(note.lower()) == origin:
+        return (STAGE_AMENDMENT, 0.0)
+    return None

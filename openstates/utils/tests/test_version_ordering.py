@@ -2063,3 +2063,31 @@ def test_minnesota_texts_keep_their_stages_and_introduction_comes_first():
 )
 def test_note_stage_minnesota_introduction_rule_does_not_widen(note):
     assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+# --- OPEN-1354: Texas's committee reports, by the bill's own chamber ---
+# Every Texas note naming a committee on the Mac replica (2026-12-07): "House Committee Report" (43: HB 27, SB 13, HCR,
+# HJR, HR 1 each), "Senate Committee Report" (24: SB 19, HB 5). The bill's own chamber's report comes before "Engrossed".
+@pytest.mark.parametrize(
+    ("bill", "true_order"),
+    [
+        ("HB 1", ["Introduced", "House Committee Report", "Engrossed", "Senate Committee Report", "Enrolled"]),
+        ("SB 1", ["Introduced", "Senate Committee Report", "Engrossed", "House Committee Report", "Enrolled"]),
+        ("HJR 5", ["Introduced", "House Committee Report", "Engrossed"]),
+        ("SB 2", ["Introduced", "Senate Committee Report", "Engrossed"]),
+    ],
+)
+def test_texas_origin_chamber_committee_report_ranks_before_engrossed(bill, true_order):
+    origin = origin_chamber(bill)
+    for stored in (true_order, true_order[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], origin, "Texas"))
+        assert ranked == true_order
+
+
+def test_texas_committee_report_rules_change_nothing_else():
+    # no origin known: note_stage's rank (chamber passage + 0.25), as before
+    assert version_sort_key("House Committee Report", "", [], None, "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    # the second chamber's report keeps note_stage's rank, after Engrossed (0.0)
+    assert version_sort_key("Senate Committee Report", "", [], "house", "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    # another state's note of the same name is untouched
+    assert version_sort_key("House Committee Report", "", [], "house", "Ohio") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
