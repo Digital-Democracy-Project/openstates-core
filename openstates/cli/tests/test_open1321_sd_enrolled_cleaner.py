@@ -180,7 +180,7 @@ def test_the_cleaner_runs_through_the_state_file_and_no_other_state_gets_it():
     kwargs = dict(is_bill=True, prior_media_type="application/pdf", cur_media_type="application/pdf")
     assert apply_prediff_cleaning(prior, raw, jurisdiction_name="South Dakota", **kwargs) == cleaned("sb50")
     # a state with no cleaner of its own is handed its text unchanged
-    assert apply_prediff_cleaning(prior, raw, jurisdiction_name="Florida", **kwargs) == (prior, raw)
+    assert apply_prediff_cleaning(prior, raw, jurisdiction_name="Utah", **kwargs) == (prior, raw)
 
 
 def test_the_enrolled_clean_is_the_same_for_the_two_helpers():

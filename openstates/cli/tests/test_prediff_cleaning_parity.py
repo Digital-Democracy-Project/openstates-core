@@ -237,7 +237,7 @@ def test_a_jurisdiction_with_no_cleaner_is_untouched():
     """Every jurisdiction without a cleaner must be byte-for-byte unchanged by this ticket
     (AC4). Stated against the shared helper directly, so it holds for any caller."""
     text_a, text_b = "line one\nline two", "line one\nline three"
-    for jurisdiction in ("Test", "United States", "Utah", "Florida"):
+    for jurisdiction in ("Test", "United States", "Utah", "Ohio"):
         assert apply_prediff_cleaning(
             text_a,
             text_b,

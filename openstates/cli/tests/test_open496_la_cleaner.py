@@ -93,7 +93,7 @@ def _clean(prior, raw, jurisdiction="Louisiana"):
 
 def test_the_cleaner_is_louisiana_only():
     prior, raw = _page(BODY_1, 1, 2), _page(BODY_1, 1, 3)
-    for jurisdiction in ("Florida", "Utah", "United States"):
+    for jurisdiction in ("Utah", "United States"):
         assert _clean(prior, raw, jurisdiction) == (prior, raw), jurisdiction
     assert _clean(prior, raw)[0] == _clean(prior, raw)[1]
 
