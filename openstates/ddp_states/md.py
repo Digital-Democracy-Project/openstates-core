@@ -2,6 +2,8 @@
 Maryland's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import bisect
+import difflib
 import re
 import typing
 
@@ -171,6 +173,78 @@ def _clean_md_text(text: str) -> str:
     return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
 
 
+# OPEN-1358: what the printed texts still disagree on after the rules above, found on HB 1532 (2026), Enrolled to Chapter
+# 353: 18 changed lines (9.0k characters), every one the same words. Two shapes. (a) Two words run together in one
+# printing ("DISTRICTENERGY", "DUPLICATIVEINTERCONNECTION", "ON-SITEBACKUP"), or a label stuck to the next word ("AND
+# C.THE STATUS" where the other text has "AND C." / "THE STATUS" on two lines): the same letters, different spaces
+# (OPEN-1309 left these: a rule cannot know where the space belongs, but a comparison can, because the other text has
+# the words). (b) A paragraph label printed in another place in the line ("(ii) For construction related to an existing
+# [overhead] transmission line" / "For construction related to an existing [overhead] transmission (ii) line", "B.AN
+# ANALYSIS" / "AN B.ANALYSIS"). The rule, as OPEN-1311 does for Mississippi (the same block walk): a changed block whose
+# removed and added lines carry the same letters in the same order, with the spaces and the paragraph labels taken out,
+# AND the same paragraph labels in the same order (so a label that was renumbered, or two labels that swapped, stays a change), is not a change; the
+# prior text's lines for it are made equal to the new text's. A block with any other letter, a word moved, added or dropped,
+# or a label that is not on both sides stays exactly as it was; no letter is ever added or dropped, and the stored text is
+# never changed. Several lines can pair with one or several on the other side (up to _MD_PAIR_LINES each).
+_MD_PAIR_LINES = 4
+_MD_PARAGRAPH_LABEL = re.compile(
+    r"\(\s*(?:[A-Za-z]{1,4}|\d{1,3})\s*\)|(?<![A-Za-z0-9])(?:[A-Za-z]|\d{1,3})\.(?!\d)"
+)
+
+
+def _md_pair_key(lines: typing.Sequence[str]) -> typing.Tuple[str, typing.Tuple[str, ...]]:
+    """The letters of the lines with the spaces and the paragraph labels out, and the labels themselves."""
+    joined = " ".join(lines)
+    labels = ["".join(label.split()) for label in _MD_PARAGRAPH_LABEL.findall(joined)]
+    return "".join(_MD_PARAGRAPH_LABEL.sub("", joined).split()), tuple(labels)
+
+
+def _md_pair_block(prior_lines: typing.List[str], raw_lines: typing.List[str]) -> typing.List[str]:
+    """`prior_lines` with every run of lines that has the same key as a run of `raw_lines` (in the same order) replaced
+    by that run."""
+    index: typing.Dict[typing.Tuple[str, typing.Tuple[str, ...]], typing.List[typing.Tuple[int, int]]] = {}
+    for j in range(len(raw_lines)):
+        for m in range(1, _MD_PAIR_LINES + 1):
+            if j + m <= len(raw_lines):
+                key = _md_pair_key(raw_lines[j : j + m])
+                if key[0]:
+                    index.setdefault(key, []).append((j, m))
+    out: typing.List[str] = []
+    p = q = 0
+    while p < len(prior_lines):
+        hit = None
+        for n in range(1, _MD_PAIR_LINES + 1):
+            key = _md_pair_key(prior_lines[p : p + n])
+            starts = index.get(key) if p + n <= len(prior_lines) else None
+            if starts:
+                at = bisect.bisect_left(starts, (q, 0))
+                if at < len(starts):
+                    hit = (n, starts[at])
+                    break
+        if hit is None:
+            out.append(prior_lines[p])
+            p += 1
+        else:
+            n, (j, m) = hit
+            out.extend(raw_lines[j : j + m])
+            p += n
+            q = j + m
+    return out
+
+
+def match_md_spacing_and_moved_labels(prior: str, raw: str) -> str:
+    """`prior` with every changed block that only differs in spacing or in where a paragraph label sits made equal to
+    `raw`'s lines (OPEN-1358). Not underscored on purpose: `clean_text` must call exactly one underscored cleaner."""
+    prior_lines, raw_lines = prior.split("\n"), raw.split("\n")
+    out: typing.List[str] = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, prior_lines, raw_lines, autojunk=False).get_opcodes():
+        if tag == "replace":
+            out.extend(_md_pair_block(prior_lines[i1:i2], raw_lines[j1:j2]))
+        else:
+            out.extend(prior_lines[i1:i2])
+    return "\n".join(out)
+
+
 def clean_text(
     prior_text: str,
     raw_text: str,
@@ -182,5 +256,7 @@ def clean_text(
     """Maryland's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-1239). Exactly one
     underscored cleaner is called (the manifest's `quality.diff_cleaner: clean_md_text`, read by ddp-open-states'
     check-jurisdiction-drift.py); a later Maryland cleaner extends `_clean_md_text`, it does not add a second
-    underscored call."""
-    return _clean_md_text(prior_text), _clean_md_text(raw_text)
+    underscored call. After both sides are cleaned, a changed block that only differs in spacing or in where a paragraph
+    label sits is made equal on both sides (OPEN-1358)."""
+    prior, raw = _clean_md_text(prior_text), _clean_md_text(raw_text)
+    return match_md_spacing_and_moved_labels(prior, raw), raw
