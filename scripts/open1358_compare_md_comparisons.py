@@ -21,56 +21,126 @@ import importlib.util
 import json
 import subprocess
 import sys
-sys.path.insert(0, sys.argv[1])
-import psycopg2
-from openstates.ddp_states import md as new
-spec = importlib.util.spec_from_file_location("md_old", sys.argv[3])
-old = importlib.util.module_from_spec(spec); spec.loader.exec_module(old)
 
-def sh(k): return subprocess.check_output(["docker","exec","ddp-openstates-postgres-1","printenv",k]).decode().strip()
-c = psycopg2.connect(host="localhost", port=5433, dbname="openstates_rds_repl_20260911", user=sh("POSTGRES_USER"), password=sh("POSTGRES_PASSWORD"))
-cur = c.cursor("cur")
-cur.itersize = 20
-cur.execute("""select d.id, d.bill_id, d.version_note, d.diff_from_previous_version, p.raw_text, d.raw_text, d.media_type, p.media_type
- from ddp_bill_version_document d join ddp_bill_version_document p on p.id = d.diff_baseline_id
- join opencivicdata_bill b on b.id = d.bill_id join opencivicdata_legislativesession s on s.id = b.legislative_session_id
- join opencivicdata_jurisdiction j on j.id = s.jurisdiction_id where j.name = 'Maryland' order by d.id""")
+import psycopg2
+
+sys.path.insert(0, sys.argv[1])
+from openstates.ddp_states import md as new  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("md_old", sys.argv[3])
+old = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(old)
 
 LABEL = new._MD_PARAGRAPH_LABEL
-def canon(text): return "".join(LABEL.sub("", text).split())
-def labels(text): return ["".join(l.split()) for l in LABEL.findall(text)]
-def diff(a, b): return list(difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm=""))
-def changed(d): return [l for l in d if (l.startswith("+") or l.startswith("-")) and not l.startswith(("+++", "---"))]
-kw = dict(is_bill=True, prior_media_type="application/pdf", cur_media_type="application/pdf")
-res = collections.OrderedDict(n=0, stored_equal_before=0, touched=0, lines_before=0, lines_after=0, touched_to_empty=0,
-    side_text_changed=0, labels_changed=0, comparisons_with_a_lost_word=0, changed_lines_new_but_not_old=0)
+KW = dict(
+    is_bill=True, prior_media_type="application/pdf", cur_media_type="application/pdf"
+)
+
+
+def container_env(name):
+    cmd = ["docker", "exec", "ddp-openstates-postgres-1", "printenv", name]
+    return subprocess.check_output(cmd).decode().strip()
+
+
+def canon(text):
+    return "".join(LABEL.sub("", text).split())
+
+
+def labels(text):
+    return ["".join(label.split()) for label in LABEL.findall(text)]
+
+
+def diff(a, b):
+    return list(difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm=""))
+
+
+def changed(lines):
+    return [
+        line
+        for line in lines
+        if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))
+    ]
+
+
+QUERY = """select d.id, d.bill_id, d.version_note, d.diff_from_previous_version, p.raw_text, d.raw_text
+ from ddp_bill_version_document d join ddp_bill_version_document p on p.id = d.diff_baseline_id
+ join opencivicdata_bill b on b.id = d.bill_id join opencivicdata_legislativesession s on s.id = b.legislative_session_id
+ join opencivicdata_jurisdiction j on j.id = s.jurisdiction_id where j.name = 'Maryland' order by d.id"""
+
+conn = psycopg2.connect(
+    host="localhost",
+    port=5433,
+    dbname="openstates_rds_repl_20260911",
+    user=container_env("POSTGRES_USER"),
+    password=container_env("POSTGRES_PASSWORD"),
+)
+cur = conn.cursor("cur")
+cur.itersize = 20
+cur.execute(QUERY)
+
+res = collections.OrderedDict(
+    n=0,
+    stored_equal_before=0,
+    touched=0,
+    lines_before=0,
+    lines_after=0,
+    touched_to_empty=0,
+    side_text_changed=0,
+    labels_changed=0,
+    comparisons_with_a_lost_word=0,
+    changed_lines_new_but_not_old=0,
+)
 detail = []
-for (i, bill, note, stored, ptext, rtext, mt, pmt) in cur:
+for (doc_id, bill, note, stored, ptext, rtext) in cur:
     res["n"] += 1
-    po, ro = old.clean_text(ptext, rtext, **kw)
-    pn, rn = new.clean_text(ptext, rtext, **kw)
+    po, ro = old.clean_text(ptext, rtext, **KW)
+    pn, rn = new.clean_text(ptext, rtext, **KW)
     d_old, d_new = diff(po, ro), diff(pn, rn)
-    if "\n".join(d_old) == (stored or ""): res["stored_equal_before"] += 1
-    # proof 1: per side, the letters (spaces and labels out) and the labels are exactly what they were; the raw side is untouched
-    if canon(pn) != canon(po) or canon(rn) != canon(ro) or rn != ro: res["side_text_changed"] += 1
-    if labels(pn) != labels(po): res["labels_changed"] += 1
-    lo, ln = changed(d_old), changed(d_new)
-    res["lines_before"] += len(lo); res["lines_after"] += len(ln)
+    if "\n".join(d_old) == (stored or ""):
+        res["stored_equal_before"] += 1
+    # proof 1: per side, the letters (spaces and labels out) and the labels are exactly what they were; the raw side
+    # is untouched
+    if canon(pn) != canon(po) or canon(rn) != canon(ro) or rn != ro:
+        res["side_text_changed"] += 1
+    if labels(pn) != labels(po):
+        res["labels_changed"] += 1
+    lines_old, lines_new = changed(d_old), changed(d_new)
+    res["lines_before"] += len(lines_old)
+    res["lines_after"] += len(lines_new)
     if d_old != d_new:
         res["touched"] += 1
-        if lo and not ln: res["touched_to_empty"] += 1
+        if lines_old and not lines_new:
+            res["touched_to_empty"] += 1
     # proof 2: the changed lines the new comparison no longer shows (old minus new, as a multiset) hold, on the removed
-    # side and on the added side, exactly the same letters (spaces and paragraph labels out, character counts) and the same
-    # labels; and the new comparison shows no changed line the old one did not. So no added or removed word went with them.
-    drop = collections.Counter(lo) - collections.Counter(ln)
-    extra = collections.Counter(ln) - collections.Counter(lo)
-    rem_t = " ".join(l[1:] for l, n in drop.items() if l[0] == "-" for _ in range(n))
-    add_t = " ".join(l[1:] for l, n in drop.items() if l[0] == "+" for _ in range(n))
-    bad = (collections.Counter(canon(rem_t)) != collections.Counter(canon(add_t)) or labels(rem_t) != labels(add_t))
-    lost = 1 if bad else 0
+    # side and on the added side, exactly the same letters (spaces and paragraph labels out, character counts) and the
+    # same labels; and the new comparison shows no changed line the old one did not. So no added or removed word went
+    # with them.
+    drop = collections.Counter(lines_old) - collections.Counter(lines_new)
+    extra = collections.Counter(lines_new) - collections.Counter(lines_old)
+    removed = " ".join(
+        line[1:] for line, times in drop.items() if line[0] == "-" for _ in range(times)
+    )
+    added = " ".join(
+        line[1:] for line, times in drop.items() if line[0] == "+" for _ in range(times)
+    )
+    lost = collections.Counter(canon(removed)) != collections.Counter(
+        canon(added)
+    ) or labels(removed) != labels(added)
     res["changed_lines_new_but_not_old"] += sum(extra.values())
-    detail.append((i, str(bill), note, len(lo), len(ln), lost, sum(extra.values()), len(drop)))
-for r in detail:
-    if r[5]: res["comparisons_with_a_lost_word"] += 1
+    if lost:
+        res["comparisons_with_a_lost_word"] += 1
+    detail.append(
+        (
+            doc_id,
+            str(bill),
+            note,
+            len(lines_old),
+            len(lines_new),
+            int(lost),
+            sum(extra.values()),
+            len(drop),
+        )
+    )
 print(json.dumps(res, indent=1))
-json.dump(detail, open(sys.argv[2], "w"))
+with open(sys.argv[2], "w") as out:
+    json.dump(detail, out)
