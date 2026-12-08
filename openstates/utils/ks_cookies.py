@@ -12,13 +12,15 @@ published by ddp-sync), and this provider only reads the cache file `ks_waf_cook
 hydrates from the store.
 
 Cookie names (read from the real Mac mint of 2026-12-05, names and expiry only, by the prod agent;
-Kansas sets five): `cf_clearance` (about 1 year) and `__cf_bm` (about 30 minutes) are Cloudflare's own
-clearance cookies and are the two REQUIRED here. The other three are site analytics (`cf_zaraz_client`,
-`cfz_google-analytics_v4`, `cfzs_google-analytics_v4`), not clearance cookies, so they are not required:
-CookieProvider drops the whole jar when any required cookie has expired, and `cfzs_google-analytics_v4`
-lives about an hour. The published file still carries every cookie the page set (the Fargate probe loads
-all unexpired ones). Whether those two are SUFFICIENT is unproven: every Fargate probe with them loaded
-was still challenged (OPEN-1238, 2026-12-05).
+Kansas sets five): `cf_clearance` (about 1 year) is Cloudflare's clearance cookie; `__cf_bm` (about 30
+minutes) is its bot-management cookie, set alongside it. Both are listed as REQUIRED, so both are handed
+to the client together. Neither has been shown necessary or sufficient (the route is unproven), and
+requiring `__cf_bm` means the jar counts as stale after about 30 minutes; if a working route shows
+`cf_clearance` alone is enough, drop `__cf_bm` here. The other three are site analytics
+(`cf_zaraz_client`, `cfz_google-analytics_v4`, `cfzs_google-analytics_v4`), not required: CookieProvider
+drops the whole jar when any required cookie has expired, and `cfzs_google-analytics_v4` lives about an
+hour. The published file still carries every cookie the page set (the Fargate probe loads all unexpired
+ones). Every Fargate probe with them loaded was still challenged (OPEN-1238, 2026-12-05).
 
 STILL NOT KNOWN: whether a clearance cookie minted on one address is honoured from another. Cloudflare
 normally ties `cf_clearance` to the address and browser (User-Agent) it was issued to; Michigan's
