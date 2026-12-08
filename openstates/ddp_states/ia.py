@@ -85,16 +85,39 @@ def is_unnumbered_enrolled_paper(text: str) -> bool:
     return len(_NUMBERED_LINE.findall(text)) / len(text.split("\n")) <= _NO_MARGIN
 
 
+# OPEN-1343: the Iowa 2027 pre-filed bills (1099XS, 1101XS, 1103XS, 1104SS; legis.iowa.gov/docs/publications/BP/1668714, 1668713,
+# 1668725, 1668728) come from a new generator (Antenna House, created 2026-12-01). They are real text PDFs, but where the margin
+# number used to be every text line begins with a soft hyphen (U+00AD): 26 to 97 lines per paper, 50% to 70% of the lines, and
+# no numbered line at all. The numbered-lines reader found none and returned 0 characters (LegBot skipped all 4 as empty),
+# while `pdftotext` reads 1,935 to 6,217 characters. The signature is soft-hyphen-led lines above 25% of the lines (half of the lowest
+# measured share, 50%, so a paper with only a few stray soft hyphens is not caught) and numbered lines at 10% or under; no older paper has a soft hyphen (checked on the Iowa fixtures here, not on the archive). A blanket
+# "under 10% numbered, read it plain" would also change SF 162's enrolled text (6.7%) and the SF 615 amendment (2.7%), which
+# are read as before (OPEN-913/930 tests), so the soft hyphen decides. The reading itself is upstream's
+# `extract_sometimes_numbered_pdf` (plain text when under 10% numbered), with the soft hyphens taken out.
+_SOFT_HYPHEN = "\u00ad"
+_SOFT_HYPHEN_LED = 0.25
+
+
+def is_soft_hyphen_margin_paper(text: str) -> bool:
+    """True for the new-layout bill: over a quarter of the lines (50% to 70% measured) begin with a soft hyphen where the margin number was, and at most 10% are numbered."""
+    lines = text.split("\n")
+    led = sum(1 for line in lines if line.lstrip().startswith(_SOFT_HYPHEN))
+    return led / len(lines) > _SOFT_HYPHEN_LED and len(_NUMBERED_LINE.findall(text)) / len(lines) <= _UNNUMBERED
+
+
 def readers():
     """Iowa's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext import DoNotDownload
+    from openstates.fulltext.common import extract_sometimes_numbered_pdf
     from openstates.fulltext.utils import pdfdata_to_text, text_after_line_numbers
 
     def extract_ia_pdf(data: bytes, metadata: typing.Any) -> str:
         text = pdfdata_to_text(data)
         if is_signed_paper(text) or is_unnumbered_enrolled_paper(text):
             return text
+        if is_soft_hyphen_margin_paper(text):
+            return extract_sometimes_numbered_pdf(data, metadata).replace(_SOFT_HYPHEN, "")
         return text_after_line_numbers(text)  # what upstream's extract_line_numbered_pdf does
 
     return {"application/pdf": extract_ia_pdf, "text/html": DoNotDownload}

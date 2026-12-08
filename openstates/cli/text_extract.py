@@ -3,6 +3,7 @@ import os
 import re
 import hashlib
 import difflib
+import functools
 import typing
 import contextlib
 import sys
@@ -44,6 +45,7 @@ from ..utils.resilience_profiles import profile_for_netloc
 from ..utils.tls import VerifyingScraper
 from ..utils.waf_circuit_breaker import raise_if_waf_block_threshold_reached
 from ..utils.version_ordering import (
+    LINEAGE_EXCLUDED_STAGES as _LINEAGE_EXCLUDED_STAGES,
     STAGE_UNKNOWN as _STAGE_UNKNOWN,
     NON_BILL_AMENDMENT as _NON_BILL_AMENDMENT,
     ACTIONS_REVERSED_KEY,
@@ -55,10 +57,11 @@ from ..utils.version_ordering import (
     note_stage as _note_stage,
     origin_chamber as _origin_chamber,
     version_sort_key as _version_sort_key,
+    version_stage as _version_stage,
     _DATE_ORDERED_JURISDICTIONS,
 )
 from openstates.exceptions import ScrapeError
-from openstates.ddp_states import state_rule_for_name, state_values_by_name
+from openstates.ddp_states import apply_action_rules, state_rule_for_name, state_values_by_name
 
 # OPEN-554: the per-state cleaners moved to openstates/ddp_states/<st>.py; their old names stay importable from here.
 from openstates.ddp_states.al import _clean_al_text  # noqa: F401
@@ -1806,6 +1809,26 @@ def update(
 
 
 @main.command(
+    name="load-local-documents",
+    help="OPEN-1423, DEV ONLY: archive the bill documents a probe saved (FROM_DIR/_probe/STATE/docs) into the "
+    "database named openstates_dev, from the saved files alone: no fetch, no S3. Refuses any other database.",
+)
+@click.argument("state")
+@click.argument("from_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--session", default=None)
+def load_local_documents_command(state: str, from_dir: str, session: str = None) -> None:
+    from .load_local_documents import load_local_documents, require_dev_database
+
+    require_dev_database(os.environ.get("DATABASE_URL"))  # before Django starts
+    init_django()
+    totals = load_local_documents(state, from_dir, session)
+    click.echo(
+        f"{state}: [local-only, openstates_dev] "
+        + " ".join(f"{k}={v}" for k, v in sorted(totals.items()))
+    )
+
+
+@main.command(
     help="permanently archive every not-yet-captured bill version + document "
     "(PLAN-bill-document-provenance.md, Phase 1)"
 )
@@ -2025,10 +2048,13 @@ def recomputed_diffs_for_documents(
         groups.setdefault((doc.version_note, doc.version_date), []).append(doc)
 
     origin = _origin_chamber(bill_identifier)
+    # OPEN-1361: the text of each version, for a state that reads its stage from the page (South Carolina's dated
+    # printings): the first stored copy with text; None when there is none, which keeps the note's stage.
+    texts = {k: next((d.raw_text for d in g if d.raw_text), None) for k, g in groups.items()}
     ordered_keys = sorted(
         groups.keys(),
         key=lambda k: _version_sort_key(
-            k[0], k[1], [d.source_url for d in groups[k]], origin, jurisdiction_name
+            k[0], k[1], [d.source_url for d in groups[k]], origin, jurisdiction_name, texts[k]
         ),
     )
 
@@ -2055,7 +2081,7 @@ def recomputed_diffs_for_documents(
     for note, date in ordered_keys:
         # OPEN-224: parity with archive_bill_versions() above -- same helper, same inputs.
         is_unknown_position = (
-            _note_stage(note)[0] == _STAGE_UNKNOWN
+            _version_stage(jurisdiction_name, note, texts[(note, date)])[0] in _LINEAGE_EXCLUDED_STAGES
             or _is_procedural_document(jurisdiction_name, note)
             or (current_versions is not None and (note, date) not in current_versions)
         )
@@ -2908,7 +2934,9 @@ def _new_labels(rule: typing.Callable, name: str, what: str, old: list, **contex
     return new
 
 
-def _relabel_plan(bills: typing.Any, classify_bill: typing.Any, classify_action: typing.Any) -> tuple:
+def _relabel_plan(
+    bills: typing.Any, classify_bill: typing.Any, classify_action: typing.Any, classify_bill_action: typing.Any = None
+) -> tuple:
     """OPEN-546: every stored bill and action of `bills` whose labels the state's current rules change, as change-list
     rows (`RELABEL_LIST_COLUMNS`, labels as lists), bills first, then actions in bill and stored order; and the
     number of items the rules leave as stored, by kind."""
@@ -2947,7 +2975,7 @@ def _relabel_plan(bills: typing.Any, classify_bill: typing.Any, classify_action:
                     read={"identifier": row["identifier"], "title": row["title"]},
                 )
             )
-    if classify_action:
+    if classify_action or classify_bill_action:
         actions = (
             BillAction.objects.filter(bill__in=bills)
             .order_by("bill_id", "order", "id")
@@ -2965,7 +2993,12 @@ def _relabel_plan(bills: typing.Any, classify_bill: typing.Any, classify_action:
         )
         for row in actions.iterator():
             new = _new_labels(
-                classify_action,
+                functools.partial(
+                    apply_action_rules,
+                    classify_action,
+                    classify_bill_action,
+                    identifier=row["bill__identifier"],
+                ),
                 "classify_action",
                 f"action {row['id']} of {row['bill__identifier']} ({row['description']!r})",
                 list(row["classification"]),
@@ -3176,13 +3209,14 @@ def relabel(
         raise click.ClickException(
             f"{list_path} (or its .partial) already exists: an earlier record is never overwritten; nothing written"
         )
-    classify_bill = classify_action = None
+    classify_bill = classify_action = classify_bill_action = None
     if not undo_path:
         classify_bill = state_rule(state, "classify_bill")
         classify_action = state_rule(state, "classify_action")
-        if classify_bill is None and classify_action is None:
+        classify_bill_action = state_rule(state, "classify_bill_action")
+        if classify_bill is None and classify_action is None and classify_bill_action is None:
             raise click.ClickException(
-                f"{state}: openstates/ddp_states/{state.lower()}.py has no classify_action or classify_bill; "
+                f"{state}: openstates/ddp_states/{state.lower()}.py has no classify_action or classify_bill (or classify_bill_action); "
                 "there is no rule to re-apply"
             )
 
@@ -3199,7 +3233,7 @@ def relabel(
         changes = _undo_plan(bills, undo_path)
         unchanged = None
     else:
-        changes, unchanged = _relabel_plan(bills, classify_bill, classify_action)
+        changes, unchanged = _relabel_plan(bills, classify_bill, classify_action, classify_bill_action)
 
     # Written aside and named only after the commit, as in reverse-action-order: a refused or rolled-back run leaves
     # no list that reads as done.

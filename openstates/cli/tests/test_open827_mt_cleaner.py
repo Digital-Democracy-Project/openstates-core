@@ -175,7 +175,7 @@ def test_letter_case_is_left_alone():
 
 def test_the_cleaner_is_montana_only():
     assert state_rule_for_name("Montana", "clean_text") is clean_text
-    for jurisdiction in ("Wyoming", "Florida", "Alaska"):
+    for jurisdiction in ("Wyoming", "Ohio", "Alaska"):
         cleaned = apply_prediff_cleaning(
             SB30_DRAFT,
             SB30_INTRODUCED,

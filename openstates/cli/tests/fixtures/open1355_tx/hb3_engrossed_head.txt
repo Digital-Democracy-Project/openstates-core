@@ -1,0 +1,184 @@
+
+   
+      
+      89(2) HB 3 - Engrossed version - Bill Text
+      td { font-family: Courier, Arial, sans-serif; font-size: 10pt; } table { empty-cells:show; } 
+   
+   
+      
+         
+             
+            
+         
+         
+             
+         
+         
+             
+            
+  By: King, Meyer, Louderback, McQueeney,
+            H.B. No. 3
+         
+         
+             
+            
+      Martinez, et al.
+         
+      
+      
+         
+             
+         
+         
+            
+                  
+   
+            
+               A BILL TO BE ENTITLED
+            
+         
+         
+            
+                
+   
+            
+               AN ACT
+            
+         
+         
+            
+                
+   
+            relating to the interoperability of emergency communication 
+         
+         
+            
+                
+   
+            equipment and infrastructure in this state, including the creation 
+         
+         
+            
+                
+   
+            and operation of the Texas Interoperability Council, a grant 
+         
+         
+            
+                
+   
+            program administered by the council, and the purchase of certain 
+         
+         
+            
+                
+   
+            public safety radio communication systems.
+         
+         
+            
+                
+   
+                   BE IT ENACTED BY THE LEGISLATURE OF THE STATE OF TEXAS:
+         
+         
+            
+                
+   
+                   SECTION 1.  Chapter 421, Government Code, is amended by 
+         
+         
+            
+                
+   
+            adding Subchapter G to read as follows:
+         
+         
+            
+                
+   
+            SUBCHAPTER G.  TEXAS INTEROPERABILITY COUNCIL; GRANT PROGRAM
+         
+         
+            
+                
+   
+                   Sec. 421.121.  DEFINITIONS.  In this subchapter:
+         
+         
+            
+                
+   
+                         (1)  "Council" means the Texas Interoperability 
+         
+         
+            
+                
+   
+            Council established under this subchapter.
+         
+         
+            
+                
+   
+                         (2)  "Division" means the Texas Division of Emergency 
+         
+         
+            
+                
+   
+            Management.
+         
+         
+            
+                
+   
+                         (3)  "Local government" means a municipality, a county, 
+         
+         
+            
+                
+   
+            a special district or authority, or any other political subdivision 
+         
+         
+            
+                
+   
+            of this state.
+         
+         
+            
+                
+   
+                   Sec. 421.122.  TEXAS INTEROPERABILITY COUNCIL.  (a)  The 
+         
+         
+            
+                
+   
+            Texas Interoperability Council is established to:
+         
+         
+            
+                
+   
+                         (1)  develop and coordinate the implementation of a 
+         
+         
+            
+                
+   
+            statewide strategic plan for governing the interoperability of 
+         
+         
+            
+                
+   
+            emergency communication equipment and infrastructure in this 
+         
+         
+            
+                
+   
+            state, develop and implement, as advisable, emergency alert 

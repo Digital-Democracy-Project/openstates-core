@@ -1985,3 +1985,138 @@ def test_is_bill_version_utah_dynamic_fiscal_note():
     assert is_bill_version("Utah", "Dynamic Fiscal Note") is False
     for note in ("Introduced", "Substitute #1", "Enrolled", "Amended 2/19/2026 13:02:338"):
         assert is_bill_version("Utah", note) is True
+
+
+# --- OPEN-1297: Ohio's "As Offered", "As Pending in ...", "As Recommitted to ...", "As Reconsidered and Passed" ---
+# The 578 Ohio notes that had no stage (Mac replica, 2026-12-04): 570 + 2 + 1 + 1 + 1 + 1 + 1 + 1.
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("As Offered", (STAGE_INTRODUCED, 0.0)),
+        ("As Pending in the Senate Finance Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Pending in the Senate Energy Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Pending in the Senate Health Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Pending in the Senate Transportation Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Recommitted to the Senate Education Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Recommitted to the Senate Energy Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Reconsidered and Passed by the House", (STAGE_CHAMBER_PASSAGE, 0.5)),
+        # Not in the 2026-12-04 data, but the ticket words the rule for either chamber, as Ohio's "As Reported by the
+        # House|Senate ..." names are: the other chamber's form of the same wording.
+        ("As Pending in the House Finance Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Recommitted to the House Rules and Reference Committee", (STAGE_CHAMBER_PASSAGE, 0.25)),
+        ("As Reconsidered and Passed by the Senate", (STAGE_CHAMBER_PASSAGE, 0.5)),
+    ],
+)
+def test_note_stage_ohio_offered_pending_recommitted_reconsidered(note, expected):
+    assert note_stage(note) == expected
+
+
+def test_ohio_texts_keep_their_stages_and_reconsidered_passage_follows_passage():
+    """Ohio's existing names are unchanged; SB 9's reconsidered passage ranks after its passage, before Enrolled."""
+    assert note_stage("As Introduced") == (STAGE_INTRODUCED, 0.0)
+    assert note_stage("As Reported by the House Finance Committee") == (STAGE_CHAMBER_PASSAGE, 0.25)
+    assert note_stage("As Re-Referred to the Senate Finance Committee") == (STAGE_CHAMBER_PASSAGE, 0.25)
+    assert note_stage("As Enrolled") == (STAGE_FINAL_PASSAGE, 0.0)
+    sb9 = ["As Introduced", "As Passed by the House", "As Reconsidered and Passed by the House", "As Enrolled"]
+    for stored in (sb9, sb9[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "senate", "Ohio"))
+        assert ranked == sb9
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Offered", "As Offered by the House",
+        "As Pending in the Senate", "As Pending in the Committee", "As Pending in the Senate Finance",
+        "As Recommitted to the Committee", "As Recommitted to the House",
+        "Recommitted to the Senate Energy Committee", "As Reconsidered and Passed", "As Reconsidered by the House",
+        "As Reconsidered and Passed by the Senate Committee",
+    ],
+)
+def test_note_stage_ohio_rules_do_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+# --- OPEN-1352: Minnesota's "Introduction" ---
+# 10,565 of Minnesota's 11,794 versions (Mac replica, 2026-12-07); its other notes were already staged.
+def test_note_stage_minnesota_introduction_is_introduced():
+    assert note_stage("Introduction") == (STAGE_INTRODUCED, 0.0)
+
+
+def test_minnesota_texts_keep_their_stages_and_introduction_comes_first():
+    """Minnesota's existing names are unchanged; Introduction ranks before every engrossment, in either storage order."""
+    for note in ("1st Engrossment", "11th Engrossment", "1st Unofficial Engrossment", "4th Unofficial Engrossment"):
+        assert note_stage(note) == (STAGE_CHAMBER_PASSAGE, 0.0)
+    assert note_stage("CCR-SF4612")[0] == STAGE_UNKNOWN  # conference committee reports: still no stage, not in scope
+    bill = ["Introduction", "1st Engrossment", "2nd Engrossment"]
+    for stored in (bill, bill[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "senate", "Minnesota"))
+        assert ranked[0] == "Introduction"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Introductions", "Introduction ", "Introduction 1", "As Introduction", "Introduction Text",
+        "Reintroduction", "Pre-Introduction", "Introductory", "Intro", "",
+    ],
+)
+def test_note_stage_minnesota_introduction_rule_does_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+# --- OPEN-1425: Wisconsin's resolution texts ---
+# "Joint Resolution Text" (302) and "Resolution Text" (24), a resolution's first text (Mac replica, 2026-12-08).
+@pytest.mark.parametrize("note", ["Joint Resolution Text", "Resolution Text", "joint resolution text"])
+def test_note_stage_wisconsin_resolution_text_is_introduced(note):
+    assert note_stage(note) == (STAGE_INTRODUCED, 0.0)
+
+
+def test_wisconsin_resolution_texts_keep_other_names_and_come_first():
+    """Wisconsin's other real names (the 2025 SJR 128 / SR 6 neighbours) are unchanged; the resolution text ranks first."""
+    assert note_stage("Bill Text") == (STAGE_INTRODUCED, 0.0)
+    assert note_stage("Enrolled Joint Resolution")[0] == STAGE_FINAL_PASSAGE
+    assert note_stage("Text as Enrolled")[0] == STAGE_FINAL_PASSAGE
+    assert note_stage("Engrossed Resolution")[0] == STAGE_CHAMBER_PASSAGE
+    bill = ["Joint Resolution Text", "Engrossed Resolution", "Enrolled Joint Resolution"]
+    for stored in (bill, bill[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "senate", "Wisconsin"))
+        assert ranked == bill
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Resolution Texts", "Joint Resolution Text 1", "Text", "Concurrent Resolution Text", "Joint Resolution Texts", "",
+    ],
+)
+def test_note_stage_wisconsin_resolution_text_rule_does_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+# --- OPEN-1354: Texas's committee reports, by the bill's own chamber ---
+# Every Texas note naming a committee on the Mac replica (2026-12-07): "House Committee Report" (43: HB 27, SB 13, HCR,
+# HJR, HR 1 each), "Senate Committee Report" (24: SB 19, HB 5). The bill's own chamber's report comes before "Engrossed".
+@pytest.mark.parametrize(
+    ("bill", "true_order"),
+    [
+        ("HB 1", ["Introduced", "House Committee Report", "Engrossed", "Senate Committee Report", "Enrolled"]),
+        ("SB 1", ["Introduced", "Senate Committee Report", "Engrossed", "House Committee Report", "Enrolled"]),
+        ("HJR 5", ["Introduced", "House Committee Report", "Engrossed"]),
+        ("SB 2", ["Introduced", "Senate Committee Report", "Engrossed"]),
+    ],
+)
+def test_texas_origin_chamber_committee_report_ranks_before_engrossed(bill, true_order):
+    origin = origin_chamber(bill)
+    for stored in (true_order, true_order[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], origin, "Texas"))
+        assert ranked == true_order
+
+
+def test_texas_committee_report_rules_change_nothing_else():
+    # no origin known: note_stage's rank (chamber passage + 0.25), as before
+    assert version_sort_key("House Committee Report", "", [], None, "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    # the second chamber's report keeps note_stage's rank, after Engrossed (0.0)
+    assert version_sort_key("Senate Committee Report", "", [], "house", "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    # another state's note of the same name is untouched
+    assert version_sort_key("House Committee Report", "", [], "house", "Ohio") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)

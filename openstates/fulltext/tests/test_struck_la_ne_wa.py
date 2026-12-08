@@ -953,12 +953,13 @@ def test_a_file_pymupdf_cannot_open_is_an_extraction_error():
 
 
 def test_only_these_states_read_pdfs_without_struck_text():
-    # Each of the five keeps its own text extractor underneath, and no other state's
+    # Each of them keeps its own text extractor underneath, and no other state's
     # reader or media type changes.
     # (Washington's is wrapped twice: OPEN-580 takes the emptied "((" "))" marks out.)
     # Oregon's is wrapped too, but by its bracket reader (OPEN-600, test_or_bracketed.py): it
     # prints no strike line. Missouri's is wrapped by its added-word marker (OPEN-1203, test_mo_bold.py): its deleted
     # words are bracketed in the text already.
+    # Colorado's (OPEN-1043, test_co_struck.py) is a function of its own that also drops the page header.
     wrapped = {
         state: inspect.unwrap(funcs["application/pdf"])
         for state, funcs in CONVERSION_FUNCTIONS.items()
@@ -966,6 +967,7 @@ def test_only_these_states_read_pdfs_without_struck_text():
     }
     assert wrapped == {
         "az": extract_sometimes_numbered_pdf,  # OPEN-1094 (also wrapped by its added-word marker, off by default)
+        "co": extract_sometimes_numbered_pdf,  # OPEN-1043
         "ga": extract_sometimes_numbered_pdf,
         "id": extract_line_numbered_pdf,  # OPEN-895
         "la": extract_sometimes_numbered_pdf,

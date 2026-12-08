@@ -64,6 +64,7 @@ import re
 import typing
 
 from openstates.ddp_states import NON_BILL_AMENDMENT, state_values_by_name  # noqa: F401 (NON_BILL_AMENDMENT: re-exported)
+from openstates.ddp_states.ak import version_name_kind as _ak_version_name_kind
 from openstates.ddp_states.al import _AL_FLOOR_MOTION_PAPER
 from openstates.ddp_states.mo import _MO_SENATE_AMENDMENT_CARD, TEXT_NUMBER_PREFIX as _MO_TEXT_NUMBER_PREFIX
 from openstates.ddp_states.ok import _OK_SENATE_FLOOR_AMENDMENT_FILE
@@ -74,6 +75,12 @@ STAGE_CHAMBER_PASSAGE = 2
 STAGE_FINAL_PASSAGE = 3
 STAGE_ENACTED = 4
 STAGE_UNKNOWN = 99  # excluded from diff lineage entirely -- see version_sort_key()
+# OPEN-1407: a state that publishes only the bill's current text (Tennessee's "Current Version") names that note in its
+# `CURRENT_TEXT_NOTES`; `version_stage()` gives it this stage. It HAS a stage (the Stage 3 gate counts it), sorts after
+# every other version (it is the latest text, whatever the bill's stage) and, like STAGE_UNKNOWN, is outside the diff
+# lineage: a diff between the whole current text and an amendment paper (or the reverse) would say nothing.
+STAGE_CURRENT_TEXT = 5
+LINEAGE_EXCLUDED_STAGES = frozenset({STAGE_UNKNOWN, STAGE_CURRENT_TEXT})
 
 _ORDINAL_WORDS = {
     "first": 1,
@@ -469,6 +476,69 @@ def note_stage(note: str) -> tuple:
         return (STAGE_CHAMBER_PASSAGE, 0.0)
     if lowered == "reprinted marked up":
         return (STAGE_CHAMBER_PASSAGE, 0.5)
+    # OPEN-1297: Ohio's version names, which are the legislature's own ("As Introduced", "As Reported by the House
+    # Finance Committee", ...). 578 of Ohio's 5,053 versions had no stage (11.4%, over the Stage 3 ceiling; Mac
+    # replica, 2026-12-04):
+    #   "As Offered" (570): the first text of a House resolution. Every one is the only version of its resolution, and
+    #   the resolutions are honorary (HR 82, 311, 331, 431, 546, 561 read). The introduced stage, as "As Introduced".
+    #   "As Pending in the <chamber> <committee> Committee" (5) and "As Recommitted to the <chamber> <committee>
+    #   Committee" (2): the text while the bill is in that committee. Ohio's other committee texts ("As Reported
+    #   by ...", "As Re-Referred to ...", "As Re-reported by ...") already rank as chamber passage + 0.25 (the "report"
+    #   and "referr" rules above; this module has no committee stage), so these sit at the same rank. Ohio's texts
+    #   carry no date, so those ties keep storage order, as they already do; ordering them is not part of this change.
+    #   "As Reconsidered and Passed by the <chamber>" (1, SB 9): the chamber passed the bill again after reconsidering
+    #   it, so chamber passage, just after "As Passed by the <chamber>" (0.25).
+    # Last for the same reason as the blocks above, and exact shapes: only Ohio has them (every distinct stored note in
+    # every jurisdiction on the Mac replica, 2026-12-04; Alabama's "... Amendment Offered" is a different shape).
+    if lowered == "as offered":
+        return (STAGE_INTRODUCED, 0.0)
+    if re.fullmatch(r"as (?:pending in|recommitted to) the (?:house|senate) .+ committee", lowered):
+        return (STAGE_CHAMBER_PASSAGE, 0.25)
+    if re.fullmatch(r"as reconsidered and passed by the (?:house|senate)", lowered):
+        return (STAGE_CHAMBER_PASSAGE, 0.5)
+    # OPEN-1352: Minnesota's "Introduction", the legislature's own name for a bill's first text (revisor.mn.gov's list:
+    # "Introduction", then "1st Engrossment", ...). 10,565 of Minnesota's 11,794 versions had no stage (89.6%; the
+    # Stage 3 ceiling is 5.5%; Mac replica, 2026-12-07): "introduction" does not contain "introduced", so the generic
+    # introduced rule above never matched. It is the bill's first text, so the introduced stage, as "As Introduced".
+    # Last for the same reason as the blocks above, and an exact name: only Minnesota has it (every distinct stored note
+    # in every jurisdiction on the Mac replica, 2026-12-07, matched case-insensitively and as a substring).
+    if lowered == "introduction":
+        return (STAGE_INTRODUCED, 0.0)
+    # OPEN-1333: Alaska's version names (see openstates/ddp_states/ak.py for the shapes and the evidence). The bare bill
+    # is the introduced text; a committee substitute, a substitute, or a text "am"ended on the floor is an amended text;
+    # a conference committee substitute ("CCS") is chamber passage + 0.25, as every "conference" text above. The
+    # ordinals are all 0: Alaska's own version letter orders them (document_number). Last for the same reason as the
+    # blocks above, and exact shapes: only Alaska has them.
+    ak_kind = _ak_version_name_kind(note)
+    if ak_kind == "introduced":
+        return (STAGE_INTRODUCED, 0.0)
+    if ak_kind == "amendment":
+        return (STAGE_AMENDMENT, 0.0)
+    if ak_kind == "conference":
+        return (STAGE_CHAMBER_PASSAGE, 0.25)
+    # OPEN-1348: West Virginia's "Originating in Committee" (19) is a bill a committee introduced itself, so its text is
+    # the introduced one, like "Introduced Version". The resolutions' committee substitutes, "<type><n> sub<n>" ("sjr11
+    # sub1", "hr13 sub1", "hcr2 sub 1"; 12), are amendment-stage texts numbered by their own n, like "Committee
+    # Substitute". Together 31 of West Virginia's 4,543 versions (Mac replica, 2026-12-07) had no stage. Last for the same
+    # reason as the blocks above, and exact shapes (every distinct stored note in every jurisdiction on the replica: only
+    # West Virginia has them).
+    if lowered == "originating in committee":
+        return (STAGE_INTRODUCED, 0.0)
+    wv_resolution_sub = re.fullmatch(
+        r"(?:hr|hcr|hjr|sr|scr|sjr)\d+ sub ?(\d+)", lowered
+    )
+    if wv_resolution_sub:
+        return (STAGE_AMENDMENT, float(wv_resolution_sub.group(1)))
+
+    # OPEN-1425: Wisconsin's "Joint Resolution Text" (302) and "Resolution Text" (24), the names its scraper gives a
+    # resolution's first text (the bill page's own link, as "Bill Text" is for a bill: scrapers/wi/bills.py). 326 of
+    # Wisconsin's 3,360 versions (9.7%, over the Stage 3 ceiling of 5.5%) had no stage (Mac replica, 2026-12-08). It is
+    # the resolution's first text, not a floating current one: 60 of the 326 bills also have a later "Enrolled Joint
+    # Resolution" (52), "Engrossed Resolution" (4) or substitute amendment (4). So the introduced stage, as "Bill Text".
+    # Last for the same reason as the blocks above, and exact names: only Wisconsin has them (every distinct stored
+    # note in every jurisdiction on the replica, 2026-12-08, matched case-insensitively).
+    if lowered in ("joint resolution text", "resolution text"):
+        return (STAGE_INTRODUCED, 0.0)
 
     return (STAGE_UNKNOWN, 0.0)
 
@@ -483,6 +553,19 @@ def note_stage(note: str) -> tuple:
 _AZ_DOCUMENT_NUMBER_RE = re.compile(
     r"\Ahttps?://apps\.azleg\.gov/BillStatus/GetDocumentPdf/(\d+)", re.IGNORECASE
 )
+
+
+# OPEN-1333: Alaska's version letter, the last letter of the Hsid in the link (akleg.gov/basis/Bill/Text/34?Hsid=HB0263C,
+# or the PDF's own name, .../Bills/HB0263C.PDF): "A" is the bill as introduced, "Z" the enrolled text, and each text
+# between takes the next letter as it is published. A=1 ... Z=26. See ddp_states/ak.py.
+_AK_VERSION_LETTER_RE = re.compile(
+    r"\Ahttps?://www\.akleg\.gov/(?:basis/Bill/Text/\d+\?Hsid=|PDF/\d+/Bills/)[A-Z]+\d+([A-Z])(?:\.PDF)?\Z",
+    re.IGNORECASE,
+)
+
+
+def _ak_letter_number(match: "re.Match") -> int:
+    return ord(match.group(1).upper()) - ord("A") + 1
 
 
 # OPEN-602: Georgia's site numbers every document it publishes, in the order it publishes them
@@ -523,7 +606,7 @@ _VA_LIS_FILE_RE = re.compile(
 def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     """The site's own document number from a version's link URLs, read by the link's host: for
     Arizona's GetDocumentPdf links (OPEN-368) and Georgia's document links (OPEN-602) the smallest,
-    for Virginia's LIS file links the largest (OPEN-593), and 0 when no link is of these kinds --
+    for Alaska's version letter (OPEN-1333) the smallest, for Virginia's LIS file links the largest (OPEN-593), and 0 when no link is of these kinds --
     every other state's links."""
     urls = [u or "" for u in urls]
     numbers = [
@@ -533,6 +616,9 @@ def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     ]
     if numbers:
         return min(numbers)
+    numbers = [_ak_letter_number(m) for m in map(_AK_VERSION_LETTER_RE.match, urls) if m]
+    if numbers:
+        return min(numbers)  # OPEN-1333: Alaska's version letter
     numbers = [int(m.group(1)) for m in map(_VA_LIS_FILE_RE.match, urls) if m]
     return max(numbers) if numbers else 0
 
@@ -600,9 +686,34 @@ _DOCUMENT_ORDERED_JURISDICTIONS = frozenset(
 )
 
 # OPEN-788: a state whose version's place depends on the bill's origin chamber, not only on its note (Oklahoma's
-# `version_rank` in openstates/ddp_states/ok.py, Missouri's in mo.py (OPEN-806), Hawaii's in hi.py (OPEN-804): (stage,
+# `version_rank` in openstates/ddp_states/ok.py, Missouri's in mo.py (OPEN-806), Hawaii's in hi.py (OPEN-804), Texas's in tx.py (OPEN-1354): (stage,
 # ordinal), or None to keep note_stage's).
 _VERSION_RANKS = state_values_by_name("version_rank")
+
+# OPEN-1361: a state whose version notes carry no stage but whose pages do (South Carolina's dated printings): its
+# `document_rank(note, text)` gives (stage, ordinal) from the page text, or None to keep note_stage's; its `note_date(note)`
+# gives the ISO date the note stands for, used when the version has no date of its own.
+_DOCUMENT_RANKS = state_values_by_name("document_rank")
+_NOTE_DATES = state_values_by_name("note_date")
+
+# OPEN-1407: the notes a state's only-the-current-text scraper gives its one text (Tennessee's "Current Version").
+_CURRENT_TEXT_NOTES = state_values_by_name("CURRENT_TEXT_NOTES")
+
+
+def version_stage(
+    jurisdiction_name: typing.Optional[str], note: str, text: typing.Optional[str] = None
+) -> tuple:
+    """(stage, ordinal) of a version: `note_stage(note)`, unless the state reads its stage from the page text
+    (`document_rank`, OPEN-1361) and the text is given, or gives the state's current-text note
+    `STAGE_CURRENT_TEXT` (`CURRENT_TEXT_NOTES`, OPEN-1407). What the stage-coverage gate and the stored-version
+    recompute count as "has a stage"."""
+    stage, ordinal = note_stage(note)
+    if stage == STAGE_UNKNOWN and note in _CURRENT_TEXT_NOTES.get(jurisdiction_name, ()):
+        return STAGE_CURRENT_TEXT, 0.0  # OPEN-1407: decided per state in its file, never by note alone
+    document_rank = _DOCUMENT_RANKS.get(jurisdiction_name)
+    if document_rank is not None and text is not None:
+        stage, ordinal = document_rank(note, text) or (stage, ordinal)
+    return stage, ordinal
 
 
 def version_sort_key(
@@ -611,6 +722,7 @@ def version_sort_key(
     urls: typing.Iterable[typing.Optional[str]] = (),
     origin: typing.Optional[str] = None,
     jurisdiction_name: typing.Optional[str] = None,
+    text: typing.Optional[str] = None,
 ) -> tuple:
     """
     Rank a single version (by its note + date) for chronological ordering, without ever
@@ -638,14 +750,17 @@ def version_sort_key(
     for one in `_DOCUMENT_ORDERED_JURISDICTIONS` (Georgia, OPEN-602) the site's document number
     comes first, (document-number, stage, date-or-empty, ordinal). For Virginia an amendment-stage
     version's ordinal is 0, so its LIS file number orders it (OPEN-593).
-    For a state with a `version_rank` (Oklahoma, OPEN-788; Missouri, OPEN-806) its (stage, ordinal) replaces note_stage's
+    For a state with a `version_rank` (Oklahoma, OPEN-788; Missouri, OPEN-806; Texas, OPEN-1354) its (stage, ordinal) replaces note_stage's
     for the notes it names, given `origin`.
 
     A note matching none of the known patterns returns stage STAGE_UNKNOWN -- the caller
     excludes those versions from the diff lineage entirely rather than guessing a position for
     them.
+    OPEN-1361: `text` (the version's page text) lets a state that reads its stage from the page (`document_rank`) place a
+    version its note cannot; without it the note's stage stands. A state's `note_date` fills in the date of a version
+    that has none.
     """
-    stage, ordinal = note_stage(note)
+    stage, ordinal = version_stage(jurisdiction_name, note, text)
     if origin:
         ordinal = _az_chamber_ordinal(note, origin, ordinal)
     version_rank = _VERSION_RANKS.get(jurisdiction_name)
@@ -653,6 +768,9 @@ def version_sort_key(
         stage, ordinal = version_rank(note, origin) or (stage, ordinal)
     if jurisdiction_name in _AMENDMENTS_BY_DOCUMENT_NUMBER and stage == STAGE_AMENDMENT:
         ordinal = 0.0  # OPEN-593: Virginia's substitutes are ordered by LIS file number alone
+    note_date = _NOTE_DATES.get(jurisdiction_name)
+    if not date and note_date is not None:
+        date = note_date(note)
     has_date = bool(date) and bool(_DATE_RE.match(date))
     if jurisdiction_name in _DATE_ORDERED_JURISDICTIONS:
         return (date if has_date else "", stage, ordinal, document_number(urls))
