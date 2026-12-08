@@ -11,14 +11,19 @@ This is the same shape as mi_cookies.py: the cookie is minted OUTSIDE the scrape
 published by ddp-sync), and this provider only reads the cache file `ks_waf_cookies.json` the run
 hydrates from the store.
 
-NOT YET KNOWN, and the reason this file is a draft until a real mint exists:
-  * the cookie names Kansas's challenge actually issues -- `cf_clearance` is Cloudflare's usual
-    clearance cookie and is a placeholder here, to be confirmed from one real Mac Playwright load;
-  * whether a clearance cookie minted on one address is honoured from another. Cloudflare normally ties
-    `cf_clearance` to the address and browser (User-Agent) it was issued to; Michigan's Barracuda cookies
-    worked across addresses in testing, Cloudflare's may not. The read-only Fargate probe with the
-    cookie loaded (`verify-jurisdiction --browser-pages ... --browser-cookies`) is the test. The cache
-    records the minting browser's User-Agent (`_meta.user_agent`) so a run can present the same one.
+Cookie names (read from the real Mac mint of 2026-12-05, names and expiry only, by the prod agent;
+Kansas sets five): `cf_clearance` (about 1 year) and `__cf_bm` (about 30 minutes) are Cloudflare's own
+clearance cookies and are the two REQUIRED here. The other three are site analytics (`cf_zaraz_client`,
+`cfz_google-analytics_v4`, `cfzs_google-analytics_v4`), not clearance cookies, so they are not required:
+CookieProvider drops the whole jar when any required cookie has expired, and `cfzs_google-analytics_v4`
+lives about an hour. The published file still carries every cookie the page set (the Fargate probe loads
+all unexpired ones). Whether those two are SUFFICIENT is unproven: every Fargate probe with them loaded
+was still challenged (OPEN-1238, 2026-12-05).
+
+STILL NOT KNOWN: whether a clearance cookie minted on one address is honoured from another. Cloudflare
+normally ties `cf_clearance` to the address and browser (User-Agent) it was issued to; Michigan's
+Barracuda cookies worked across addresses in testing, Cloudflare's did not in the Kansas probes. The
+cache records the minting browser's User-Agent (`_meta.user_agent`) so a run can present the same one.
 Nothing here tries to defeat the challenge: no solving, no stealth, no retry beyond CookieProvider's
 single re-warm.
 """
@@ -30,6 +35,6 @@ from .cookie_provider import CookieProvider
 KS_COOKIE_PROVIDER = CookieProvider(
     name="ks",
     warm_up_url="https://www.kslegislature.gov",
-    cookie_names=("cf_clearance",),
+    cookie_names=("cf_clearance", "__cf_bm"),
     cache_path=os.path.join(settings.CACHE_DIR, "ks_waf_cookies.json"),
 )
