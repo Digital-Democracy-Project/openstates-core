@@ -94,7 +94,7 @@ def test_note_date_reads_the_note_and_pads_one_digit_dates():
     assert sc.note_date("04/16/2026") == "2026-04-16"
     assert sc.note_date("12/10/2025-A") == "2025-12-10"
     assert sc.note_date("3/5/2026") == "2026-03-05"
-    assert sc.note_date("Filed") is None
+    assert sc.note_date("Filed") == "9999-12-31"  # after every printing
     assert sc.note_date("Committee Report") is None
 
 
@@ -111,47 +111,64 @@ def _doc(i, note, text):
     )
 
 
-# H 5653 as stored: Filed (the current text), then four printings, the second of 05/06 carrying the "-A" note.
+# H 5653 as stored: four printings (the second of 05/06 carrying the "-A" note) and "Filed", whose text is the bill's
+# latest, i.e. the last printing's.
 H5653 = [
-    ("Filed", "filed text"),
     ("05/05/2026", FIRST_PRINTING),
     ("05/06/2026", COMMITTEE_REPORT),
     ("05/06/2026-A", COMMITTEE_REPORT + " second"),
     ("05/12/2026", INTRODUCED_HEADING),
+    ("Filed", INTRODUCED_HEADING),
 ]
 
 
-def test_a_bills_printings_sort_by_date_with_filed_first_whatever_the_stored_order():
+def _baselines(pairs, identifier):
+    from openstates.cli.text_extract import recomputed_diffs_for_documents
+
+    docs = [_doc(i, n, t) for i, (n, t) in enumerate(pairs, start=1)]
+    result = recomputed_diffs_for_documents(docs, jurisdiction_name=SC, is_bill=True, bill_identifier=identifier)
+    new = {d.version_note: diff for d, diff in result["changed"]}
+    return {d.version_note: b.version_note if b else None for d, b in result["baselines"]}, new
+
+
+def test_a_bills_printings_sort_by_date_with_filed_last_whatever_the_stored_order():
     import itertools
 
     expected = [n for n, _ in H5653]
     for perm in itertools.permutations(H5653):
-        ranked = sorted(
-            perm, key=lambda nt: version_sort_key(nt[0], "", [], None, SC, nt[1])
-        )
+        ranked = sorted(perm, key=lambda nt: version_sort_key(nt[0], "", [], None, SC, nt[1]))
         assert [n for n, _ in ranked] == expected
 
 
-def test_recompute_baselines_follow_the_dates_and_every_printing_has_a_stage():
-    from openstates.cli.text_extract import recomputed_diffs_for_documents
-
-    docs = [_doc(i, n, t) for i, (n, t) in enumerate(reversed(H5653), start=1)]
-    result = recomputed_diffs_for_documents(docs, jurisdiction_name=SC, is_bill=True, bill_identifier="H 5653")
-    baseline_of = {d.version_note: b.version_note if b else None for d, b in result["baselines"]}
+def test_recompute_the_first_printing_has_no_baseline_each_later_one_follows_and_filed_follows_the_last():
+    baseline_of, new = _baselines(list(reversed(H5653)), "H 5653")
     assert baseline_of == {
-        "Filed": None,
-        "05/05/2026": "Filed",
+        "05/05/2026": None,
         "05/06/2026": "05/05/2026",
         "05/06/2026-A": "05/06/2026",
         "05/12/2026": "05/06/2026-A",
+        "Filed": "05/12/2026",
     }
+    assert not new.get("Filed")  # Filed equals the last printing: no change
+
+
+def test_a_one_printing_bill_filed_compares_with_it_and_shows_no_change():
+    baseline_of, new = _baselines([("Filed", FIRST_PRINTING), ("01/28/2026", FIRST_PRINTING)], "S 848")
+    assert baseline_of == {"01/28/2026": None, "Filed": "01/28/2026"}
+    assert not new.get("Filed")
+
+
+def test_filed_text_that_differs_from_the_last_printing_shows_the_change():
+    # S 184 shape: the last printing is an older text than the stored Filed (the bill's latest)
+    baseline_of, new = _baselines(
+        [("Filed", COMMITTEE_REPORT + "\nnew line"), ("01/14/2025", FIRST_PRINTING), ("02/26/2025", COMMITTEE_REPORT)],
+        "S 184",
+    )
+    assert baseline_of == {"01/14/2025": None, "02/26/2025": "01/14/2025", "Filed": "02/26/2025"}
+    assert "new line" in new["Filed"]
 
 
 def test_recompute_leaves_a_printing_with_no_readable_heading_out_of_the_lineage():
-    from openstates.cli.text_extract import recomputed_diffs_for_documents
-
     cover = "DRAFT PREPARED BY LEGISLATIVE COUNCIL For: Rep. Garvin Attorney: Beeson"
-    docs = [_doc(1, "Filed", "filed"), _doc(2, "04/01/2026", cover), _doc(3, "04/02/2026", FIRST_PRINTING)]
-    result = recomputed_diffs_for_documents(docs, jurisdiction_name=SC, is_bill=True, bill_identifier="H 1")
-    baseline_of = {d.version_note: b.version_note if b else None for d, b in result["baselines"]}
-    assert baseline_of == {"Filed": None, "04/01/2026": None, "04/02/2026": "Filed"}
+    baseline_of, _ = _baselines([("Filed", FIRST_PRINTING), ("04/01/2026", cover), ("04/02/2026", FIRST_PRINTING)], "H 1")
+    assert baseline_of == {"04/01/2026": None, "04/02/2026": None, "Filed": "04/02/2026"}

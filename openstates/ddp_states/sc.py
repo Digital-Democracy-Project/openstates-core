@@ -38,9 +38,17 @@ _DATED_NOTE = re.compile(r"\A(\d{1,2})/(\d{1,2})/(\d{4})(?:-([A-Za-z]))?\Z")
 _OPENING = 1500  # characters read; every heading found sits within the first 200
 
 
+# OPEN-1361 (Ramon, 2026-12-07): the stored "Filed" version is the bill's latest text (equal to the last dated page for
+# 3,756 of 4,034 bills), so it sorts after every dated page and its comparison is against the last one.
+_FILED_SORTS_LAST = "9999-12-31"
+
+
 def note_date(note: str) -> typing.Optional[str]:
-    """The ISO date ("2026-04-16") of a dated printing's note ("04/16/2026", "12/10/2025-A"), None for any other note
-    (the "Filed" version, a note that is not a date); 14 stored notes have a one-digit month or day ("3/5/2026")."""
+    """The ISO date ("2026-04-16") of a dated printing's note ("04/16/2026", "12/10/2025-A"; 14 stored notes have a
+    one-digit month or day, "3/5/2026"). "Filed" has no date of its own: it gets a date after every printing, so the
+    date-first order puts it last. None for any other note."""
+    if note == "Filed":
+        return _FILED_SORTS_LAST
     m = _DATED_NOTE.match(note)
     return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else None
 
