@@ -6,6 +6,38 @@ import re
 import typing
 
 
+# ── Action labels (OPEN-1429) ────────────────────────────────────────────────────────────────────────────────────────
+
+# A concurrent or joint resolution is introduced and adopted by its own chamber in one step, stored as ONE action tagged
+# `introduction, passage`: "Introduced, adopted, sent to Senate" (98 lines) or "... sent to House" (50), by the origin
+# chamber. DDP's stage reader (ddp-broker-py `bill_stage._TYPE_STAGE`) checks `introduction` before `passage`, so the
+# line reads as Introduced and the bill never reaches "Passed one chamber"; 28 of them go on to pass both chambers
+# without it (validate_bill_stages passed_both_without_passed_one 37 of 4,046). Without `introduction` the same line
+# reads as the origin chamber's passage. Read on the Mac replica (2026-12-08, session 2025-2026, 4,046 bills, 18,548
+# actions) with that reader's rule replayed on every bill: 148 lines on 147 bills change, passed_both_without_passed_one
+# 37 -> 9, and every bill whose stage moves holds one of the 148 lines (113 Introduced -> Passed one chamber, 6 In
+# committee -> Passed one chamber, the rest keep their final stage).
+# Left as stored, on purpose: "Introduced and adopted" (1,400 lines, the same labels): a single-chamber adoption, which
+# is not "sent" anywhere and has no second chamber to pass it; and "Introduced, adopted, returned with concurrence"
+# (121 lines): the other chamber's step, which the ticket did not ask to change (OPEN-1429).
+_ADOPTED_SENT = re.compile(r"^\s*Introduced, adopted, sent to (?:Senate|House)\s*$", re.IGNORECASE)
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: `introduction` dropped from "Introduced, adopted, sent to Senate/House" (it stays
+    `passage`), every other label as given."""
+    labels = list(classification)
+    if _ADOPTED_SENT.match(description or "") and "passage" in labels:
+        labels = [c for c in labels if c != "introduction"]
+    return labels
+
+
 # ── Version rules (OPEN-1361) ────────────────────────────────────────────────────────────────────────────────────────
 
 
