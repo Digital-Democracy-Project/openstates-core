@@ -45,6 +45,7 @@ from ..utils.resilience_profiles import profile_for_netloc
 from ..utils.tls import VerifyingScraper
 from ..utils.waf_circuit_breaker import raise_if_waf_block_threshold_reached
 from ..utils.version_ordering import (
+    LINEAGE_EXCLUDED_STAGES as _LINEAGE_EXCLUDED_STAGES,
     STAGE_UNKNOWN as _STAGE_UNKNOWN,
     NON_BILL_AMENDMENT as _NON_BILL_AMENDMENT,
     ACTIONS_REVERSED_KEY,
@@ -56,6 +57,7 @@ from ..utils.version_ordering import (
     note_stage as _note_stage,
     origin_chamber as _origin_chamber,
     version_sort_key as _version_sort_key,
+    version_stage as _version_stage,
     _DATE_ORDERED_JURISDICTIONS,
 )
 from openstates.exceptions import ScrapeError
@@ -1807,6 +1809,26 @@ def update(
 
 
 @main.command(
+    name="load-local-documents",
+    help="OPEN-1423, DEV ONLY: archive the bill documents a probe saved (FROM_DIR/_probe/STATE/docs) into the "
+    "database named openstates_dev, from the saved files alone: no fetch, no S3. Refuses any other database.",
+)
+@click.argument("state")
+@click.argument("from_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--session", default=None)
+def load_local_documents_command(state: str, from_dir: str, session: str = None) -> None:
+    from .load_local_documents import load_local_documents, require_dev_database
+
+    require_dev_database(os.environ.get("DATABASE_URL"))  # before Django starts
+    init_django()
+    totals = load_local_documents(state, from_dir, session)
+    click.echo(
+        f"{state}: [local-only, openstates_dev] "
+        + " ".join(f"{k}={v}" for k, v in sorted(totals.items()))
+    )
+
+
+@main.command(
     help="permanently archive every not-yet-captured bill version + document "
     "(PLAN-bill-document-provenance.md, Phase 1)"
 )
@@ -2026,10 +2048,13 @@ def recomputed_diffs_for_documents(
         groups.setdefault((doc.version_note, doc.version_date), []).append(doc)
 
     origin = _origin_chamber(bill_identifier)
+    # OPEN-1361: the text of each version, for a state that reads its stage from the page (South Carolina's dated
+    # printings): the first stored copy with text; None when there is none, which keeps the note's stage.
+    texts = {k: next((d.raw_text for d in g if d.raw_text), None) for k, g in groups.items()}
     ordered_keys = sorted(
         groups.keys(),
         key=lambda k: _version_sort_key(
-            k[0], k[1], [d.source_url for d in groups[k]], origin, jurisdiction_name
+            k[0], k[1], [d.source_url for d in groups[k]], origin, jurisdiction_name, texts[k]
         ),
     )
 
@@ -2056,7 +2081,7 @@ def recomputed_diffs_for_documents(
     for note, date in ordered_keys:
         # OPEN-224: parity with archive_bill_versions() above -- same helper, same inputs.
         is_unknown_position = (
-            _note_stage(note)[0] == _STAGE_UNKNOWN
+            _version_stage(jurisdiction_name, note, texts[(note, date)])[0] in _LINEAGE_EXCLUDED_STAGES
             or _is_procedural_document(jurisdiction_name, note)
             or (current_versions is not None and (note, date) not in current_versions)
         )

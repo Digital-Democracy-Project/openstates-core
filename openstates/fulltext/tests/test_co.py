@@ -57,7 +57,8 @@ def test_gate_c_finds_no_media_type_without_an_entry_on_the_sample():
 def test_committee_report_pages_are_not_downloaded_and_the_pdf_is_upstreams():
     assert CONVERSION_FUNCTIONS["co"]["text/html"] is DoNotDownload
     assert get_extract_func({"jurisdiction_id": CO, "media_type": "text/html"}) is DoNotDownload
-    assert CONVERSION_FUNCTIONS["co"]["application/pdf"] is extract_sometimes_numbered_pdf
+    # OPEN-1043: the PDF reader is upstream's, wrapped to drop struck-out law (test_co_struck.py)
+    assert CONVERSION_FUNCTIONS["co"]["application/pdf"].__wrapped__ is extract_sometimes_numbered_pdf
     assert set(CONVERSION_FUNCTIONS["co"]) == {"application/pdf", "text/html"}
 
 

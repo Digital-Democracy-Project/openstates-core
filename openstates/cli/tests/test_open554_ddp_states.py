@@ -21,6 +21,7 @@ def test_shared_helpers_are_not_states():
     assert set(ddp_states.state_values("clean_text")) == {
         "al",
         "az",
+        "fl",
         "ga",
         "il",
         "ky",
@@ -37,7 +38,11 @@ def test_shared_helpers_are_not_states():
         "ne",
         "nm",
         "nv",
+        "ok",
+        "or",
         "pa",
+        "sd",
+        "tx",
         "va",
         "wa",
     }
@@ -65,6 +70,6 @@ def test_the_reader_table_takes_each_state_files_choice():
 def test_the_version_tables_are_built_from_the_state_files():
     assert vo._PROCEDURAL_DOCUMENT_NOTES["New Mexico"] is nm.PROCEDURAL_DOCUMENT_NOTES
     assert vo._PROCEDURAL_DOCUMENT_NOTE_PATTERNS["Virginia"] is va.PROCEDURAL_DOCUMENT_NOTE_PATTERN
-    assert vo._DATE_ORDERED_JURISDICTIONS == frozenset({"Alabama"})
+    assert vo._DATE_ORDERED_JURISDICTIONS == frozenset({"Alabama", "South Carolina"})  # OPEN-1361
     assert vo._DOCUMENT_ORDERED_JURISDICTIONS == frozenset({"Georgia"})
     assert vo._AMENDMENTS_BY_DOCUMENT_NUMBER == frozenset({"Virginia"})

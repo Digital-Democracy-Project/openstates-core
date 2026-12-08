@@ -5,6 +5,8 @@ Oklahoma's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+from openstates.ddp_states._text import HYPHEN_WRAP_SPACE, SENTENCE_BREAK
+
 
 # ── Action labels (OPEN-1244, PLAN-state-specific-handling §5.4) ─────────────────────────────────────────────────────
 
@@ -220,3 +222,40 @@ def readers():
 
     # OPEN-1246: struck-out words removed by Alabama's reader, see fulltext/al.py.
     return {"application/pdf": read_without_struck_text(extract_ok_pdf)}
+
+
+# ── Pre-diff text cleaning (OPEN-1245) ───────────────────────────────────────────────────────────────────────────────
+
+
+# OPEN-1245: what Oklahoma's stored comparisons list as changed that is not a change. The PDFs print "SECTION 1.     NEW
+# LAW     A new section" and the "By:" line with a different number of spaces from one print to the next, wrap lines at
+# a different word when a few words are added, and carry blank lines. OPEN-1229 read all 8,296 stored comparisons (Mac
+# replica, 2026-12-03, 1,693,405 changed lines): 53.1% are spacing-only changes and 4,038 comparisons are 95% or more
+# such lines. One rule, the Missouri/Maryland one (shared with them in `_text.py`): the words are joined on single
+# spaces, the space a wrap leaves after a hyphen or slash is dropped, and each sentence goes on its own line, so a
+# different run of spaces, line width or blank line is not a changed line. No word is changed; the stored text is not.
+# Replay of all 8,297 stored pairs (scripts/open1245_compare_ok_spacing.py): changed lines 1,693,405 -> 397,596; re-spaced
+# line pairs 889,254 -> 0; 8,262 comparisons shrink, 12 stay, 22 grow (an edited sentence is one longer line), none
+# that was empty becomes non-empty; no character but white space changes. The cover block and the signature and
+# certification pages still show (not this ticket).
+def _clean_ok_text(text: str) -> str:
+    """Oklahoma's comparison text: the words on single spaces, a wrapped hyphen or slash joined, one sentence per line
+    (OPEN-1245)."""
+    words = " ".join(text.split())
+    words = HYPHEN_WRAP_SPACE.sub(lambda m: m.group(1) or m.group(0), words)
+    return "\n".join(part for part in SENTENCE_BREAK.split(words) if part)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Oklahoma's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-1245). Exactly one
+    underscored cleaner is called (the manifest's `quality.diff_cleaner: clean_ok_text`, read by ddp-open-states'
+    check-jurisdiction-drift.py); a later Oklahoma cleaner extends `_clean_ok_text`, it does not add a second
+    underscored call."""
+    return _clean_ok_text(prior_text), _clean_ok_text(raw_text)

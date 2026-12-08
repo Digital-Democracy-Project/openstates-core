@@ -90,7 +90,7 @@ def test_hb83_comparison_loses_only_its_header_lines():
     assert new == [line for line in stored if line not in header]
 
 
-@pytest.mark.parametrize("jurisdiction", ["Florida", "Utah", "Texas"])
+@pytest.mark.parametrize("jurisdiction", ["Utah", "Ohio"])
 def test_other_states_keep_the_line(jurisdiction):
     prior, raw = _read("hb83_lc_62_0547_a.txt"), _read("hb83_lc_47_4409s_hs.txt")
     assert apply_prediff_cleaning(

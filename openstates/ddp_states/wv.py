@@ -1,6 +1,25 @@
 """
 West Virginia's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
+import re
+
+# ── Not-a-version papers (OPEN-1348) ─────────────────────────────────────────────────────────────────────────────────
+# The scraper (scrapers/wv/bills.py) stores two kinds of paper that are not bill texts as versions of the bill, and
+# 531 of the 4,543 Mac-replica West Virginia versions (11.7%; the Stage 3 gate's ceiling is 5.5%) are these, read on
+# 2026-12-07 (the saved text of both is empty on the replica; the papers themselves were read live, 3 GETs):
+#   * the adopted amendment pages from `scrape_amendments`, named after the page's own file ("hb4004 s fin am _1 3-12
+#     adopted.htm", "sb644 sfa rucker _amendment 1 2-26 adopted.htm", one "... adopted - copy.htm"; 507 stored, all from
+#     /legisdocs/chamber/2026/RS/floor_amends/ or com_amends/). Each is one motion, "The Committee on Finance moved to amend
+#     the bill on page 3, section 3, line 10, after the word "than" by striking out ... and inserting ...", or
+#     "Delegate Phillips moved to amend the bill by striking out the title and substituting ...": a line edit, not the bill.
+#   * the roll-call records of floor votes, "<what was moved> adopted (Roll No. 244)" (24 stored, 21 House and 3 Senate,
+#     /legisdocs/2026/RS/votes/): the House's "RCS# 244" tally sheet, no bill text at all.
+# The 4,012 others are the real versions and never end like this: "Introduced Version", "Committee Substitute",
+# "Engrossed/Enrolled Committee Substitute", "... for the Committee Substitute", "Engrossed Version", "Enrolled Version",
+# "Originating in Committee", and the resolutions' own "<type><n> sub<n>" (12). Whole-note shapes only.
+PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
+    r"\A(?:.+adopted(?: - copy)?\.htm|.+\(Roll No\. \d+\))\Z", re.IGNORECASE
+)
 
 # ── Reader choice (OPEN-991; adds West Virginia's `application/pdf` and Word entries, which upstream does not have) ───
 

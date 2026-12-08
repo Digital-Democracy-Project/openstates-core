@@ -2,6 +2,46 @@
 Alaska's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
+import typing
+
+# ── Version names (OPEN-1333) ────────────────────────────────────────────────────────────────────────────────────────
+
+# OPEN-1333: Alaska's version names are the legislature's own (akleg.gov's "Bill Text" list, passed through by the
+# scraper), and 1,331 of the 34th Legislature's 1,529 versions (87.1%, over the Stage 3 ceiling) had no stage (Mac
+# replica, 2026-12-06). A name is built from the bill, "<type> <number>" (types HB SB HJR SJR HCR SCR HR SR, and the
+# resolutions HSCR and SSCR), with these parts in front of or behind it:
+#   "CS" committee substitute ("CSHB 1(STA)", the committee's code in brackets), "SS" a substitute ("SSHB 13",
+#   "CSSSHB 13(CRA)"), "HCS" / "SCS" the other chamber's committee substitute ("SCS CSHB 123(FIN)"), "CCS" a conference
+#   committee substitute ("CCS HB 263"); " am" (" am S", " am H") the text as amended on the floor ("HB 110 am",
+#   "CSHB 263(FIN) am"); and bracketed notes after it ("(efd fld H)", "(brf sup maj fld H)", "(reengrossed)") that
+#   say what the chamber did and change nothing about which text it is.
+# The bare "<type> <number>" is the bill as introduced (every one of the 850 is the site's text "A", the first).
+# "Enrolled <bill>" already has its stage (the "enroll" rule).
+# Each name's place in the order is the site's own version letter in the link (Hsid=HB0263C, see
+# version_ordering.document_number); every bare name is "A", every Enrolled "Z", the rest rise in between.
+_AK_VERSION_NAME = re.compile(
+    r"(?P<chamber>[hsc]cs )?(?P<cs>cs)?(?P<ss>ss)?(?:hb|sb|hjr|sjr|hcr|scr|hr|sr|hscr|sscr) \d+"
+    r"(?P<codes>(?:\([^)]*\))*)(?P<am> am(?: [hs])?)?(?P<notes>(?:\([^)]*\))*)"
+)
+
+
+def version_name_kind(note: str) -> typing.Optional[str]:
+    """What kind of text an Alaska version name says it is: "introduced", "amendment" (a committee or floor substitute,
+    or a text amended on the floor) or "conference" (a conference committee substitute); None for any other name,
+    including a bare name with a bracketed note ("HCR 7(fld H)": which text that is, the name does not say).
+    `note` as stored; "Enrolled <bill>" is not a name this reads."""
+    m = _AK_VERSION_NAME.fullmatch(note.strip().lower())
+    if not m:
+        return None
+    if m.group("chamber") == "ccs ":
+        return "conference"
+    if m.group("chamber") or m.group("cs") or m.group("ss") or m.group("am"):
+        return "amendment"
+    if m.group("codes") or m.group("notes"):
+        return None
+    return "introduced"
+
 
 # ── Reader choice (OPEN-979) ─────────────────────────────────────────────────────────────────────────────────────────
 
