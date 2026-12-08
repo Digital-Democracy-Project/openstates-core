@@ -1809,6 +1809,26 @@ def update(
 
 
 @main.command(
+    name="load-local-documents",
+    help="OPEN-1423, DEV ONLY: archive the bill documents a probe saved (FROM_DIR/_probe/STATE/docs) into the "
+    "database named openstates_dev, from the saved files alone: no fetch, no S3. Refuses any other database.",
+)
+@click.argument("state")
+@click.argument("from_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--session", default=None)
+def load_local_documents_command(state: str, from_dir: str, session: str = None) -> None:
+    from .load_local_documents import load_local_documents, require_dev_database
+
+    require_dev_database(os.environ.get("DATABASE_URL"))  # before Django starts
+    init_django()
+    totals = load_local_documents(state, from_dir, session)
+    click.echo(
+        f"{state}: [local-only, openstates_dev] "
+        + " ".join(f"{k}={v}" for k, v in sorted(totals.items()))
+    )
+
+
+@main.command(
     help="permanently archive every not-yet-captured bill version + document "
     "(PLAN-bill-document-provenance.md, Phase 1)"
 )
