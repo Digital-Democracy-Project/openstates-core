@@ -74,7 +74,10 @@ def test_every_other_line_is_left_alone(description, labels):
 
 def test_any_other_label_stays():
     # not stored (all 148 lines carry exactly these two): the rule removes `introduction` and nothing else
-    assert _rule("Introduced, adopted, sent to Senate", ["introduction", "passage", "reading-1"]) == ["passage", "reading-1"]
+    assert _rule("Introduced, adopted, sent to Senate", ["introduction", "passage", "reading-1"]) == [
+        "passage",
+        "reading-1",
+    ]
 
 
 def test_the_input_is_left_alone():
@@ -112,7 +115,10 @@ def test_the_importer_stores_the_new_labels_and_only_those(ident, actions, expec
 
 @pytest.mark.django_db
 def test_relabel_sc_finds_only_the_sent_lines():
-    bills = [_bill(SC, "South Carolina", ident, acts) for ident, acts in (("H 4213", H4213), ("H 4244", H4244), ("H 4073", H4073), ("S 216", S216))]
+    bills = [
+        _bill(SC, "South Carolina", ident, acts)
+        for ident, acts in (("H 4213", H4213), ("H 4244", H4244), ("H 4073", H4073), ("S 216", S216))
+    ]
     before = [_labels(b) for b in bills]
 
     result = _relabel_dry_run("sc")
