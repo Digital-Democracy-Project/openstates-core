@@ -530,6 +530,16 @@ def note_stage(note: str) -> tuple:
     if wv_resolution_sub:
         return (STAGE_AMENDMENT, float(wv_resolution_sub.group(1)))
 
+    # OPEN-1425: Wisconsin's "Joint Resolution Text" (302) and "Resolution Text" (24), the names its scraper gives a
+    # resolution's first text (the bill page's own link, as "Bill Text" is for a bill: scrapers/wi/bills.py). 326 of
+    # Wisconsin's 3,360 versions (9.7%, over the Stage 3 ceiling of 5.5%) had no stage (Mac replica, 2026-12-08). It is
+    # the resolution's first text, not a floating current one: 60 of the 326 bills also have a later "Enrolled Joint
+    # Resolution" (52), "Engrossed Resolution" (4) or substitute amendment (4). So the introduced stage, as "Bill Text".
+    # Last for the same reason as the blocks above, and exact names: only Wisconsin has them (every distinct stored
+    # note in every jurisdiction on the replica, 2026-12-08, matched case-insensitively).
+    if lowered in ("joint resolution text", "resolution text"):
+        return (STAGE_INTRODUCED, 0.0)
+
     return (STAGE_UNKNOWN, 0.0)
 
 
