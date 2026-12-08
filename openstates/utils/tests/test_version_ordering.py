@@ -2065,6 +2065,35 @@ def test_note_stage_minnesota_introduction_rule_does_not_widen(note):
     assert note_stage(note)[0] == STAGE_UNKNOWN
 
 
+# --- OPEN-1425: Wisconsin's resolution texts ---
+# "Joint Resolution Text" (302) and "Resolution Text" (24), a resolution's first text (Mac replica, 2026-12-08).
+@pytest.mark.parametrize("note", ["Joint Resolution Text", "Resolution Text", "joint resolution text"])
+def test_note_stage_wisconsin_resolution_text_is_introduced(note):
+    assert note_stage(note) == (STAGE_INTRODUCED, 0.0)
+
+
+def test_wisconsin_resolution_texts_keep_other_names_and_come_first():
+    """Wisconsin's other real names (the 2025 SJR 128 / SR 6 neighbours) are unchanged; the resolution text ranks first."""
+    assert note_stage("Bill Text") == (STAGE_INTRODUCED, 0.0)
+    assert note_stage("Enrolled Joint Resolution")[0] == STAGE_FINAL_PASSAGE
+    assert note_stage("Text as Enrolled")[0] == STAGE_FINAL_PASSAGE
+    assert note_stage("Engrossed Resolution")[0] == STAGE_CHAMBER_PASSAGE
+    bill = ["Joint Resolution Text", "Engrossed Resolution", "Enrolled Joint Resolution"]
+    for stored in (bill, bill[::-1]):
+        ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "senate", "Wisconsin"))
+        assert ranked == bill
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Resolution Texts", "Joint Resolution Text 1", "Text", "Concurrent Resolution Text", "Joint Resolution Texts", "",
+    ],
+)
+def test_note_stage_wisconsin_resolution_text_rule_does_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
 # --- OPEN-1354: Texas's committee reports, by the bill's own chamber ---
 # Every Texas note naming a committee on the Mac replica (2026-12-07): "House Committee Report" (43: HB 27, SB 13, HCR,
 # HJR, HR 1 each), "Senate Committee Report" (24: SB 19, HB 5). The bill's own chamber's report comes before "Engrossed".
