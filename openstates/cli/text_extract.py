@@ -56,6 +56,7 @@ from ..utils.version_ordering import (
     note_stage as _note_stage,
     origin_chamber as _origin_chamber,
     version_sort_key as _version_sort_key,
+    version_stage as _version_stage,
     _DATE_ORDERED_JURISDICTIONS,
 )
 from openstates.exceptions import ScrapeError
@@ -2026,10 +2027,13 @@ def recomputed_diffs_for_documents(
         groups.setdefault((doc.version_note, doc.version_date), []).append(doc)
 
     origin = _origin_chamber(bill_identifier)
+    # OPEN-1361: the text of each version, for a state that reads its stage from the page (South Carolina's dated
+    # printings): the first stored copy with text; None when there is none, which keeps the note's stage.
+    texts = {k: next((d.raw_text for d in g if d.raw_text), None) for k, g in groups.items()}
     ordered_keys = sorted(
         groups.keys(),
         key=lambda k: _version_sort_key(
-            k[0], k[1], [d.source_url for d in groups[k]], origin, jurisdiction_name
+            k[0], k[1], [d.source_url for d in groups[k]], origin, jurisdiction_name, texts[k]
         ),
     )
 
@@ -2056,7 +2060,7 @@ def recomputed_diffs_for_documents(
     for note, date in ordered_keys:
         # OPEN-224: parity with archive_bill_versions() above -- same helper, same inputs.
         is_unknown_position = (
-            _note_stage(note)[0] == _STAGE_UNKNOWN
+            _version_stage(jurisdiction_name, note, texts[(note, date)])[0] == _STAGE_UNKNOWN
             or _is_procedural_document(jurisdiction_name, note)
             or (current_versions is not None and (note, date) not in current_versions)
         )

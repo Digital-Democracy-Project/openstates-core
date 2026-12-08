@@ -674,6 +674,25 @@ _DOCUMENT_ORDERED_JURISDICTIONS = frozenset(
 # ordinal), or None to keep note_stage's).
 _VERSION_RANKS = state_values_by_name("version_rank")
 
+# OPEN-1361: a state whose version notes carry no stage but whose pages do (South Carolina's dated printings): its
+# `document_rank(note, text)` gives (stage, ordinal) from the page text, or None to keep note_stage's; its `note_date(note)`
+# gives the ISO date the note stands for, used when the version has no date of its own.
+_DOCUMENT_RANKS = state_values_by_name("document_rank")
+_NOTE_DATES = state_values_by_name("note_date")
+
+
+def version_stage(
+    jurisdiction_name: typing.Optional[str], note: str, text: typing.Optional[str] = None
+) -> tuple:
+    """(stage, ordinal) of a version: `note_stage(note)`, unless the state reads its stage from the page text
+    (`document_rank`, OPEN-1361) and the text is given. What the stage-coverage gate and the stored-version
+    recompute count as "has a stage"."""
+    stage, ordinal = note_stage(note)
+    document_rank = _DOCUMENT_RANKS.get(jurisdiction_name)
+    if document_rank is not None and text is not None:
+        stage, ordinal = document_rank(note, text) or (stage, ordinal)
+    return stage, ordinal
+
 
 def version_sort_key(
     note: str,
@@ -681,6 +700,7 @@ def version_sort_key(
     urls: typing.Iterable[typing.Optional[str]] = (),
     origin: typing.Optional[str] = None,
     jurisdiction_name: typing.Optional[str] = None,
+    text: typing.Optional[str] = None,
 ) -> tuple:
     """
     Rank a single version (by its note + date) for chronological ordering, without ever
@@ -714,8 +734,11 @@ def version_sort_key(
     A note matching none of the known patterns returns stage STAGE_UNKNOWN -- the caller
     excludes those versions from the diff lineage entirely rather than guessing a position for
     them.
+    OPEN-1361: `text` (the version's page text) lets a state that reads its stage from the page (`document_rank`) place a
+    version its note cannot; without it the note's stage stands. A state's `note_date` fills in the date of a version
+    that has none.
     """
-    stage, ordinal = note_stage(note)
+    stage, ordinal = version_stage(jurisdiction_name, note, text)
     if origin:
         ordinal = _az_chamber_ordinal(note, origin, ordinal)
     version_rank = _VERSION_RANKS.get(jurisdiction_name)
@@ -723,6 +746,9 @@ def version_sort_key(
         stage, ordinal = version_rank(note, origin) or (stage, ordinal)
     if jurisdiction_name in _AMENDMENTS_BY_DOCUMENT_NUMBER and stage == STAGE_AMENDMENT:
         ordinal = 0.0  # OPEN-593: Virginia's substitutes are ordered by LIS file number alone
+    note_date = _NOTE_DATES.get(jurisdiction_name)
+    if not date and note_date is not None:
+        date = note_date(note)
     has_date = bool(date) and bool(_DATE_RE.match(date))
     if jurisdiction_name in _DATE_ORDERED_JURISDICTIONS:
         return (date if has_date else "", stage, ordinal, document_number(urls))
