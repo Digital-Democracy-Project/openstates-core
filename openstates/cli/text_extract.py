@@ -45,6 +45,7 @@ from ..utils.resilience_profiles import profile_for_netloc
 from ..utils.tls import VerifyingScraper
 from ..utils.waf_circuit_breaker import raise_if_waf_block_threshold_reached
 from ..utils.version_ordering import (
+    LINEAGE_EXCLUDED_STAGES as _LINEAGE_EXCLUDED_STAGES,
     STAGE_UNKNOWN as _STAGE_UNKNOWN,
     NON_BILL_AMENDMENT as _NON_BILL_AMENDMENT,
     ACTIONS_REVERSED_KEY,
@@ -2060,7 +2061,7 @@ def recomputed_diffs_for_documents(
     for note, date in ordered_keys:
         # OPEN-224: parity with archive_bill_versions() above -- same helper, same inputs.
         is_unknown_position = (
-            _version_stage(jurisdiction_name, note, texts[(note, date)])[0] == _STAGE_UNKNOWN
+            _version_stage(jurisdiction_name, note, texts[(note, date)])[0] in _LINEAGE_EXCLUDED_STAGES
             or _is_procedural_document(jurisdiction_name, note)
             or (current_versions is not None and (note, date) not in current_versions)
         )

@@ -75,6 +75,12 @@ STAGE_CHAMBER_PASSAGE = 2
 STAGE_FINAL_PASSAGE = 3
 STAGE_ENACTED = 4
 STAGE_UNKNOWN = 99  # excluded from diff lineage entirely -- see version_sort_key()
+# OPEN-1407: a state that publishes only the bill's current text (Tennessee's "Current Version") names that note in its
+# `CURRENT_TEXT_NOTES`; `version_stage()` gives it this stage. It HAS a stage (the Stage 3 gate counts it), sorts after
+# every other version (it is the latest text, whatever the bill's stage) and, like STAGE_UNKNOWN, is outside the diff
+# lineage: a diff between the whole current text and an amendment paper (or the reverse) would say nothing.
+STAGE_CURRENT_TEXT = 5
+LINEAGE_EXCLUDED_STAGES = frozenset({STAGE_UNKNOWN, STAGE_CURRENT_TEXT})
 
 _ORDINAL_WORDS = {
     "first": 1,
@@ -680,14 +686,20 @@ _VERSION_RANKS = state_values_by_name("version_rank")
 _DOCUMENT_RANKS = state_values_by_name("document_rank")
 _NOTE_DATES = state_values_by_name("note_date")
 
+# OPEN-1407: the notes a state's only-the-current-text scraper gives its one text (Tennessee's "Current Version").
+_CURRENT_TEXT_NOTES = state_values_by_name("CURRENT_TEXT_NOTES")
+
 
 def version_stage(
     jurisdiction_name: typing.Optional[str], note: str, text: typing.Optional[str] = None
 ) -> tuple:
     """(stage, ordinal) of a version: `note_stage(note)`, unless the state reads its stage from the page text
-    (`document_rank`, OPEN-1361) and the text is given. What the stage-coverage gate and the stored-version
+    (`document_rank`, OPEN-1361) and the text is given, or gives the state's current-text note
+    `STAGE_CURRENT_TEXT` (`CURRENT_TEXT_NOTES`, OPEN-1407). What the stage-coverage gate and the stored-version
     recompute count as "has a stage"."""
     stage, ordinal = note_stage(note)
+    if stage == STAGE_UNKNOWN and note in _CURRENT_TEXT_NOTES.get(jurisdiction_name, ()):
+        return STAGE_CURRENT_TEXT, 0.0  # OPEN-1407: decided per state in its file, never by note alone
     document_rank = _DOCUMENT_RANKS.get(jurisdiction_name)
     if document_rank is not None and text is not None:
         stage, ordinal = document_rank(note, text) or (stage, ordinal)
