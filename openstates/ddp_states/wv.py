@@ -2,6 +2,7 @@
 West Virginia's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 import re
+import typing
 
 # ── Not-a-version papers (OPEN-1348) ─────────────────────────────────────────────────────────────────────────────────
 # The scraper (scrapers/wv/bills.py) stores two kinds of paper that are not bill texts as versions of the bill, and
@@ -42,3 +43,41 @@ def readers():
         "application/pdf": DoNotDownload,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": DoNotDownload,
     }
+
+
+# ── Pre-diff text cleaning (OPEN-1451) ───────────────────────────────────────────────────────────────────────────────
+
+# OPEN-1451: the reader (`readers()` above, xpath `.//*[@class="textcontainer"]`) brings the page's style block along, so
+# every stored West Virginia text opens with one rule per line, ".csC1E9DC0{text-align:center;text-indent:0pt;margin:0pt
+# 0pt 12pt 0pt;line-height:2}", then the bill. The class names are generated per page, so a new version shows a different
+# set of them. Read on the Mac replica (2026-12-09), all 4,012 stored texts that have any: the rules are one unbroken
+# block at the top, nothing but blank lines before it, never a rule printed as part of the body, and no style text on
+# the same line as anything else. On the 1,034 stored comparisons 963 had style lines and 9,364 of 21,226 changed lines
+# were style rules (44%). Only whole lines of that one shape are dropped, from the top block only; every other line
+# (blank ones too) is kept byte for byte, and the stored `raw_text` is not changed.
+_WV_STYLE_RULE_RE = re.compile(r"\s*\.cs[0-9A-Fa-f]+\{[^{}]*\}\s*")
+
+
+def _clean_wv_text(text: str) -> str:
+    """West Virginia-only cleaner, see the block comment above: the style rules at the top of the page are dropped;
+    every other line is kept as it is."""
+    lines = text.split("\n")
+    i = 0
+    kept: typing.List[str] = []
+    while i < len(lines) and (not lines[i].strip() or _WV_STYLE_RULE_RE.fullmatch(lines[i])):
+        if not _WV_STYLE_RULE_RE.fullmatch(lines[i]):
+            kept.append(lines[i])
+        i += 1
+    return "\n".join(kept + lines[i:])
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """West Virginia's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
+    return _clean_wv_text(prior_text), _clean_wv_text(raw_text)
