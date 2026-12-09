@@ -2214,7 +2214,7 @@ def test_west_virginia_second_substitute_is_compared_with_the_first():
 
 
 def test_west_virginia_enrolled_version_of_a_second_substitute_is_compared_with_it():
-    # sub2 enr.htm is stored as "Enrolled Version" (14 bills; 7 have no Engrossed sub2): after sub2 was ranked behind sub1
+    # sub2 enr.htm is stored as "Enrolled Version" (14 bills; 7 have no Engrossed sub2): with sub2 ranked behind sub1
     # its baseline is sub2, where it was sub1 (the stored order had sub2 first)
     import types
 
