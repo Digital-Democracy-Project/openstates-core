@@ -2120,3 +2120,94 @@ def test_texas_committee_report_rules_change_nothing_else():
     assert version_sort_key("Senate Committee Report", "", [], "house", "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
     # another state's note of the same name is untouched
     assert version_sort_key("House Committee Report", "", [], "house", "Ohio") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+
+
+# --- OPEN-1470: West Virginia's second committee substitute ("sub2") after the first ("sub1") ---
+# Mac replica, 2026-12-09, all 575 West Virginia bills with more than one version: 26 have a "Committee Substitute for the
+# Committee Substitute" (sub2.htm), stored before the "Committee Substitute" (sub1.htm); 13 of them also have its
+# Engrossed form. The notes below are the real stored ones; the legislature's file order is intr, sub1, sub1 eng, sub2,
+# sub2 eng, enr.
+_WV_SUB2_CHAIN = [
+    "Introduced Version",
+    "Committee Substitute",
+    "Engrossed Committee Substitute",
+    "Committee Substitute for the Committee Substitute",
+    "Engrossed Committee Substitute for the Committee Substitute",
+    "Enrolled Version",
+]
+
+
+@pytest.mark.parametrize("n", [4, 5, 6])
+def test_west_virginia_second_committee_substitute_ranks_after_the_first(n):
+    true_order = _WV_SUB2_CHAIN[:n]
+    for stored in (true_order, true_order[::-1], [true_order[0]] + true_order[1:][::-1]):
+        ranked = sorted(stored, key=lambda note: version_sort_key(note, "", [], "house", "West Virginia"))
+        assert ranked == true_order
+
+
+def test_west_virginia_stored_order_sub2_before_sub1_is_corrected():
+    # the 26 bills' stored order: Introduced, sub2, sub1, Engrossed sub2, Enrolled
+    stored = [
+        "Introduced Version",
+        "Committee Substitute for the Committee Substitute",
+        "Committee Substitute",
+        "Engrossed Committee Substitute for the Committee Substitute",
+        "Enrolled Version",
+    ]
+    ranked = sorted(stored, key=lambda note: version_sort_key(note, "", [], "house", "West Virginia"))
+    assert ranked == [stored[0], stored[2], stored[1], stored[3], stored[4]]
+
+
+def test_west_virginia_rank_changes_nothing_else():
+    wv = "West Virginia"
+    # a bill with only the first substitute, and the resolutions' own sub1/sub2 notes: note_stage's rank, as before
+    for note in (
+        "Introduced Version",
+        "Committee Substitute",
+        "Engrossed Committee Substitute",
+        "Enrolled Committee Substitute",
+        "Engrossed Version",
+        "Enrolled Version",
+        "Originating in Committee",
+        "sjr11 sub1",
+        "sjr11 sub2",
+        "hcr3 sub 2",
+    ):
+        assert version_sort_key(note, "", [], "senate", wv) == version_sort_key(note, "", [], "senate", None)
+    assert version_sort_key("sjr11 sub1", "", [], "senate", wv) < version_sort_key("sjr11 sub2", "", [], "senate", wv)
+    # another state's note of the same name is untouched
+    for note in _WV_SUB2_CHAIN:
+        assert version_sort_key(note, "", [], "house", "Ohio") == version_sort_key(note, "", [], "house", None)
+
+
+def test_west_virginia_second_substitute_is_compared_with_the_first():
+    # the recompute's own walk: each stored text's baseline is the version before it in the true order
+    import types
+
+    from openstates.cli.text_extract import recomputed_diffs_for_documents
+
+    def doc(i, note, text):
+        return types.SimpleNamespace(
+            id=i,
+            version_note=note,
+            version_date="",
+            source_url=f"https://www.wvlegislature.gov/Bill_Status/bills_text.cfm?billdoc=hb1%20x{i}.htm",
+            media_type="text/html",
+            raw_text=text,
+            diff_from_previous_version=None,
+            diff_baseline_id=None,
+            is_bill_version=True,
+            is_error=False,
+        )
+
+    docs = [  # storage order of the 26 bills: sub2 before sub1
+        doc(1, "Introduced Version", "A\nB\n"),
+        doc(2, "Committee Substitute for the Committee Substitute", "A\nB\nC\nD\n"),
+        doc(3, "Committee Substitute", "A\nB\nC\n"),
+        doc(4, "Engrossed Committee Substitute for the Committee Substitute", "A\nB\nC\nD\nE\n"),
+    ]
+    result = recomputed_diffs_for_documents(
+        docs, jurisdiction_name="West Virginia", is_bill=True, bill_identifier="HB 1"
+    )
+    baseline = {d.id: (b.id if b else None) for d, b in result["baselines"]}
+    assert baseline == {1: None, 3: 1, 2: 3, 4: 2}

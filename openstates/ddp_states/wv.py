@@ -22,6 +22,34 @@ PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(
     r"\A(?:.+adopted(?: - copy)?\.htm|.+\(Roll No\. \d+\))\Z", re.IGNORECASE
 )
 
+# ── Two committee substitutes (OPEN-1470) ────────────────────────────────────────────────────────────────────────────
+# West Virginia versions carry no dates (4,012 of 4,012 empty, Mac replica 2026-12-09), so version order reads the note
+# alone. note_stage gives "Committee Substitute" (the `<bill> sub1.htm` file, 404 of 404 stored) and "Committee
+# Substitute for the Committee Substitute" (`<bill> sub2.htm`, 26 of 26) the same (stage, ordinal), (AMENDMENT, 0.0),
+# and "Engrossed Committee Substitute" and its "... for the Committee Substitute" form (13) the same (AMENDMENT, 0.5),
+# so each pair tied and kept storage order, which on all 26 bills with a second substitute has sub2 before sub1. The
+# second substitute is the later text (the legislature's own file names), so it ranks after the first and after the
+# first's engrossed form: sub1 0.0, Engrossed sub1 0.5, sub2 0.75, Engrossed sub2 1.0. The Enrolled forms stay with
+# note_stage (FINAL_PASSAGE, after every amendment-stage text already). Every other note returns None. The resolutions'
+# "<type><n> sub1" / "sub2" already carry their own ordinal.
+_SECOND_COMMITTEE_SUBSTITUTE_ORDINAL = {
+    "committee substitute for the committee substitute": 0.75,
+    "engrossed committee substitute for the committee substitute": 1.0,
+}
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """West Virginia's (stage, ordinal) for `version_ordering.version_sort_key` for the second committee substitute and
+    its Engrossed form, or None to keep `note_stage`'s. See the block comment above. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_AMENDMENT
+
+    ordinal = _SECOND_COMMITTEE_SUBSTITUTE_ORDINAL.get(" ".join(note.lower().split()))
+    if ordinal is None:
+        return None
+    return (STAGE_AMENDMENT, ordinal)
+
+
 # ── Reader choice (OPEN-991; adds West Virginia's `application/pdf` and Word entries, which upstream does not have) ───
 
 
