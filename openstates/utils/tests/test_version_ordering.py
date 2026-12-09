@@ -2211,3 +2211,37 @@ def test_west_virginia_second_substitute_is_compared_with_the_first():
     )
     baseline = {d.id: (b.id if b else None) for d, b in result["baselines"]}
     assert baseline == {1: None, 3: 1, 2: 3, 4: 2}
+
+
+def test_west_virginia_enrolled_version_of_a_second_substitute_is_compared_with_it():
+    # sub2 enr.htm is stored as "Enrolled Version" (14 bills; 7 have no Engrossed sub2): after sub2 was ranked behind sub1
+    # its baseline is sub2, where it was sub1 (the stored order had sub2 first)
+    import types
+
+    from openstates.cli.text_extract import recomputed_diffs_for_documents
+
+    def doc(i, note, text):
+        return types.SimpleNamespace(
+            id=i,
+            version_note=note,
+            version_date="",
+            source_url=f"https://www.wvlegislature.gov/Bill_Status/bills_text.cfm?billdoc=hb1%20x{i}.htm",
+            media_type="text/html",
+            raw_text=text,
+            diff_from_previous_version=None,
+            diff_baseline_id=None,
+            is_bill_version=True,
+            is_error=False,
+        )
+
+    docs = [
+        doc(1, "Introduced Version", "A\nB\n"),
+        doc(2, "Committee Substitute for the Committee Substitute", "A\nB\nC\nD\n"),
+        doc(3, "Committee Substitute", "A\nB\nC\n"),
+        doc(4, "Enrolled Version", "A\nB\nC\nD\n"),
+    ]
+    result = recomputed_diffs_for_documents(
+        docs, jurisdiction_name="West Virginia", is_bill=True, bill_identifier="HB 1"
+    )
+    baseline = {d.id: (b.id if b else None) for d, b in result["baselines"]}
+    assert baseline == {1: None, 3: 1, 2: 3, 4: 2}
