@@ -1,0 +1,44 @@
+
+
+
+
+
+
+ 
+  .cs709C557D{text-align:center;text-indent:0pt;margin:0pt 0pt 0pt 0pt;line-height:2}
+  .cs5E1DB61D{color:#000000;background-color:transparent;font-family:Arial;font-size:22pt;font-weight:bold;font-style:normal;text-transform:uppercase;}
+  .cs1CE9D70E{text-align:center;text-indent:0pt;margin:0pt 0pt 48pt 0pt;line-height:2}
+  .csB0C9F1E0{color:#000000;background-color:transparent;font-family:Arial;font-size:18pt;font-weight:bold;font-style:normal;text-transform:uppercase;}
+  .csC2FEE544{color:#000000;background-color:transparent;font-family:Arial;font-size:18pt;font-weight:bold;font-style:normal;}
+  .csFF933113{text-align:center;text-indent:0pt;margin:0pt 90pt 6pt 90pt;line-height:2}
+  .csADC6E5DB{color:#000000;background-color:transparent;font-family:Arial;font-size:12pt;font-weight:normal;font-style:normal;font-variant:small-caps;}
+  .cs8BEF69CE{text-align:center;text-indent:0pt;margin:0pt 90pt 0pt 90pt;line-height:2}
+  .cs7B75DFFE{color:#000000;background-color:transparent;font-family:Arial;font-size:12pt;font-weight:normal;font-style:normal;}
+  .cs29F66C3F{text-align:justify;text-indent:-36pt;margin:0pt 0pt 0pt 36pt;line-height:2;page-break-before:always}
+  .csEF05ACC{color:#000000;background-color:transparent;font-family:Arial;font-size:11pt;font-weight:normal;font-style:normal;}
+  .cs63FD752D{text-align:left;text-indent:0pt;margin:0pt 0pt 0pt 0pt;line-height:2}
+  .cs93AB6E8B{color:#000000;background-color:transparent;font-family:Arial;font-size:11pt;font-weight:normal;font-style:italic;}
+  .cs89687900{text-align:justify;text-indent:-36pt;margin:0pt 0pt 0pt 36pt;line-height:2}
+  .csB9803513{color:#000000;background-color:transparent;font-family:Arial;font-size:11pt;font-weight:bold;font-style:normal;}
+  .cs7A33E2F1{color:#000000;background-color:transparent;font-family:Arial;font-size:12pt;font-weight:bold;font-style:normal;text-transform:uppercase;}
+  .cs53FB8D75{text-align:justify;text-indent:36pt;margin:0pt 0pt 0pt 0pt;line-height:2}
+  .cs637BA255{text-align:justify;text-indent:0pt;margin:0pt 36pt 11pt 36pt}
+  .cs7FA9C667{color:#000000;background-color:transparent;font-family:Arial;font-size:10pt;font-weight:normal;font-style:normal;}
+ 
+ West Virginia Legislature2026 REGULAR SESSIONIntroducedHouse Bill 5537By Delegates Ellington, Statler, Toney, Bell, Shamblin, Stephens, Pritt, Hornby, Crouse, White, and Willis [Introduced; referredto the Committee on]A BILL to repeal §18-2E-5, §18-2E-12, §18-2I-1, and §18-8-6 of the Code of West Virginia, 1931, as amended, relating to repealing obsolete and outdated sections of the Education code.Be it enacted by the Legislature of West Virginia: 
+   
+ 
+  ARTICLE 2E. HIGH QUALITY EDUCATIONAL PROGRAMS. 
+ 
+  §1. Repeal of sections related to Office of Education Performance Audits and Mountain State Digital Literacy Project. 
+ That §18-2E-5 and §18-2E-12 of the Code of West Virginia, 1931, as amended, are repealed. 
+  ARTICLE 2I. professional DEVELOPMENT. 
+ 
+  §1. Repeal of section related to professional development for West Virginia public school educators.
+ That §18-2I-1 of the Code of West Virginia, 1931, as amended, is repealed.
+  ARTICLE 8. COMPULSORY SCHOOL ATTENDANCE. 
+ 
+  §1. Repeal of section related to the High School Graduation Improvement Act.
+ That §18-8-6 of the Code of West Virginia, 1931, as amended, is repealed.NOTE: The purpose of this bill is to repeal obsolete and outdated sections of the Education code.This section is new; therefore, strike-throughs and underscoring have been omitted.
+
+
