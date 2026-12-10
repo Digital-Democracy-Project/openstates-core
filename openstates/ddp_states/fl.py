@@ -5,6 +5,85 @@ Florida's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+# ── Reader choice (OPEN-1495) ────────────────────────────────────────────────────────────────────────────────────────
+# Florida's `text/html` paper has two layouts. Every 2023 to 2026 paper (and Senate bills 12 to 44 of 2027) is one `<pre>`
+# block of numbered lines, which upstream's `extract_pre_tag_html` reads. From Senate bill 46 of 2027 the Senate site
+# serves a page its converter (Aspose.Words) draws: no `<pre>`; every printed line is a few absolutely placed
+# `<span class="awspan ...">` inside `<div class="awdiv">` boxes, nested so a span's position is the sum of its
+# ancestors' `left` and `top`, one `<div class="awpage">` per page. The archive stored an empty `is_error` row for each
+# (12 in the 2027-12-09 run, "0 matches for .//pre"). This reads that layout by position: the spans of one page at the
+# same height are one printed line, left to right (a margin line number is its own span at the left; the text spans
+# follow). Then the same rule as the `<pre>` reader applies: a line is kept only when it starts with its margin number,
+# and the number is dropped, so the page header ("Florida Senate - 2027 SB 46"), the drafting code line, the "Page n of
+# m" footer and the "CODING: Words stricken ..." note fall out by the same rule as in the PDF reader. Struck and added
+# words both stay, as in the PDF reader. A page with neither layout raises, so the archive fails loudly as before, and
+# so does a span page that yields no text (no silent empty row).
+_AW_PAGE = "awpage"
+_AW_SPAN = "awspan"
+_STYLE_OFFSET_RE = re.compile(r"(?<![\w-])(left|top):\s*(-?[\d.]+)pt")
+
+
+def _classes(el: typing.Any) -> typing.List[str]:
+    return (el.get("class") or "").split()
+
+
+def _offsets(el: typing.Any) -> typing.Tuple[float, float]:
+    found = {k: float(v) for k, v in _STYLE_OFFSET_RE.findall(el.get("style") or "")}
+    return found.get("left", 0.0), found.get("top", 0.0)
+
+
+def _aspose_lines(root: typing.Any) -> typing.List[str]:
+    """The printed lines of an Aspose-drawn page: (page, height) groups of spans, each joined left to right."""
+    rows: typing.Dict[typing.Tuple[int, float], typing.List[typing.Tuple[float, str]]] = {}
+    order: typing.List[typing.Tuple[int, float]] = []
+
+    def walk(el: typing.Any, page: int, x: float, y: float) -> None:
+        for child in el:
+            if not isinstance(child.tag, str):
+                continue
+            dx, dy = _offsets(child)
+            if _AW_SPAN in _classes(child):
+                key = (page, round(y + dy, 1))
+                if key not in rows:
+                    rows[key] = []
+                    order.append(key)
+                rows[key].append((x + dx, child.text_content()))
+            else:
+                walk(child, page, x + dx, y + dy)
+
+    pages = [el for el in root.iter("div") if _AW_PAGE in _classes(el)]
+    for number, page_el in enumerate(pages):
+        walk(page_el, number, 0.0, 0.0)
+    lines = []
+    for key in sorted(order):
+        texts = [t.replace("\xa0", " ") for _, t in sorted(rows[key], key=lambda span: span[0])]
+        # the margin number is its own span: keep one space between it and the words, as the <pre> layout has
+        lines.append(texts[0] + " " + "".join(texts[1:]).rstrip() if texts[0].strip().isdigit() else "".join(texts).rstrip())
+    return lines
+
+
+def readers():
+    """Florida's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from lxml import html
+
+    from openstates.fulltext.common import extract_line_numbered_pdf, extract_pre_tag_html
+    from openstates.fulltext.utils import text_after_line_numbers
+
+    def extract_fl_html(data: bytes, metadata: typing.Any) -> str:
+        root = html.fromstring(data)
+        if root.findall(".//pre"):
+            return extract_pre_tag_html(data, metadata)  # the old layout, unchanged (and its own failure if not one)
+        if not any(_AW_SPAN in _classes(el) for el in root.iter("span")):
+            return extract_pre_tag_html(data, metadata)  # neither layout: raises "0 matches for .//pre", as before
+        text = text_after_line_numbers("\n".join(_aspose_lines(root)))
+        if not text.strip():  # an explicit raise, not an assert: it must hold under python -O too
+            raise ValueError("an Aspose-drawn page with no numbered lines")
+        return text
+
+    return {"text/html": extract_fl_html, "application/pdf": extract_line_numbered_pdf}
+
+
 # ── Pre-diff text cleaning (OPEN-1378) ───────────────────────────────────────────────────────────────────────────────
 # Read on every stored Florida comparison on the Mac replica (8,265 not empty, 1,553,311 changed lines, 2026-12-07):
 # 7.2% of the changed lines were noise, and 505 comparisons (6.1%) were 95% or more noise, 503 of them PDF.
