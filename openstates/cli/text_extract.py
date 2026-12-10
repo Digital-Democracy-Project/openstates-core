@@ -41,7 +41,7 @@ from ..utils.cookie_provider import (
     content_matches_block_markers,
     content_matches_fake_404_block,
 )
-from ..utils.resilience_profiles import profile_for_netloc
+from ..utils.resilience_profiles import browser_profile_for_netloc, profile_for_netloc
 from ..utils.tls import VerifyingScraper
 from ..utils.waf_circuit_breaker import raise_if_waf_block_threshold_reached
 from ..utils.version_ordering import (
@@ -267,6 +267,44 @@ def _scraper_for_profile(profile) -> scrapelib.Scraper:
     return _profile_scrapers[profile.name]
 
 
+def _browser_client_fetch(profile, url: str) -> bytes:
+    """OPEN-1487: fetch `url` from a host with a BrowserClientProfile (leginfo.legislature.ca.gov).
+
+    Sends the profile's browser client name at its pace, with no retries (a 403 must not be asked
+    for again five times), and counts consecutive HTTP 403s through the same circuit breaker the
+    WAF-profiled hosts use (OPEN-52): `max_consecutive_blocks` in a row raises ScrapeError, which
+    `archive()` turns into exit 1. A success, or any other answer from the site (a dead link's 404),
+    resets the count; the original error still propagates so the caller counts it as a fetch error.
+    """
+    if profile.name not in _profile_scrapers:
+        s = VerifyingScraper()
+        s.user_agent = profile.user_agent
+        s.retry_attempts = 0
+        s.requests_per_minute = profile.requests_per_minute
+        _profile_scrapers[profile.name] = s
+    try:
+        content = _profile_scrapers[profile.name].request(
+            "GET", url, allow_redirects=True
+        ).content
+    except scrapelib.HTTPError as e:
+        if getattr(e.response, "status_code", None) != 403:
+            _profile_consecutive_blocks[profile.name] = 0
+            raise
+        _profile_consecutive_blocks[profile.name] = (
+            _profile_consecutive_blocks.get(profile.name, 0) + 1
+        )
+        raise_if_waf_block_threshold_reached(
+            _profile_consecutive_blocks[profile.name],
+            profile.circuit_breaker_max_consecutive_blocks,
+            e,
+            scrape_label=f"{profile.name} archive fetch",
+            fetch_description=f"fetching {url} (HTTP 403)",
+        )
+        raise
+    _profile_consecutive_blocks[profile.name] = 0
+    return content
+
+
 def _fetch_bytes(url: str) -> bytes:
     """
     GET url via the module-level `scraper` and return its content.
@@ -340,6 +378,11 @@ def _fetch_bytes(url: str) -> bytes:
         else:
             _profile_consecutive_blocks[profile.name] = 0
             return content
+
+    # .hostname, not .netloc: lower-cased and without a port, so LEGINFO... or :443 still match
+    browser_profile = browser_profile_for_netloc(urlparse(url).hostname or "")
+    if browser_profile is not None:
+        return _browser_client_fetch(browser_profile, url)
 
     return scraper.request("GET", url, allow_redirects=True).content
 

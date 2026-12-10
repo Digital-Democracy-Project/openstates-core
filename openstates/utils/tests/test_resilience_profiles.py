@@ -1,4 +1,8 @@
-from openstates.utils.resilience_profiles import RESILIENCE_PROFILES, profile_for_netloc
+from openstates.utils.resilience_profiles import (
+    RESILIENCE_PROFILES,
+    browser_profile_for_netloc,
+    profile_for_netloc,
+)
 
 
 def test_mi_profile_reproduces_current_real_settings():
@@ -34,3 +38,20 @@ def test_profile_for_netloc_returns_none_for_unconfigured_host():
     # this framework now exists -- only ones that have actually shown WAF-blocking symptoms.
     assert profile_for_netloc("flsenate.gov") is None
     assert profile_for_netloc("legislature.utah.gov") is None
+
+
+def test_browser_profile_for_netloc_matches_only_leginfo_exactly():
+    # OPEN-1487
+    p = browser_profile_for_netloc("leginfo.legislature.ca.gov")
+    assert p.name == "ca-leginfo"
+    assert p.requests_per_minute == 10
+    assert p.circuit_breaker_max_consecutive_blocks == 3
+    assert "Chrome/" in p.user_agent
+    assert browser_profile_for_netloc("legislature.ca.gov") is None
+    assert browser_profile_for_netloc("flhouse.gov") is None
+
+
+def test_leginfo_is_not_a_waf_cookie_profile_so_the_manifest_drift_check_is_unaffected():
+    # OPEN-1487: RESILIENCE_PROFILES' keys are compared with the manifest's waf.profile.
+    assert profile_for_netloc("leginfo.legislature.ca.gov") is None
+    assert "ca" not in RESILIENCE_PROFILES
