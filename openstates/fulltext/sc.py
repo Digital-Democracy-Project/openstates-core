@@ -15,6 +15,14 @@ WordSection1">` of status text, which is not read. This reader takes the bill's 
 struck run with its words, and reads the rest as the other Word-export states do. Characters are
 never added.
 
+Once the governor signs a bill, or the legislature overrides a veto, the site rewrites the current page
+(OPEN-1497) without any of those divs: the page's chrome and the act are all `<p>` tags straight under
+`<body>`. The act starts after the `<center>(Text matches printed bills. ...)</center>` line (or,
+on a bill ratified but not yet signed, the `<b>NOTE: THIS IS A TEMPORARY VERSION ...</b>` line) and ends
+before the first `<center>____</center>` rule, which is the one before the "last updated" footer or, on
+that unsigned page, the one above the signature lines. Those paragraphs
+are read in place of the divs. A page with neither layout is still an error.
+
 The Word (.docx) copy that the scraper adds beside the current page's HTML is the same text with the
 same markup (its runs carry the `scstrike` / `scinsert` character styles), so it is not read: see
 `CONVERSION_FUNCTIONS["sc"]`.
@@ -32,10 +40,34 @@ _IS_STRUCK = (
     'self::s or self::strike or self::del or self::span[@class="scstrike" or @class="sc_strike"]'
 )
 _STRUCK = f".//*[{_IS_STRUCK}]"
+# The act page of an enacted bill (OPEN-1497): the marker line before the act, and where the act ends.
+_ACT_START = (
+    '//body/center[starts-with(normalize-space(.), "(Text matches printed bills")]'
+    ' | //body/b[starts-with(normalize-space(.), "NOTE: THIS IS A TEMPORARY VERSION")]'
+)
+_ACT_END = "This web page was last updated"
+
+
+def _act_page_paragraphs(root) -> list:
+    """The elements of the act on an enacted bill's page: the siblings after the marker line, up to the
+    rule (`____`) or footer that closes it. Empty if the page has no marker or nothing
+    but blanks after it."""
+    markers = root.xpath(_ACT_START)
+    if not markers:
+        return []
+    elements = []
+    for el in markers[0].itersiblings():
+        text = el.text_content().strip()
+        is_rule = el.tag == "center" and text and set(text) == {"_"}
+        if is_rule or text.startswith(_ACT_END):
+            break
+        elements.append(el)
+    return elements if any(el.text_content().strip() for el in elements) else []
 
 
 def handle_south_carolina_html(data: bytes, metadata: Metadata) -> str:
-    matching_elements = html.fromstring(data).xpath(_BILL)
+    root = html.fromstring(data)
+    matching_elements = root.xpath(_BILL) or _act_page_paragraphs(root)
     # As upstream's helpers: exit non-zero if the page's layout is not the one this reads.
     assert matching_elements, f"no match for {_BILL}"
     for el in matching_elements:

@@ -9,6 +9,16 @@ The fixtures are real, whole pages from scstatehouse.gov (fetched 2026-11-29):
 * H.CR 3003 (2025-2026), the current page: a bill under `<div class="document">`, nothing struck.
 * H 5000 (2025-2026), the March 4, 2026 committee report: the cover sheet and the body in two
   separate divs, `WordSection1` and `WordSection2`, nothing struck.
+
+OPEN-1497 adds three more real pages (fetched 2026-12-10) for the act-page layout the site switches to
+once a bill is enacted (no divs at all, everything a `<p>` under `<body>`):
+
+* H 4709 (2025-2026), signed: Ratified June 29, Approved June 30, 2026.
+* S 136 (2025-2026), vetoed and the veto overridden by both houses.
+* H 3969 (2025-2026), the page as archived 2025-05-08, between ratification and the governor's action
+  (a "TEMPORARY VERSION" note instead of the marker line, and signature lines under the act); the
+  bill was later vetoed and the veto overridden. Taken from the archive, not fetched.
+* S 346 (2025-2026), not enacted: the same session's current page still in the divs layout.
 """
 
 import re
@@ -140,3 +150,137 @@ def test_the_status_block_div_of_the_current_page_is_not_read():
 def test_a_page_without_a_bill_div_is_an_error():
     with pytest.raises(AssertionError):
         handle_south_carolina_html(b"<html><body><p>no bill</p></body></html>", META)
+
+
+# --- OPEN-1497: the act page of an enacted bill -------------------------------------------------
+
+ACT_PAGE_CHROME = CHROME + (
+    "Text matches printed bills",
+    "__________",
+    "Sponsors:",
+    "Summary:",
+)
+
+
+def _act_page(*paragraphs: str, tail: str = "") -> bytes:
+    """A page in the enacted layout: the chrome as bare `<p>`s, the marker line, the act, the rule."""
+    body = "".join(f"<p>{p}</p>" for p in paragraphs)
+    return (
+        "<html><body><center>South Carolina General Assembly</center>"
+        "<p>Download This Bill in Microsoft Word format</p><p>STATUS INFORMATION</p>"
+        "<p>HISTORY OF LEGISLATIVE ACTIONS</p><table><tr><td>chrome row</td></tr></table>"
+        "<p>VERSIONS OF THIS BILL</p><hr>"
+        "<center>(Text matches printed bills.  Document has been reformatted to meet World Wide Web "
+        f"specifications.)</center>{body}<p></p><center>__________</center>{tail}"
+        "<p>This web page was last updated on July 27, 2026 at 3:06 PM</p></body></html>"
+    ).encode()
+
+
+def test_the_act_page_of_a_signed_bill_is_read():
+    # before OPEN-1497 this page raised (no div) and the archive stored raw_text="" with is_error
+    new = handle_south_carolina_html(_read("sc_h4709_enacted_act_page_2026.html"), META)
+    flat = _flat(new)
+    assert len(new) > 6000
+    assert flat.startswith(
+        "(A256, R273, H4709) AN ACT TO AMEND THE SOUTH CAROLINA CODE"
+    )
+    assert (
+        "Be it enacted by the General Assembly of the State of South Carolina:" in flat
+    )
+    assert "(F) As used in this section" in flat
+    assert flat.endswith(
+        "Ratified the 29th day of June, 2026. Approved the 30th day of June, 2026."
+    )
+    assert not any(c in new for c in ACT_PAGE_CHROME)
+
+
+def test_the_act_page_of_a_veto_overridden_bill_is_read():
+    flat = _flat(
+        handle_south_carolina_html(
+            _read("sc_s136_veto_overridden_act_page_2026.html"), META
+        )
+    )
+    assert flat.startswith("(A260, R86, S136) AN ACT TO AMEND")
+    assert "Section 17-1-65. (A) A person may apply for an expungement" in flat
+    assert flat.endswith(
+        "Veto overridden by Senate -- 5/28/25. Veto overridden by House -- 1/14/26."
+    )
+    assert not any(c in flat for c in ACT_PAGE_CHROME)
+
+
+def test_the_page_of_a_ratified_bill_awaiting_the_governor_is_read_up_to_its_signature_lines():
+    new = handle_south_carolina_html(
+        _read("sc_h3969_ratified_unsigned_temporary_2025.html"), META
+    )
+    flat = _flat(new)
+    assert flat.startswith(
+        "(R70, H3969) AN ACT TO PROVIDE FOR THE OPERATION OF PERSONAL DELIVERY"
+    )
+    assert flat.endswith("Ratified the 8th day of May, 2025.")
+    for line in (
+        "TEMPORARY VERSION",
+        "President of the Senate",
+        "Speaker of the House",
+        "Approved the ___",
+    ):
+        assert line not in new
+    assert not any(c in new for c in ACT_PAGE_CHROME)
+
+
+def test_an_unsigned_bills_page_still_reads_from_its_divs():
+    data = _read("sc_s346_unsigned_current_2025.html")
+    new = handle_south_carolina_html(data, META)
+    assert "A bill" in _flat(new)
+    assert not any(c in new for c in CHROME)
+    # a page with the divs is never read from its body paragraphs: its output is the divs' text only
+    assert "This web page was last updated" not in new
+
+
+def test_the_divs_win_when_a_page_has_both_the_divs_and_the_act_marker():
+    data = (
+        b"<html><body><center>(Text matches printed bills.)</center><p>act paragraph</p>"
+        b'<div class="document"><p>div text</p></div></body></html>'
+    )
+    assert handle_south_carolina_html(data, META) == "div text"
+
+
+def test_the_act_ends_at_the_rule_and_nothing_after_it_is_read():
+    data = _act_page(
+        "Be it enacted.",
+        "Approved the 1st day of May, 2026.",
+        tail="<p>after the rule</p>",
+    )
+    assert (
+        _flat(handle_south_carolina_html(data, META))
+        == "Be it enacted. Approved the 1st day of May, 2026."
+    )
+
+
+def test_the_act_ends_at_the_footer_when_there_is_no_rule():
+    data = (
+        b"<html><body><center>(Text matches printed bills.)</center><p>the act</p>"
+        b"<p>This web page was last updated on July 27, 2026</p><p>after</p></body></html>"
+    )
+    assert handle_south_carolina_html(data, META) == "the act"
+
+
+def test_struck_words_are_removed_from_an_act_page_too():
+    data = _act_page(
+        'one <span class="scstrike">two </span><span class="scinsert">three </span>four',
+        "<s>gone</s>kept",
+    )
+    assert _flat(handle_south_carolina_html(data, META)) == "one three four kept"
+
+
+def test_an_act_page_with_no_paragraphs_after_the_marker_is_an_error():
+    with pytest.raises(AssertionError):
+        handle_south_carolina_html(_act_page(), META)
+
+
+def test_a_page_with_body_paragraphs_but_no_marker_is_an_error():
+    # the fallback is for the act page only: any other layout must still fail loudly
+    with pytest.raises(AssertionError):
+        handle_south_carolina_html(
+            b"<html><body><p>STATUS INFORMATION</p><p>some paragraph</p></body></html>",
+            META,
+        )
