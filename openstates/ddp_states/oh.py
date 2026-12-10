@@ -133,3 +133,37 @@ def readers():
     # version with no web page would now come out with no text (a gap) instead of a partly read PDF; none was seen in
     # 350.
     return {"application/pdf": DoNotDownload, "text/html": extract_oh_html}
+
+
+# ── A resolution's adoption comes after its committee's report (OPEN-1452) ──────────────────────────────────────
+#
+# `note_stage` gives "As Adopted by the House" / "... Senate" (chamber passage, 0.0; OPEN-720, the names Michigan has)
+# and "As Reported by the <chamber> <committee> Committee" (chamber passage, 0.25), so in a resolution the committee
+# reports and the chamber then adopts, the adoption sorted BEFORE the report: the opposite of the legislature's own
+# order (the version links run .../00_IN, 01_RS, 02_AS). The stored comparison then ran Adopted -> Reported, and a
+# summary of it would describe the change backwards. Read on the Mac replica (2026-12-10, core d8719e90, all 5,036
+# stored Ohio versions of 2,331 bills): 23 comparisons were Adopted -> Reported in one chamber (HR 13, HR 25, SCR 1,
+# SCR 7, HCR 8, ...), and 10 concurrent resolutions that both chambers' committees report (HCR 7, 13, 20-23, SCR 2, 3,
+# 5, SJR 10) had the two adoptions ahead of both reports (3 of their version-link pairs out of order, 1 after this
+# rule).
+#
+# So for Ohio only, an adoption ranks 0.3: after every 0.25 (reported, passed, re-referred) of its stage, before "As
+# Enrolled" (the next stage). Only the order changes: the note's stage stays chamber passage, so the Stage 3 gate and
+# the lineage are as before. A flat 0.3 for both chambers does not put the origin chamber's adoption ahead of the
+# other chamber's committee report (the 10 resolutions above still have one pair out of order); a chamber-aware rank
+# was tried and made 131 other bills worse, because "As Passed by the <other chamber>" keeps 0.25, so it is not built.
+# Michigan's and Vermont's adoptions are unchanged: they are the shared note_stage's, and this function is read for
+# Ohio alone.
+_ADOPTION_NOTES = frozenset({"as adopted by the house", "as adopted by the senate"})
+_ADOPTION_ORDINAL = 0.3
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Ohio's (stage, ordinal) for `version_ordering.version_sort_key`: an adoption after the reports; None keeps
+    `note_stage`'s."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_CHAMBER_PASSAGE
+
+    if note.lower() in _ADOPTION_NOTES:
+        return (STAGE_CHAMBER_PASSAGE, _ADOPTION_ORDINAL)
+    return None
