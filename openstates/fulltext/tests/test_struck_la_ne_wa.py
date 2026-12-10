@@ -100,6 +100,7 @@ from pathlib import Path
 import fitz  # PyMuPDF
 import pytest
 
+from openstates.ddp_states.ok import extract_ok_pdf
 from openstates.fulltext import CONVERSION_FUNCTIONS
 from openstates.fulltext.al import _struck_runs, handle_alabama_pdf, without_struck_text
 from openstates.fulltext.common import (
@@ -947,7 +948,7 @@ def test_a_rhode_island_page_with_only_underlines_is_read_exactly_as_before():
 
 def test_a_file_pymupdf_cannot_open_is_an_extraction_error():
     # As for Alabama: no quiet fallback that would bring the struck words back.
-    for state in ("ga", "id", "la", "nc", "nd", "ne", "nv", "ri", "wa", "wy"):
+    for state in ("ga", "id", "la", "nc", "nd", "ne", "nv", "ok", "ri", "wa", "wy"):
         with pytest.raises(Exception):
             _pdf(state)(b"%PDF-1.7\n" + b"\x00" * 64, META)
 
@@ -976,6 +977,7 @@ def test_only_these_states_read_pdfs_without_struck_text():
         "nd": extract_sometimes_numbered_pdf,
         "ne": extract_sometimes_numbered_pdf,
         "nv": extract_sometimes_numbered_pdf,
+        "ok": extract_ok_pdf,  # OPEN-1246 (Oklahoma's own reader, ddp_states/ok.py)
         "ri": extract_sometimes_numbered_pdf,  # OPEN-1173
         "wa": extract_line_numbered_pdf,
         "wy": extract_sometimes_numbered_pdf,  # OPEN-927
@@ -988,6 +990,7 @@ def test_only_these_states_read_pdfs_without_struck_text():
     assert set(CONVERSION_FUNCTIONS["nd"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["ne"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["nv"]) == {"application/pdf"}
+    assert set(CONVERSION_FUNCTIONS["ok"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["ri"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["wa"]) == {"text/html", "application/pdf"}
     assert set(CONVERSION_FUNCTIONS["wy"]) == {"application/pdf"}

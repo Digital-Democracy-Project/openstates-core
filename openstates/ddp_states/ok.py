@@ -217,7 +217,11 @@ def extract_ok_pdf(data: bytes, metadata: typing.Any) -> str:
 
 def readers():
     """Oklahoma's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
-    return {"application/pdf": extract_ok_pdf}
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from openstates.fulltext.al import read_without_struck_text
+
+    # OPEN-1246: struck-out words removed by Alabama's reader, see fulltext/al.py.
+    return {"application/pdf": read_without_struck_text(extract_ok_pdf)}
 
 
 # ── Pre-diff text cleaning (OPEN-1245) ───────────────────────────────────────────────────────────────────────────────
