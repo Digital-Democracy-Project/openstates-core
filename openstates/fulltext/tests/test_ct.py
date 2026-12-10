@@ -73,6 +73,9 @@ PUBLIC_ACT = (
     "\n"
     "AN ACT CONCERNING A MADE-UP SUBJECT.\n"
     "\n"
+    "Be it enacted by the Senate and House of Representatives in General\n"
+    "Assembly convened:\n"
+    "\n"
     "   Section 1. Subsection (a) of section 1-1 of the general statutes is\n"
     "repealed and the following is substituted in lieu thereof (Effective from\n"
     "passage):\n"
@@ -159,19 +162,30 @@ def test_a_governors_bill_table_keeps_its_rows_and_continuation_lines_without_t_
     ]
 
 
-def test_a_public_act_is_kept_whole_minus_its_running_title_and_footers():
+def test_a_public_act_starts_at_section_1_and_keeps_the_rest_minus_running_titles_and_footers():
     text = clean_connecticut_pdf_text(PUBLIC_ACT)
     lines = text.split("\n")
-    # page 1 keeps its own title lines (the first page has no running title), nothing of page 2's edges
-    assert lines[0].strip() == "Substitute House Bill No. 100"
-    assert "Public Act No. 26-3" in lines[2]
-    assert sum("Substitute House Bill No. 100" in line for line in lines) == 1
+    # the cover (title lines, the act's number, "AN ACT ...", "Be it enacted ... Assembly convened:") is left out, so
+    # the Act starts where the bill's numbered body does
+    assert lines[0] == "   Section 1. Subsection (a) of section 1-1 of the general statutes is"
+    assert "Public Act No. 26-3" not in text and "AN ACT CONCERNING" not in text
+    assert not any("Substitute House Bill No. 100" in line for line in lines)
     assert not any("2 of 2" in line for line in lines)
     assert "attorney admitted to the bar of this state." in text
     assert "Approved April 27, 2026" in text
     # a line that starts with a number but has no margin gap is a body line and stays as printed
     assert "2026 supplement to the general statutes, a line that starts with a number." in lines
-    assert "   Section 1. Subsection (a) of section 1-1 of the general statutes is" in lines
+
+
+def test_an_unnumbered_document_without_the_cover_end_line_is_kept_whole():
+    text = clean_connecticut_pdf_text("Special Act No. 26-1\n\nSection 1. Words.\n\n")
+    assert text == "Special Act No. 26-1\n\nSection 1. Words."
+
+
+def test_a_special_act_footer_is_dropped_like_a_public_acts():
+    page2 = "                        Senate Bill No. 83\nmore words.\n\nSpecial Act No. 26-1      2 of 2\f"
+    text = clean_connecticut_pdf_text("Cover\nAssembly convened:\nSection 1. Words.\f" + page2)
+    assert text == "Section 1. Words.\nmore words."
 
 
 def test_a_resolution_without_a_back_matter_is_read_to_its_last_line():

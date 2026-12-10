@@ -85,15 +85,23 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 # A numbered document keeps its numbered body lines with the number taken off, and the unnumbered lines inside the body
 # (a table row's continuation); the cover block above the body (committee, sponsors, LCO number) is not text of the
 # law, as upstream's numbered-line readers leave it out. An unnumbered document (a Public Act) is kept whole.
-# Not measured (not among the six): Special Acts, nominations, and a resolution's later versions.
+# Re-measured on 20 PDFs in all (2026-12-10; House and Senate raised bills, committee/Joint Favorable texts up to R03,
+# Governor's Bills with tables, file copies from both chambers, House and Senate resolutions, a Joint Convention
+# resolution, nominations, a Special Act and a Public Act): every numbered one had one running title per page after the
+# first and one footer per page, and its body ended at "This act shall take effect as follows" (the numbered lines after
+# it are fiscal-note tables); a file copy and the committee text of the same bill read to the same text (HB 5002, 61,648
+# characters each). An Act's cover is left out so its text starts where the bill's does; Special Acts have the Public
+# Act's footer. Not measured: the Joint Favorable R02 of a resolution, a Public Act with a table.
 _MARGIN_NUMBER = re.compile(r"\s*(?:T\d{1,4}|\d{1,4})(?:\s{2,}|\s*$)")
 _NUMBERED_RATIO = 0.10  # the shared reader's threshold for "this document numbers its lines"
 _BODY_END = "This act shall take effect as follows"
+_ACT_COVER_END = "Assembly convened:"  # the last line of an Act's cover, as of a bill's, before "Section 1."
+_ACT_COVER_LINES = 12  # a Public Act's cover (title lines, the act's number, "AN ACT ...") is under this many lines
 _PAGE_HEADER = re.compile(
     r"\s*(?:[A-Za-z']+ )+(?:Bill|Resolution) No\. +\d+\s*|\s*s?[HS][BJR]\d+ +File No\. \d+\s*"
 )
 _PAGE_FOOTER = re.compile(
-    r"\s*(?:LCO(?: No\. \d+)?|Public Act No\. \d+-\d+) +\d+ of \d+\s*|\s*s?[HS][BJR]\d+ / File No\. \d+ +\d+\s*"
+    r"\s*(?:LCO(?: No\. \d+)?|(?:Public|Special) Act No\. \d+-\d+) +\d+ of \d+\s*|\s*s?[HS][BJR]\d+ / File No\. \d+ +\d+\s*"
 )
 
 
@@ -116,6 +124,14 @@ def clean_connecticut_pdf_text(text: str) -> str:
     filled_lines = [line for line in lines if line.strip()]
     numbered = [i for i, line in enumerate(lines) if _MARGIN_NUMBER.match(line)]
     if not filled_lines or len(numbered) / len(filled_lines) <= _NUMBERED_RATIO:
+        # an Act (unnumbered): its cover ("Substitute House Bill No. 5044", "Public Act No. 26-3", "AN ACT ...", "Be it
+        # enacted ... Assembly convened:") is left out as a numbered bill's is, so the Act's text starts at "Section 1."
+        # like the bill's last text does (the stored comparison of the two then shows no cover lines as added). Only when
+        # that last cover line is found within the first lines; otherwise the document is kept whole.
+        for line in filled_lines[:_ACT_COVER_LINES]:
+            if line.strip() == _ACT_COVER_END:
+                first = lines.index(line)
+                return "\n".join(lines[first + 1 :]).strip("\n")
         return "\n".join(lines).strip("\n")
 
     end = len(lines)
