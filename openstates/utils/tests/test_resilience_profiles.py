@@ -55,3 +55,35 @@ def test_leginfo_is_not_a_waf_cookie_profile_so_the_manifest_drift_check_is_unaf
     # OPEN-1487: RESILIENCE_PROFILES' keys are compared with the manifest's waf.profile.
     assert profile_for_netloc("leginfo.legislature.ca.gov") is None
     assert "ca" not in RESILIENCE_PROFILES
+
+
+def test_iga_in_gov_browser_profile_matches_the_host_exactly_and_nothing_near_it():
+    # OPEN-1524: same exact-match rule as California's profile
+    p = browser_profile_for_netloc("iga.in.gov")
+    assert p is not None and p.name == "in-iga"
+    for near_miss in (
+        "iga.in.gov.evil.example",
+        "notiga.in.gov",
+        "www.iga.in.gov",
+        "in.gov",
+        "evil-iga.in.gov",
+        "",
+    ):
+        assert browser_profile_for_netloc(near_miss) is None, near_miss
+
+
+def test_iga_in_gov_profile_sends_the_chrome_name_at_20_a_minute():
+    # OPEN-1524: 1,774 documents must fit the archive's 4 hour timeout: at 20/min about 89 minutes
+    p = browser_profile_for_netloc("iga.in.gov")
+    assert p.requests_per_minute == 20
+    assert 1774 / p.requests_per_minute < 4 * 60
+    assert "Chrome/" in p.user_agent and p.user_agent != "Mozilla"
+    assert p.circuit_breaker_max_consecutive_blocks == 3
+
+
+def test_california_profile_is_unchanged_by_the_indiana_one():
+    # OPEN-1524: both profiles share the one Chrome string; California keeps 10/min and its host
+    ca = browser_profile_for_netloc("leginfo.legislature.ca.gov")
+    assert ca.name == "ca-leginfo" and ca.requests_per_minute == 10
+    assert ca.user_agent == browser_profile_for_netloc("iga.in.gov").user_agent
+    assert profile_for_netloc("iga.in.gov") is None

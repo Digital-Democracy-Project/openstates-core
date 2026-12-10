@@ -120,20 +120,40 @@ class BrowserClientProfile:
     circuit_breaker_max_consecutive_blocks: int
 
 
+# One Chrome client name for every browser-client host (OPEN-1524 moved it here from California's entry).
+CHROME_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36"
+)
+
 # leginfo.legislature.ca.gov: the archive's first fetches (run ca-cc77976ed5db, 2026-12-10) were
 # refused with HTTP 403 for about 80 minutes. The client name is the same Chrome string
 # openstates-scrapers' scrapers/ca/events_web.py already sends to leginfo. 10/min and 3 blocks are
 # MI's/FL's precaution, not measured for California; whether the client name is the cause is
 # not proven (the cause could also be the request rate or the Fargate address range).
+#
+# iga.in.gov (OPEN-1524): the archive's plain client name is the single word "Mozilla", and
+# iga.in.gov answers it with HTTP 200 and a small HTML shell instead of the PDF, so the first
+# Indiana archive blocked all 1,774 bill-text documents. The full Chrome string on the same
+# address returned the PDF (measured by hand, 4 requests; no 403/429). Pace 20/min: the 1,774
+# documents then take about 89 minutes and fit the archive's 4 hour timeout with a wide margin
+# (30/min would be about 59 minutes; California's 10/min would be about 3 hours). 20 rather than
+# 30 because only 4 requests were ever measured against this host, so the slower pace is the
+# careful one that still fits. The breaker count is for HTTP 403s, as for California; this host's
+# failure shows as HTML with status 200, which the archive already counts as a blocked document.
 BROWSER_CLIENT_PROFILES: typing.Dict[str, BrowserClientProfile] = {
     "ca-leginfo": BrowserClientProfile(
         name="ca-leginfo",
         netloc="leginfo.legislature.ca.gov",
-        user_agent=(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36"
-        ),
+        user_agent=CHROME_USER_AGENT,
         requests_per_minute=10,
+        circuit_breaker_max_consecutive_blocks=3,
+    ),
+    "in-iga": BrowserClientProfile(
+        name="in-iga",
+        netloc="iga.in.gov",
+        user_agent=CHROME_USER_AGENT,
+        requests_per_minute=20,
         circuit_breaker_max_consecutive_blocks=3,
     ),
 }
