@@ -966,6 +966,8 @@ def test_only_these_states_read_pdfs_without_struck_text():
         for state, funcs in CONVERSION_FUNCTIONS.items()
         if hasattr(funcs.get("application/pdf"), "__wrapped__") and state not in ("or", "mo")
     }
+    # Iowa's (OPEN-1532, test_ia_struck.py) is a function inside ddp_states/ia.py `readers()`, so it is checked by name.
+    assert wrapped.pop("ia").__name__ == "extract_ia_pdf"
     assert wrapped == {
         "az": extract_sometimes_numbered_pdf,  # OPEN-1094 (also wrapped by its added-word marker, off by default)
         "co": extract_sometimes_numbered_pdf,  # OPEN-1043
@@ -984,6 +986,7 @@ def test_only_these_states_read_pdfs_without_struck_text():
     }
     assert CONVERSION_FUNCTIONS["al"]["application/pdf"] is handle_alabama_pdf
     assert set(CONVERSION_FUNCTIONS["ga"]) == {"application/pdf"}
+    assert set(CONVERSION_FUNCTIONS["ia"]) == {"application/pdf", "text/html"}
     assert set(CONVERSION_FUNCTIONS["id"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["la"]) == {"application/pdf"}
     assert set(CONVERSION_FUNCTIONS["nc"]) == {"application/pdf"}

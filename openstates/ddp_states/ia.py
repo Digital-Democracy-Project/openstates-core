@@ -109,6 +109,7 @@ def readers():
     """Iowa's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext import DoNotDownload
+    from openstates.fulltext.al import read_without_struck_text
     from openstates.fulltext.common import extract_sometimes_numbered_pdf
     from openstates.fulltext.utils import pdfdata_to_text, text_after_line_numbers
 
@@ -120,4 +121,5 @@ def readers():
             return extract_sometimes_numbered_pdf(data, metadata).replace(_SOFT_HYPHEN, "")
         return text_after_line_numbers(text)  # what upstream's extract_line_numbered_pdf does
 
-    return {"application/pdf": extract_ia_pdf, "text/html": DoNotDownload}
+    # OPEN-1532: struck-out words removed by Alabama's reader, see fulltext/al.py.
+    return {"application/pdf": read_without_struck_text(extract_ia_pdf), "text/html": DoNotDownload}
