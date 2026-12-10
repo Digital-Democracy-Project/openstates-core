@@ -125,7 +125,15 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
     new_york = {(name, note) for name, note in differing if name == "New York"}
     assert new_york  # a positive control: the other tests name some
     assert all(re.fullmatch(r"[AS]\d+[A-Z]?", note) and note_stage(note)[0] == STAGE_UNKNOWN for _, note in new_york)
-    assert differing - connecticut - new_york == {(TN, "Current Version")} | indiana
+    # New Jersey's reprint names (OPEN-1535): any the sweep reaches must be a "Reprint [<word>] <date> <N>R" that
+    # note_stage left unstaged; test_open1535_nj_versions.py pins every rule
+    new_jersey = {(name, note) for name, note in differing if name == "New Jersey"}
+    assert new_jersey  # a positive control: the other tests name some
+    assert all(
+        re.fullmatch(r"Reprint( [A-Za-z]+)? \d+/\d+/\d+ \d+R", note) and note_stage(note)[0] == STAGE_UNKNOWN
+        for _, note in new_jersey
+    )
+    assert differing - connecticut - new_york - new_jersey == {(TN, "Current Version")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))
