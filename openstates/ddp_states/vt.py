@@ -2,6 +2,17 @@
 Vermont's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
+
+# ── Not a bill version (OPEN-1491) ────────────────────────────────────────────────────────────────────────────────────
+
+# "Act Summary" (ACT<N> Act Summary.pdf, one beside each "As Enacted"; 191 on the Mac replica, 2026-12-10): the Office
+# of Legislative Counsel's summary of the act ("This act summary is provided for the convenience of the public ... It
+# is not intended to aid in the interpretation of legislation"; read for H.2 / Act 4), not the bill's text, so it takes
+# no diff and is no baseline for the next version. The scraper leaves "Opens in a new window" on the end of every note
+# (see note_stage()'s Vermont block), so the pattern allows it. Its stage (just after "As Enacted") is note_stage's.
+PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\Aact summary(?:opens in a new window)?\Z", re.IGNORECASE)
+
 # ── Reader choice (OPEN-1072; adds Vermont's `text/html` entry, which upstream does not have) ────────────────────────
 
 

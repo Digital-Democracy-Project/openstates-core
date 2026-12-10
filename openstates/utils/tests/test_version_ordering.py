@@ -2245,3 +2245,89 @@ def test_west_virginia_enrolled_version_of_a_second_substitute_is_compared_with_
     )
     baseline = {d.id: (b.id if b else None) for d, b in result["baselines"]}
     assert baseline == {1: None, 3: 1, 2: 3, 4: 2}
+
+
+# --- OPEN-1491: Vermont's version names ---
+# The real stored notes (Mac replica, 2026-12-10), each with the scraper's "Opens in a new window" glued on, on the end or
+# inside the closing parenthesis. 1,163 of Vermont's 4,094 versions had no stage before the rule.
+VT_NEW_WINDOW = "Opens in a new window"
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        (f"As Adopted By the House (Official{VT_NEW_WINDOW})", (STAGE_CHAMBER_PASSAGE, 0.0)),  # 316
+        (f"As Adopted By the Senate (Official{VT_NEW_WINDOW})", (STAGE_CHAMBER_PASSAGE, 0.0)),  # 88
+        (f"As Adopted{VT_NEW_WINDOW}", (STAGE_FINAL_PASSAGE, 0.0)),  # 377
+        (f"As Enacted{VT_NEW_WINDOW}", (STAGE_ENACTED, 0.0)),  # 191
+        (f"Act Summary{VT_NEW_WINDOW}", (STAGE_ENACTED, 0.5)),  # 191
+        # still matched when the scraper stops adding the link text
+        ("As Adopted By the House (Official)", (STAGE_CHAMBER_PASSAGE, 0.0)),
+        ("As Adopted", (STAGE_FINAL_PASSAGE, 0.0)),
+        ("As Enacted", (STAGE_ENACTED, 0.0)),
+        ("Act Summary", (STAGE_ENACTED, 0.5)),
+    ],
+)
+def test_note_stage_vermont_names(note, expected):
+    assert note_stage(note) == expected
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        f"As Introduced{VT_NEW_WINDOW}",
+        f"As Passed By the House (Official{VT_NEW_WINDOW})",
+        f"As Passed by Both House and Senate (Unofficial{VT_NEW_WINDOW})",
+        f"Senate Proposal of Amendment (Official{VT_NEW_WINDOW})",
+        f"House Proposal of Amendment (Unofficial{VT_NEW_WINDOW})",
+    ],
+)
+def test_note_stage_vermont_names_already_staged_keep_their_stage(note):
+    assert note_stage(note)[0] in (STAGE_INTRODUCED, STAGE_AMENDMENT, STAGE_CHAMBER_PASSAGE)
+    assert note_stage(note) == note_stage(note.replace(VT_NEW_WINDOW, ""))
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "As Adopted By the Houses", "As Adopted By the House (Draft)", "As Adopted By Both", "As Adopted Text",
+        "As Adopted and Enacted", "As Enacted Text", "As Enactedd", "Act Summaries", "Act Summary 2", "Summary",
+        "Opens in a new window", "As Adopted Opens in a new window Again", "",
+    ],
+)
+def test_note_stage_vermont_rule_does_not_widen(note):
+    assert note_stage(note)[0] == STAGE_UNKNOWN
+
+
+def test_vermont_resolution_and_act_order_in_either_storage_order():
+    """A concurrent resolution runs Introduced, the origin chamber's adoption, As Adopted; an act ends As Enacted.
+    (The other Vermont passage names already have their stages and ties, e.g. "Proposal of Amendment" ranks before
+    "As Passed By ...": not part of this change.)"""
+    resolution = [
+        f"As Introduced{VT_NEW_WINDOW}",
+        f"As Adopted By the House (Official{VT_NEW_WINDOW})",
+        f"As Adopted{VT_NEW_WINDOW}",
+    ]
+    act = [
+        f"As Introduced{VT_NEW_WINDOW}",
+        f"As Passed By the House (Official{VT_NEW_WINDOW})",
+        f"As Enacted{VT_NEW_WINDOW}",
+        f"Act Summary{VT_NEW_WINDOW}",
+    ]
+    for bill in (resolution, act):
+        for stored in (bill, bill[::-1]):
+            ranked = sorted(stored, key=lambda n: version_sort_key(n, "", [], "house", "Vermont"))
+            assert ranked == bill
+
+
+def test_vermont_act_summary_is_not_a_bill_version_but_the_act_is():
+    assert is_procedural_document("Vermont", f"Act Summary{VT_NEW_WINDOW}") is True
+    assert is_bill_version("Vermont", f"Act Summary{VT_NEW_WINDOW}") is False
+    assert is_bill_version("Vermont", "Act Summary") is False
+    for note in (
+        f"As Enacted{VT_NEW_WINDOW}", f"As Adopted{VT_NEW_WINDOW}", f"As Introduced{VT_NEW_WINDOW}",
+        f"As Adopted By the House (Official{VT_NEW_WINDOW})",
+    ):
+        assert is_bill_version("Vermont", note) is True
+    # Vermont's rule is Vermont's: another state's note of that name is still a version
+    assert is_bill_version("Ohio", "Act Summary") is True
