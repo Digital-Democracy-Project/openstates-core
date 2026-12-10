@@ -1049,7 +1049,17 @@ _PROCEDURAL_DOCUMENT_NOTES: dict[str, frozenset] = state_values_by_name("PROCEDU
 _PROCEDURAL_DOCUMENT_NOTE_PATTERNS: dict[str, "re.Pattern"] = state_values_by_name("PROCEDURAL_DOCUMENT_NOTE_PATTERN")
 
 
-def is_procedural_document(jurisdiction_name: str, note: str) -> bool:
+# OPEN-1533: a note that is not a version when the SAME bill also has the other named version (Iowa's governor's signed copy
+# beside "Enrolled with Governor's Action"). Per-state entry in openstates/ddp_states/<st>.py (`NOT_A_VERSION_WHEN_SIBLING`):
+# {note: the sibling note that makes it not a version}.
+_NOT_A_VERSION_WHEN_SIBLING = state_values_by_name("NOT_A_VERSION_WHEN_SIBLING")
+
+
+def is_procedural_document(
+    jurisdiction_name: str,
+    note: str,
+    sibling_notes: typing.Optional[typing.Iterable[str]] = None,
+) -> bool:
     """
     True if `note` (for `jurisdiction_name`) is a known short procedural document rather than
     a full bill text, per the real-data audit above (or, for Utah's redline comparisons, a
@@ -1070,8 +1080,15 @@ def is_procedural_document(jurisdiction_name: str, note: str) -> bool:
     `jurisdiction_name` is matched exactly against `Jurisdiction.name` (e.g. "Virginia"), the
     same value `archive_bill_versions`/`recomputed_diffs_for_documents` already read and pass
     to `apply_prediff_cleaning` -- no new lookup needed at any call site.
+
+    OPEN-1533: `sibling_notes`, the notes of every version of the same bill, lets a state name a paper that is not a
+    version only when the bill also has a given other one (`_NOT_A_VERSION_WHEN_SIBLING`). A caller with no siblings
+    keeps the note-only answer.
     """
     if note in _PROCEDURAL_DOCUMENT_NOTES.get(jurisdiction_name, ()):
+        return True
+    sibling = _NOT_A_VERSION_WHEN_SIBLING.get(jurisdiction_name, {}).get(note)
+    if sibling is not None and sibling_notes is not None and sibling in sibling_notes:
         return True
     pattern = _PROCEDURAL_DOCUMENT_NOTE_PATTERNS.get(jurisdiction_name)
     if pattern is not None and pattern.match(note):
@@ -1127,6 +1144,7 @@ def is_bill_version(
     note: str,
     bill_title: typing.Optional[str] = None,
     raw_text: typing.Optional[str] = None,
+    sibling_notes: typing.Optional[typing.Iterable[str]] = None,
 ) -> bool:
     """
     The value the archiver stores in `BillVersionDocument.is_bill_version` (OPEN-492): False for a
@@ -1142,8 +1160,10 @@ def is_bill_version(
 
     OPEN-564: for a state in `_AMENDMENT_TEXT_OPENING` the document's own text is checked too
     (`is_amendment_text`); a caller with no text keeps the answer from the note and title.
+
+    OPEN-1533: `sibling_notes` (the notes of the bill's versions) is passed on to `is_procedural_document`.
     """
-    if is_procedural_document(jurisdiction_name, note):
+    if is_procedural_document(jurisdiction_name, note, sibling_notes):
         return False
     if is_amendment_text(jurisdiction_name, raw_text):
         return False
