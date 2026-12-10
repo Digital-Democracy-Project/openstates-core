@@ -44,7 +44,7 @@ from ..utils.cookie_provider import (
 from ..utils.resilience_profiles import browser_profile_for_netloc, profile_for_netloc
 from ..utils.tls import VerifyingScraper
 from ..utils.waf_circuit_breaker import raise_if_waf_block_threshold_reached
-from ..utils.version_ordering import (
+from ..utils.version_ordering import (  # noqa: F401 (OPEN-1519: _STAGE_UNKNOWN, _note_stage: tests import them from here)
     LINEAGE_EXCLUDED_STAGES as _LINEAGE_EXCLUDED_STAGES,
     STAGE_UNKNOWN as _STAGE_UNKNOWN,
     NON_BILL_AMENDMENT as _NON_BILL_AMENDMENT,
@@ -1247,8 +1247,14 @@ def archive_bill_versions(
         # a numbered "House Amendment N" excerpt in Utah) gets the same treatment as an
         # unrecognized stage -- see is_procedural_document()'s own docstring for why this
         # can't be folded into note_stage() itself.
+        #
+        # OPEN-1519: the stage is `version_stage` (a state's own name rules), the same function and the same
+        # excluded set as `recomputed_diffs_for_documents` below, so a Connecticut or Indiana version named by its
+        # state's rule is in the lineage here too, and Tennessee's "Current Version" stays out of it. The page text
+        # is not known yet at this point (it is fetched below), so the text-reading rule (`document_rank`) is not
+        # applied here; the recompute applies it.
         is_unknown_position = (
-            _note_stage(version.note)[0] == _STAGE_UNKNOWN
+            _version_stage(jurisdiction_name, version.note)[0] in _LINEAGE_EXCLUDED_STAGES
             or _is_procedural_document(jurisdiction_name, version.note)
         )
         this_version_texts: dict[str, str] = {}
