@@ -540,7 +540,41 @@ def note_stage(note: str) -> tuple:
     if lowered in ("joint resolution text", "resolution text"):
         return (STAGE_INTRODUCED, 0.0)
 
+    # OPEN-1491: Vermont's version names the rules above do not know. 1,163 of Vermont's 4,094 versions had no stage
+    # (28.4%, over the Stage 3 ceiling of 5.5%; Mac replica, 2026-12-10). Every Vermont note carries the hidden link
+    # text "Opens in a new window", glued on by the scraper (scrapers/vt/bills.py, text_content()); it is cut before
+    # the names are compared (and the names still match once the scraper stops adding it). Read from the legislature's
+    # own texts and the bills' actions (see openstates/ddp_states/vt.py):
+    #   "As Adopted By the House (Official)" (316) / "... Senate (Official)" (88): a resolution as its origin chamber
+    #   adopted it (HR, SR, and the first adoption of an HCR / SCR / JRH / JRS), chamber passage as Michigan's "As
+    #   Adopted by the House" (OPEN-720), which it only differs from by the "(Official)" the scraper adds.
+    #   "As Adopted" (377): the resolution as both chambers adopted it (all 377 bills have an "adopted in concurrence" /
+    #   "House message: House adopted in concurrence" action; 364 have the origin chamber's adoption text beside it,
+    #   373 an "As Introduced"). It comes after the origin chamber's adoption, so final passage.
+    #   "As Enacted" (191): the act (ACT<N> As Enacted.pdf, "No. 4. An act relating to ..."), enacted as Michigan's
+    #   "Local Act".
+    #   "Act Summary" (191, one beside each "As Enacted"): the Legislative Counsel's summary of the act, not bill text
+    #   (vt.py's PROCEDURAL_DOCUMENT_NOTE_PATTERN), ranked just after the act only so it does not count as a version
+    #   with no stage, as Alabama's floor-motion papers do.
+    # Last for the same reason as the blocks above, and exact names: only Vermont has them with these endings (every
+    # distinct stored note in every jurisdiction on the Mac replica, 2026-12-10: Michigan's and Ohio's "As Adopted by
+    # the House" / "... Senate" have the same stage already; no other state has "As Adopted", "As Enacted" or a summary).
+    vt_name = _VT_NEW_WINDOW_SUFFIX.sub("", lowered)
+    if re.fullmatch(r"as adopted by the (?:house|senate)(?: \(official\))?", vt_name):
+        return (STAGE_CHAMBER_PASSAGE, 0.0)
+    if vt_name == "as adopted":
+        return (STAGE_FINAL_PASSAGE, 0.0)
+    if vt_name == "as enacted":
+        return (STAGE_ENACTED, 0.0)
+    if vt_name == "act summary":
+        return (STAGE_ENACTED, 0.5)
+
     return (STAGE_UNKNOWN, 0.0)
+
+
+# OPEN-1491: the link text Vermont's scraper leaves in every version note, on the end ("As EnactedOpens in a new window")
+# or inside the closing parenthesis ("As Adopted By the House (OfficialOpens in a new window)"); see note_stage().
+_VT_NEW_WINDOW_SUFFIX = re.compile(r"\s*opens in a new window(?=\)?\Z)")
 
 
 # OPEN-368: Arizona's committee / floor-action documents ("HOUSE - <committee>", "SENATE - <name>
