@@ -62,6 +62,7 @@ from ..utils.version_ordering import (
 )
 from openstates.exceptions import ScrapeError
 from openstates.ddp_states import apply_action_rules, state_rule_for_name, state_values_by_name
+from openstates.ddp_states.ca import stored_text_key, stored_text_version_id
 
 # OPEN-554: the per-state cleaners moved to openstates/ddp_states/<st>.py; their old names stay importable from here.
 from openstates.ddp_states.al import _clean_al_text  # noqa: F401
@@ -112,6 +113,7 @@ def get_raw_dir() -> Path:
 MIMETYPES = {
     "application/pdf": "pdf",
     "text/html": "html",
+    "text/xml": "xml",  # OPEN-1496: California's bill XML
     "application/msword": "doc",
     "application/rtf": "rtf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
@@ -305,6 +307,18 @@ def _browser_client_fetch(profile, url: str) -> bytes:
     return content
 
 
+def _read_stored_text(version_id: str) -> bytes:
+    """OPEN-1496: a California bill version's XML, as the scraper stored it in the memory store (the bucket and prefix
+    the archive task already has: MEMORY_BUCKET, MEMORY_PREFIX). Raises when the store is not configured or the object
+    is not there; the caller counts that as one fetch error. Never a request to a legislature site."""
+    bucket = os.environ.get("MEMORY_BUCKET")
+    prefix = os.environ.get("MEMORY_PREFIX")
+    if not bucket or not prefix:
+        raise RuntimeError("MEMORY_BUCKET and MEMORY_PREFIX are needed to read California's stored bill text")
+    key = stored_text_key(prefix, version_id)
+    return _get_s3_client().get_object(Bucket=bucket, Key=key)["Body"].read()
+
+
 def _fetch_bytes(url: str) -> bytes:
     """
     GET url via the module-level `scraper` and return its content.
@@ -318,6 +332,10 @@ def _fetch_bytes(url: str) -> bytes:
     run-archive.sh actually calls) and not the older download()/update_bill() paths used by the
     separate `sample`/`update` commands -- out of scope for this ticket, not an oversight.
     """
+    stored_version_id = stored_text_version_id(url)  # OPEN-1496: California's text is read from the store, not fetched
+    if stored_version_id is not None:
+        return _read_stored_text(stored_version_id)
+
     profile = profile_for_netloc(urlparse(url).netloc)
     if profile is not None:
         profile_scraper = _scraper_for_profile(profile)
