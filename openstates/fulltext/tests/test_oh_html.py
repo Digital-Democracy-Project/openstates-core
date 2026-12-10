@@ -152,6 +152,49 @@ def test_empty_paragraphs_and_non_breaking_spaces_are_cleaned():
     assert text == "One two\nThree four"
 
 
+# OPEN-1298: three page shapes that came out empty. The snippets are written by hand from the structure of the saved pages
+# (the 13 "As Enrolled" pages of simple resolutions, 8 resolution pages with "136<sup>th</sup>", HB 96 As Reported by the
+# House Finance Committee), not copied from them.
+def test_a_superscript_is_formatting_and_its_letters_stay():
+    text = _extract(
+        _page('<p align="center"><font size="2">(136<sup><font>th</font></sup> General Assembly)</font></p><p>Text</p>')
+    )
+    assert text == "(136th General Assembly)\nText"
+
+
+def test_the_empty_page_header_container_is_skipped():
+    header = '<div title="header"><p lang="zxx"><br/>\n\n\t</p></div>'
+    text = _extract(_page(header + "<p>(136th General Assembly)</p><p>A resolution</p>"))
+    assert text == "(136th General Assembly)\nA resolution"
+
+
+def test_a_page_header_with_words_in_it_raises():
+    with pytest.raises(AssertionError, match="page header"):
+        _extract(_page('<div title="header"><p>Running title</p></div><p>Text</p>'))
+
+
+def test_a_div_that_is_not_the_empty_page_header_is_still_not_read():
+    with pytest.raises(AssertionError):
+        _extract(_page('<p>Text</p><div title="footer"><p>x</p></div>'))
+    with pytest.raises(AssertionError):  # a div inside the header holds more than the header
+        _extract(_page('<div title="header"><div><p></p></div></div><p>Text</p>'))
+
+
+def test_html_comments_are_left_out_wherever_they_sit():
+    text = _extract(
+        _page(
+            "<!-- drafter note at the top --><p>Kept <!-- note inside a paragraph -->words "
+            "<!-- another -->here</p><!-- between paragraphs --><p>Second</p>"
+        )
+    )
+    assert text == "Kept words here\nSecond"
+
+
+def test_text_after_a_comment_between_paragraphs_still_raises():
+    with pytest.raises(AssertionError):
+        _extract(_page("<p>Text</p><!-- note -->stray text<p>More</p>"))
+
+
 @pytest.mark.parametrize(
     "page",
     [

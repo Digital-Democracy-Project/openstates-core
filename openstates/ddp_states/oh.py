@@ -41,10 +41,20 @@ import typing
 #   `<del>` or `<ins>` that would mark change differently, a `<caption>`, `<thead>`, `<tbody>`, `<th>`, a link, an
 #   image) is a page this was not measured on, and it raises rather than keep struck words or drop a table's part.
 #
+# * OPEN-1298 (Mac replica and the saved pages, 2026-12-10): 22 of the 5,058 Ohio pages came out empty because they hold
+#   three more things, all of them layout and none of them bill text. (1) `<sup>` on 8 resolution pages (SR 454, SCR 10,
+#   HCR 6: the "th" of "136th General Assembly" on the first lines); it is formatting, like `<b>`. (2) A header container,
+#   `<div title="header">`, the first child of the body on all 13 "As Enrolled" pages of simple resolutions (HR 13, 60, 87,
+#   101, 139, 147, 227, 243, 304, SR 21, 22, 68, 271): LibreOffice's export of the Word page header, which holds one empty
+#   paragraph. It is skipped, and only when it is that container and holds no text (a header with words in it raises
+#   instead of being dropped). (3) HTML comments, 3 in HB 96's "As Reported by the House Finance Committee" (the
+#   drafters' notes, "Only reason I'm retaining this section ..."): not text of the bill, left out. Before this, each of
+#   the 22 failed the check below and was stored as an error with no text.
+#
 # A page whose body holds anything but those, or that gives no text, is a layout this does not read: it raises, so the
 # archive step fails loudly (as upstream's element helpers do) rather than store something else as the bill.
 _BODY = "//body"
-_KNOWN = {"p", "table", "tr", "td", "col", "b", "u", "strike", "i", "font", "span", "br"}
+_KNOWN = {"p", "table", "tr", "td", "col", "b", "u", "strike", "i", "font", "span", "br", "sup"}
 _LETTERS = list(string.ascii_uppercase)
 
 
@@ -83,7 +93,7 @@ def _table_rows(table: typing.Any) -> typing.List[typing.List[typing.Any]]:
 def readers():
     """Ohio's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
-    from lxml import html
+    from lxml import etree, html
 
     from openstates.fulltext import DoNotDownload
 
@@ -93,11 +103,20 @@ def readers():
         assert len(bodies) == 1, f"{len(bodies)} matches for {_BODY}"
         [body] = bodies
         assert not (body.text or "").strip(), "text directly in the page body"
-        unknown = {el.tag for el in body.iterdescendants() if el.tag not in _KNOWN}
+        headers = [c for c in body if c.tag == "div" and c.get("title") == "header"]
+        for header in headers:
+            assert not header.text_content().strip(), "text in the page header"
+        unknown = {
+            el.tag
+            for el in body.iterdescendants()
+            if el.tag is not etree.Comment and el not in headers and el.tag not in _KNOWN
+        }
         assert not unknown, f"elements this was not measured on: {sorted(map(str, unknown))}"
         lines: typing.List[str] = []
         for child in body:
-            if child.tag == "p":
+            if child.tag is etree.Comment or child in headers:
+                pass
+            elif child.tag == "p":
                 lines += _lines([_words_of(child)])
             elif child.tag == "table":
                 for row in _table_rows(child):
