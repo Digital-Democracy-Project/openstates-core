@@ -3033,6 +3033,41 @@ class TestFetchBytesBrowserClientProfileOPEN1487:
         assert fake.requests_per_minute == 10
         assert fake.retry_attempts == 0
 
+    IGA = "https://iga.in.gov/pdf-documents/124/2026/house/bills/HB1001/HB1001.01.INTR.pdf"
+
+    def test_iga_in_gov_gets_browser_client_name_and_20_a_minute_not_the_plain_scraper(self):
+        # OPEN-1524
+        from openstates.cli.text_extract import _fetch_bytes
+
+        patch_cls, fake = self._fake_session()
+        fake.request.return_value = mock.Mock(content=b"%PDF")
+        with patch_cls, mock.patch("openstates.cli.text_extract.scraper") as plain:
+            assert _fetch_bytes(self.IGA) == b"%PDF"
+            assert _fetch_bytes("https://IGA.in.gov:443/x.pdf") == b"%PDF"
+        plain.request.assert_not_called()
+        assert "Chrome/" in fake.user_agent and fake.user_agent != "Mozilla"
+        assert fake.requests_per_minute == 20
+        assert fake.retry_attempts == 0
+
+    def test_near_miss_iga_hosts_and_california_are_unchanged(self):
+        # OPEN-1524: near-miss hosts use the plain client; California still gets 10/min
+        from openstates.cli.text_extract import _fetch_bytes
+
+        with mock.patch("openstates.cli.text_extract.scraper") as plain, mock.patch(
+            "openstates.cli.text_extract.VerifyingScraper"
+        ) as made:
+            plain.request.return_value = mock.Mock(content=b"x")
+            _fetch_bytes("https://iga.in.gov.evil.example/a.pdf")
+            _fetch_bytes("https://notiga.in.gov/a.pdf")
+        assert plain.request.call_count == 2
+        made.assert_not_called()
+
+        patch_cls, fake = self._fake_session()
+        fake.request.return_value = mock.Mock(content=b"ok")
+        with patch_cls:
+            _fetch_bytes(self.LEGINFO)
+        assert fake.requests_per_minute == 10
+
     def test_another_host_still_uses_the_plain_client(self):
         from openstates.cli.text_extract import _fetch_bytes
 
