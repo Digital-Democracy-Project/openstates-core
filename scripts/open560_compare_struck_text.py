@@ -37,6 +37,10 @@ characters taken out. Per state it reports:
 * a histogram of the line-height position of the rules that removed characters;
 * errors from either reader, and the time both readers take on the largest file.
 
+Iowa (OPEN-1532): five "Enrolled with Governor's Action" papers report a print "gain" that is only pdftotext
+placing the margin line numbers in another order once the struck lines are gone (no character is added, the stored
+text gains nothing), so `ia` exits 1 on them; read the examples list.
+
 Exit status 1 when any document's print gains, or its stored text gains without that
 explanation.
 """
@@ -251,7 +255,7 @@ def compare_one(args: tuple) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("state", choices=["ga", "id", "la", "nc", "nd", "ne", "nv", "ok", "ri", "wa", "wy"])
+    parser.add_argument("state", choices=["ia", "ga", "id", "la", "nc", "nd", "ne", "nv", "ok", "ri", "wa", "wy"])
     parser.add_argument(
         "--root",
         default=os.environ.get("ARCHIVE_ROOT_DIR", "/Volumes/DDP-HOT/bills/raw"),

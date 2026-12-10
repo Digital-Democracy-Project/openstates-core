@@ -34,6 +34,18 @@ AMENDMENT_TEXT_OPENING = re.compile(
 )
 
 
+# OPEN-1533: the governor's signed copy ("Signed Enrolled Bill (PDF)": his transmittal letter, then the enrolled bill) and
+# "Enrolled with Governor's Action" (the bill text alone) are the same enrolled bill extracted twice. Version chains run
+# Introduced, Signed, Enrolled with Governor's Action, so the last comparison read "the whole letter deleted" (SF 2467,
+# 2026: Signed 3,848 characters, the other 611, the Signed to Enrolled-with-Governor's-Action diff -109/+11 lines, all
+# the letter). Read on the Mac replica (2026-12-10): both papers are versions on 370 bills (372 Signed papers, 377 of the
+# other); 344 of the 372 Signed papers open with the letter; only 2 bills have a Signed paper without the other, 7 the
+# reverse. So the Signed paper is not a version when its bill also has the other one, and stays a version when it is the
+# bill's only enrolled text. By version name only: a paper named as the key is not a version when a version named as its
+# value is on the same bill (`version_ordering.is_procedural_document`, `sibling_notes`).
+NOT_A_VERSION_WHEN_SIBLING = {"Signed Enrolled Bill (PDF)": "Enrolled with Governor's Action"}
+
+
 # ── Reader choice (OPEN-913; replaces upstream's entry in openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS) ────
 
 
@@ -109,6 +121,7 @@ def readers():
     """Iowa's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext import DoNotDownload
+    from openstates.fulltext.al import read_without_struck_text
     from openstates.fulltext.common import extract_sometimes_numbered_pdf
     from openstates.fulltext.utils import pdfdata_to_text, text_after_line_numbers
 
@@ -120,4 +133,5 @@ def readers():
             return extract_sometimes_numbered_pdf(data, metadata).replace(_SOFT_HYPHEN, "")
         return text_after_line_numbers(text)  # what upstream's extract_line_numbered_pdf does
 
-    return {"application/pdf": extract_ia_pdf, "text/html": DoNotDownload}
+    # OPEN-1532: struck-out words removed by Alabama's reader, see fulltext/al.py.
+    return {"application/pdf": read_without_struck_text(extract_ia_pdf), "text/html": DoNotDownload}

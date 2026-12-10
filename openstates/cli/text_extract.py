@@ -1241,6 +1241,7 @@ def archive_bill_versions(
             jurisdiction_name,
         ),
     )
+    sibling_notes = {v.note for v in ordered_versions}  # OPEN-1533
     for version in ordered_versions:
         # OPEN-224: a short procedural document (e.g. Virginia's "Governor's Recommendation",
         # a numbered "House Amendment N" excerpt in Utah) gets the same treatment as an
@@ -1254,7 +1255,7 @@ def archive_bill_versions(
         # applied here; the recompute applies it.
         is_unknown_position = (
             _version_stage(jurisdiction_name, version.note)[0] in _LINEAGE_EXCLUDED_STAGES
-            or _is_procedural_document(jurisdiction_name, version.note)
+            or _is_procedural_document(jurisdiction_name, version.note, sibling_notes)
         )
         this_version_texts: dict[str, str] = {}
         this_version_ids: dict[str, int] = {}  # OPEN-539: the row behind each text above
@@ -1514,7 +1515,11 @@ def archive_bill_versions(
                         # OPEN-498: some states also need the bill's title (see is_bill_version).
                         # OPEN-564: and the document's own text.
                         is_bill_version=_is_bill_version(
-                            jurisdiction_name, version.note, bill.title, raw_text
+                            jurisdiction_name,
+                            version.note,
+                            bill.title,
+                            raw_text,
+                            sibling_notes,
                         ),
                         archive_location=archive_location,
                         archived_at=archived_at,
@@ -2155,6 +2160,7 @@ def recomputed_diffs_for_documents(
         ),
     )
 
+    sibling_notes = {k[0] for k in groups}  # OPEN-1533
     unchanged = []
     changed = []
     # OPEN-211: one baseline PER MEDIA TYPE, not one shared baseline for the whole version.
@@ -2179,7 +2185,7 @@ def recomputed_diffs_for_documents(
         # OPEN-224: parity with archive_bill_versions() above -- same helper, same inputs.
         is_unknown_position = (
             _version_stage(jurisdiction_name, note, texts[(note, date)])[0] in _LINEAGE_EXCLUDED_STAGES
-            or _is_procedural_document(jurisdiction_name, note)
+            or _is_procedural_document(jurisdiction_name, note, sibling_notes)
             or (current_versions is not None and (note, date) not in current_versions)
         )
         group_texts: dict[str, str] = {}
@@ -2759,6 +2765,9 @@ def recompute_diff_order(
                     change_list.flush()
                     change_count += len(rows)
             jurisdiction_name = bill.legislative_session.jurisdiction.name
+            sibling_notes = {  # OPEN-1533
+                d.version_note for d in result["unchanged"] + [c for c, _ in result["changed"]]
+            }
             fields_by_doc: dict[int, tuple] = {}
             for doc, new_diff in result["changed"]:
                 if new_diff is None:
@@ -2777,7 +2786,11 @@ def recompute_diff_order(
                         fields_by_doc.setdefault(doc.id, (doc, set()))[1].add("diff_baseline_id")
             for doc in result["unchanged"] + [d for d, _ in result["changed"]]:
                 want = _is_bill_version(
-                    jurisdiction_name, doc.version_note, bill.title, doc.raw_text
+                    jurisdiction_name,
+                    doc.version_note,
+                    bill.title,
+                    doc.raw_text,
+                    sibling_notes,
                 )
                 if not want:
                     flag_not_a_version += 1
