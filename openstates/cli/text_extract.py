@@ -58,7 +58,6 @@ from ..utils.version_ordering import (  # noqa: F401 (OPEN-1519: _STAGE_UNKNOWN,
     origin_chamber as _origin_chamber,
     version_sort_key as _version_sort_key,
     version_stage as _version_stage,
-    _DATE_ORDERED_JURISDICTIONS,
 )
 from openstates.exceptions import ScrapeError
 from openstates.ddp_states import apply_action_rules, state_rule_for_name, state_values_by_name
@@ -1520,6 +1519,9 @@ def archive_bill_versions(
                         archive_location=archive_location,
                         archived_at=archived_at,
                     )
+                    # OPEN-1534: the rows this one supersedes (same file under a note or date that is no longer a
+                    # version of the bill) leave in the same transaction.
+                    _remove_superseded_documents(created)
                 counters["archived"] += 1
                 if not is_error and _has_text(raw_text) and not is_amendment:
                     this_version_texts[media_type] = raw_text
@@ -2055,14 +2057,42 @@ def recompute_bill_diff_order(bill: typing.Any, wordwise: typing.Optional[bool] 
     )
 
 
-def _current_version_keys(bill: typing.Any) -> typing.Optional[set]:
-    """OPEN-569: the (note, date) of each of the bill's versions now, the natural key its stored documents carry, for
-    a state whose versions the scraper dates (Alabama); None elsewhere. Alabama's re-scrape re-dates every version and
-    turns its never-adopted substitutes into documents, so its stored copies under the old (note, date) must leave the
-    lineage. Elsewhere nothing changes: on the Mac replica (2026-11-16) only Arizona (30) and Michigan (26) have stored
-    documents that match no current version, and a recompute of those states keeps treating them as before."""
-    if bill.legislative_session.jurisdiction.name not in _DATE_ORDERED_JURISDICTIONS:
-        return None
+def _remove_superseded_documents(created: typing.Any) -> int:
+    """
+    OPEN-1534: remove the saved documents that the row just written supersedes, and return how many went. The archive
+    keys a document on (bill, note, date, address), so a version renamed or re-dated by the scraper is saved again
+    and the old row stays behind (Vermont 2026-12-10: 4,094 addresses under two notes after OPEN-1493; the same left
+    over in Hawaii, Arizona, Michigan). The plan is `_stale_document_plan`'s, so its rules hold: a stale row goes only
+    when it is the same file (same address and `sha256_hash`) as `created`, a current copy; a stale row whose text
+    differs is the last copy of that text and stays. A comparison taken against a removed row is cleared (a recompute
+    restamps it). Call it inside the transaction that wrote `created`.
+    """
+    from openstates.data.models import Bill, BillVersionDocument
+
+    _, removals, _ = _stale_document_plan(Bill.objects.filter(pk=created.bill_id))
+    gone = [
+        row["id"]
+        for row, _copy in removals
+        if row["source_url"] == created.source_url
+        and row["sha256_hash"] == created.sha256_hash
+        and row["id"] != created.id
+    ]
+    if gone:
+        BillVersionDocument.objects.filter(diff_baseline_id__in=gone).update(
+            diff_baseline_id=None
+        )
+        BillVersionDocument.objects.filter(id__in=gone).delete()
+    return len(gone)
+
+
+def _current_version_keys(bill: typing.Any) -> set:
+    """The (note, date) of each of the bill's versions now, the natural key its stored documents carry.
+    OPEN-569: Alabama's re-scrape re-dates every version and turns its never-adopted substitutes into documents, so
+    its stored copies under the old (note, date) must leave the lineage. OPEN-1534: the same for every state. A
+    rename (Vermont, OPEN-1493), a re-date or a dropped version leaves a stored copy under the old key, and
+    `archive_bill_versions` walks only the current versions, so the recompute must too; on the Mac replica
+    (2026-12-10) such copies are in Hawaii, Vermont, Mississippi, Maryland, Alabama, Arizona, Michigan, Nevada, Iowa
+    and Massachusetts."""
     return set(bill.versions.values_list("note", "date"))
 
 

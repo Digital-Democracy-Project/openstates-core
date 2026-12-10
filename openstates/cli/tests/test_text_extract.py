@@ -538,6 +538,8 @@ class TestRecomputeDiffOrder:
         # Simulate the pre-fix bug's output directly: Enrolled archived first (wrongly
         # null, nothing to diff against yet), Introduced archived second and wrongly
         # diffed against Enrolled's (later) text.
+        for note in ("Enrolled", "Introduced"):  # OPEN-1534: the documents are of current versions
+            bill.versions.create(note=note, date="")
         enrolled = BillVersionDocument.objects.create(
             bill=bill,
             version_note="Enrolled",
@@ -574,6 +576,8 @@ class TestRecomputeDiffOrder:
         from click.testing import CliRunner
 
         bill = _make_bill()
+        for note in ("Enrolled", "Introduced"):  # OPEN-1534: the documents are of current versions
+            bill.versions.create(note=note, date="")
         BillVersionDocument.objects.create(
             bill=bill,
             version_note="Enrolled",
