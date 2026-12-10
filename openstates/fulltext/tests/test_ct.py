@@ -396,3 +396,9 @@ def test_a_vote_line_not_followed_by_the_fiscal_note_stays():
 def test_a_numbered_document_ends_before_its_statement_of_purpose_even_without_an_effective_date_sentence():
     text = "1        Section 1. Words.\n2      More words.\n\n      Statement of Purpose:\n      To do things.\n"
     assert clean_connecticut_pdf_text(text).split("\n") == ["Section 1. Words.", "More words."]
+
+
+def test_an_act_whose_first_number_like_line_is_a_year_row_stays_unnumbered_even_with_a_later_one_row():
+    filler = "".join("Words of section %d of the act.\n" % n for n in range(40))
+    text = "Cover\nAssembly convened:\n" + filler + "  1996                         $112,500\n  1     first item\n"
+    assert clean_connecticut_pdf_text(text).split("\n")[-2:] == ["  1996                         $112,500", "  1     first item"]

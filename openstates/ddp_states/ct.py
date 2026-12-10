@@ -125,7 +125,7 @@ _PAGE_HEADER = re.compile(
 # "LCO", "LCO No. 3288" and "LCO 3609" (no "No.") before the page, and no space at all when the page sits against the "LCO"
 # ("LCO1 of 2": 851 lines in 238 committee texts, OPEN-1536)
 _PAGE_FOOTER = re.compile(
-    r"\s*(?:LCO(?: No\.)?(?: *\d{3,5})? *\d+ of \d+|(?:Public|Special) Act No\. \d+-\d+ +\d+ of \d+)\s*"
+    r"\s*(?:LCO(?: No\.)?(?: *\d+)? *\d+ of \d+|(?:Public|Special) Act No\. \d+-\d+ +\d+ of \d+)\s*"
     r"|\s*s?[HS][BJR]\d+ / File No\. \d+ +\d+\s*"
 )
 
@@ -148,8 +148,10 @@ def clean_connecticut_pdf_text(text: str) -> str:
 
     filled_lines = [line for line in lines if line.strip()]
     numbered = [i for i, line in enumerate(lines) if _MARGIN_NUMBER.match(line)]
+    # numbered: over ten per cent of the lines, or the document's first margin number is a plain 1 (a body numbers from 1)
     is_numbered = bool(filled_lines) and (
-        len(numbered) / len(filled_lines) > _NUMBERED_RATIO or any(_FIRST_MARGIN_LINE.match(line) for line in lines)
+        len(numbered) / len(filled_lines) > _NUMBERED_RATIO
+        or (bool(numbered) and bool(_FIRST_MARGIN_LINE.match(lines[numbered[0]])))
     )
     if not is_numbered:
         # an Act (unnumbered): its cover ("Substitute House Bill No. 5044", "Public Act No. 26-3", "AN ACT ...", "Be it
