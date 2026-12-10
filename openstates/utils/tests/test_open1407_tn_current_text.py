@@ -76,7 +76,8 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
         for name in [s.name for s in STATES_BY_NAME.values()]
         if version_stage(name, note) != note_stage(note)
     }
-    assert differing == {(TN, "Current Version")}
+    # Connecticut's own names have a stage of their own (OPEN-1517): test_open1517_ct_versions.py checks that state
+    assert {(name, note) for name, note in differing if name != "Connecticut"} == {(TN, "Current Version")}
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))
