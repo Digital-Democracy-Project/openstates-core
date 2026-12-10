@@ -27,6 +27,7 @@ where the margin number was, so the numbered reader returned 0 characters:
 from pathlib import Path
 
 from openstates.fulltext import CONVERSION_FUNCTIONS, DoNotDownload
+from openstates.fulltext.al import without_struck_text
 from openstates.fulltext.common import extract_line_numbered_pdf
 from openstates.fulltext.utils import pdfdata_to_text
 from openstates.ddp_states.ia import is_signed_paper, is_soft_hyphen_margin_paper, is_unnumbered_enrolled_paper
@@ -64,7 +65,8 @@ def test_a_signed_joint_resolution_letter_with_ocr_noise_is_read():
 def test_a_numbered_bill_is_read_as_before():
     data = _read("ia_hf2329_introduced.pdf")
     assert not is_signed_paper(pdfdata_to_text(data))
-    assert READ(data, META) == extract_line_numbered_pdf(data, META)
+    # OPEN-1532: read by the numbered reader, after the struck words are taken out (this bill has some)
+    assert READ(data, META) == extract_line_numbered_pdf(without_struck_text(data), META)
 
 
 def test_a_numbered_bill_that_mentions_the_governor_is_read_as_before():
@@ -130,8 +132,11 @@ def test_an_old_layout_bill_is_read_exactly_as_before():
     text = pdfdata_to_text(data)
     assert not is_soft_hyphen_margin_paper(text) and "\u00ad" not in text
     out = READ(data, META)
-    assert out == extract_line_numbered_pdf(data, META)  # byte for byte what the numbered reader gives
-    assert len(out) == 13581
+    # byte for byte what the numbered reader gives once the struck words are taken out (OPEN-1532: 13,581 characters
+    # before, with the struck words kept)
+    assert out == extract_line_numbered_pdf(without_struck_text(data), META)
+    assert len(extract_line_numbered_pdf(data, META)) == 13581
+    assert len(out) < 13581
 
 
 def test_the_soft_hyphen_rule_needs_the_soft_hyphen():
