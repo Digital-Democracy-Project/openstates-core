@@ -736,6 +736,9 @@ _CURRENT_TEXT_NOTES = state_values_by_name("CURRENT_TEXT_NOTES")
 # its `version_note_stage(note)` gives (stage, ordinal), or None to keep note_stage's. It may also correct a stage
 # note_stage gives a name wrongly (Connecticut's "Governor's Bill", read as final passage by the "governor" rule).
 _VERSION_NOTE_STAGES = state_values_by_name("version_note_stage")
+# OPEN-1514: the notes a state's committee-report texts are stored under, read as amendment-stage texts for that state
+# only (Indiana's "House Bill (H)" ..., see openstates/ddp_states/in.py).
+_AMENDMENT_STAGE_NOTES = state_values_by_name("AMENDMENT_STAGE_NOTES")
 
 
 def version_stage(
@@ -743,14 +746,16 @@ def version_stage(
 ) -> tuple:
     """(stage, ordinal) of a version: `note_stage(note)`, unless the state reads its stage from the page text
     (`document_rank`, OPEN-1361) and the text is given, or gives the state's current-text note
-    `STAGE_CURRENT_TEXT` (`CURRENT_TEXT_NOTES`, OPEN-1407), or the state names its own stage for the note
-    (`version_note_stage`, OPEN-1517). What the stage-coverage gate and the stored-version
-    recompute count as "has a stage"."""
+    `STAGE_CURRENT_TEXT` (`CURRENT_TEXT_NOTES`, OPEN-1407), or names it an amendment-stage text (`AMENDMENT_STAGE_NOTES`,
+    OPEN-1514), or the state names its own stage for the note (`version_note_stage`, OPEN-1517). What the stage-coverage
+    gate and the stored-version recompute count as "has a stage"."""
     stage, ordinal = note_stage(note)
     note_stage_rule = _VERSION_NOTE_STAGES.get(jurisdiction_name)
     ruled = note_stage_rule(note) if note_stage_rule else None
     if ruled is not None:
         stage, ordinal = ruled  # OPEN-1517: decided per state in its file, never by note alone
+    if stage == STAGE_UNKNOWN and note in _AMENDMENT_STAGE_NOTES.get(jurisdiction_name, ()):
+        stage, ordinal = STAGE_AMENDMENT, 0.0  # OPEN-1514: decided per state in its file, never by note alone
     if stage == STAGE_UNKNOWN and note in _CURRENT_TEXT_NOTES.get(jurisdiction_name, ()):
         return STAGE_CURRENT_TEXT, 0.0  # OPEN-1407: decided per state in its file, never by note alone
     document_rank = _DOCUMENT_RANKS.get(jurisdiction_name)

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest  # type: ignore
 
+from openstates.ddp_states import state_values_by_name
 from openstates.metadata import STATES_BY_NAME
 from openstates.utils.version_ordering import (
     LINEAGE_EXCLUDED_STAGES,
@@ -24,6 +25,43 @@ TN = "Tennessee"
 # replica 2026-12-08) are the first; amendments are "Amendment <label>" (real labels from the saved 114th-GA pages).
 STORED_TN_NOTES = ["Current Version"] * 53
 AMENDMENTS = ["Amendment HA6031", "Amendment HA6032", "Amendment SA0017"]
+
+# The Connecticut names the sweep below reaches (they come from test_open1517_ct_versions.py), each of which moves from
+# note_stage's reading: all but "Governor's Bill" (final passage -> introduced) had no stage. Real stored CT names or
+# their shapes (Mac replica, 2026-12-10).
+CT_SWEEP_MOVED = [
+    'APP House Favorable Resolution',
+    'APP Joint Favorable',
+    'APP Senate Favorable Resolution',
+    'Committee Bill',
+    'ED Joint Favorable Change of Reference',
+    'File No. 1',
+    'File No. 278',
+    'File No. 761',
+    'File No. 9',
+    'GAE Joint Favorable',
+    'GOS Joint Favorable Resolution',
+    "Governor's Bill",
+    'HS Joint Favorable',
+    'House Constitutional Resolution',
+    'House Joint Nomination',
+    'House Joint Resolution',
+    'House Nomination',
+    'House Resolution',
+    'JUD Joint Favorable',
+    'Joint Convention Resolution',
+    'New Bill',
+    'PD Joint Favorable',
+    'Proposed Bill',
+    'Raised Bill',
+    'Senate Constitutional Resolution',
+    'Senate Joint Nomination',
+    'Senate Joint Resolution',
+    'Senate Nomination',
+    'Senate Resolution',
+    'Special Act No. 26-1',
+    'Special Act No. 26-34',
+]
 
 
 def test_tennessee_is_a_state_name_the_rule_is_keyed_by():
@@ -61,7 +99,7 @@ def test_another_states_current_version_is_still_unknown(name):
 
 def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
     """Every quoted string in the existing note_stage / version-order tests, read for every state: only (Tennessee,
-    "Current Version") differs from note_stage."""
+    "Current Version") differs from note_stage, and (Indiana, each of its committee-report names, OPEN-1514)."""
     tests_dir = pathlib.Path(__file__).parent
     notes = set()
     for path in tests_dir.glob("test_*.py"):
@@ -76,8 +114,13 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
         for name in [s.name for s in STATES_BY_NAME.values()]
         if version_stage(name, note) != note_stage(note)
     }
-    # Connecticut's own names have a stage of their own (OPEN-1517): test_open1517_ct_versions.py checks that state
-    assert {(name, note) for name, note in differing if name != "Connecticut"} == {(TN, "Current Version")}
+    indiana = {("Indiana", note) for note in state_values_by_name("AMENDMENT_STAGE_NOTES")["Indiana"] if note in notes}
+    assert indiana  # the other tests name them
+    # Connecticut's own names have a stage of their own (OPEN-1517): the ones the sweep reaches are listed, each checked
+    # by hand against its link (CT_SWEEP_MOVED); test_open1517_ct_versions.py pins every rule
+    connecticut = {(name, note) for name, note in differing if name == "Connecticut"}
+    assert connecticut == {("Connecticut", note) for note in CT_SWEEP_MOVED}
+    assert differing - connecticut == {(TN, "Current Version")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))
