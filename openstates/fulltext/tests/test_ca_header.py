@@ -199,3 +199,12 @@ def test_a_document_without_a_title_is_kept_whole():
         "20270SR__000199INT",
         "Body",
     ]
+
+
+def test_only_the_first_title_is_the_anchor_a_later_one_stays_in_the_text():
+    """The scraper reads the first `Title` (`//*[local-name() = 'Title']` in scrapers/ca/models.py); so does this."""
+    xml = (
+        f"<caml:Bill {NS}><caml:Id>X</caml:Id><caml:Title>First</caml:Title>"
+        "<caml:Content><xhtml:p>Body</xhtml:p><caml:Title>Later</caml:Title></caml:Content></caml:Bill>"
+    ).encode()
+    assert handle_california_bill_xml(xml, {}).split("\n") == ["First", "Body", "Later"]
