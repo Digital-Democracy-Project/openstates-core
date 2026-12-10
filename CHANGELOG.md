@@ -2,6 +2,7 @@
 
 ## Unreleased
 - New Jersey reprint names read as the amendment stage (OPEN-1535, `ddp_states/nj.py` `version_note_stage`): `Reprint SBA 6/28/26 1R` is amendment 1 (ordinal N for `<N>R`); the substitutes and every other shape keep their stage.
+- Iowa PDFs are read without their struck-out words (OPEN-1532, `ddp_states/ia.py`): Iowa's extractor is wrapped with Alabama's strike-line reader `read_without_struck_text`, as Oklahoma's is (OPEN-1246); `scripts/open560_compare_struck_text.py` takes `ia`. Stored text changes only after `refresh-extraction ia`.
 - New York version names read as their stage (OPEN-1529, `ddp_states/ny.py` `version_note_stage`): a plain bill number (`S77`) is introduced, a trailing letter (`S88A`) is amendment 1, 2, 3 (A, B, C); other shapes stay unstaged.
 - archive: `iga.in.gov` (Indiana) is fetched with a browser client name at 20 requests a minute (a `BrowserClientProfile`, like California's, OPEN-1524); the plain client name "Mozilla" was answered with an HTML page instead of the PDF.
 - people lint: `--date` is now used (it was accepted and ignored); a legislator whose only role starts after the lint date is a note ("pending: starts DATE"), not an error, and waives one missing seat in their chamber and district; new `--lookahead-days N` re-checks roles and seats on every upcoming date within N days where a role starts or ends or a vacancy runs out. Default behaviour without the flags is unchanged for data without future-dated legislators.
