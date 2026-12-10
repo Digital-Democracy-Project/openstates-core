@@ -2988,6 +2988,141 @@ class TestFetchBytesResilienceProfileDispatchOPEN54:
         fake_profile.cookie_provider.fetch_with_retry.assert_called_once()
 
 
+class TestFetchBytesBrowserClientProfileOPEN1487:
+    """OPEN-1487: leginfo.legislature.ca.gov is fetched with a browser client name at 10 a minute,
+    and 3 HTTP 403s in a row abort the archive (the OPEN-52 breaker). Fakes only: no request is
+    ever sent to a legislature site."""
+
+    LEGINFO = "https://leginfo.legislature.ca.gov/faces/billPdf.xhtml?bill_id=202520260AB1"
+
+    @staticmethod
+    def _http_error(status):
+        import scrapelib
+
+        return scrapelib.HTTPError(mock.Mock(status_code=status, content=b"", text=""))
+
+    @pytest.fixture(autouse=True)
+    def _fresh_state(self):
+        # The plain client is replaced by one that fails the test, so a wrong implementation (or a
+        # mutation of the rule) can never send a real request to a legislature site.
+        no_network = mock.Mock()
+        no_network.request.side_effect = AssertionError("plain client used, no network in tests")
+        with mock.patch(
+            "openstates.cli.text_extract._profile_scrapers", {}
+        ), mock.patch(
+            "openstates.cli.text_extract._profile_consecutive_blocks", {}
+        ), mock.patch("openstates.cli.text_extract.scraper", no_network), mock.patch(
+            "openstates.cli.text_extract.VerifyingScraper", side_effect=AssertionError("no real client")
+        ):
+            yield
+
+    def _fake_session(self, **kw):
+        # replaces VerifyingScraper so no network object is built; records what was set on it
+        fake = mock.Mock(**kw)
+        return mock.patch("openstates.cli.text_extract.VerifyingScraper", return_value=fake), fake
+
+    def test_leginfo_gets_browser_client_name_and_pace_and_not_the_plain_scraper(self):
+        from openstates.cli.text_extract import _fetch_bytes
+
+        patch_cls, fake = self._fake_session()
+        fake.request.return_value = mock.Mock(content=b"%PDF")
+        with patch_cls, mock.patch("openstates.cli.text_extract.scraper") as plain:
+            assert _fetch_bytes(self.LEGINFO) == b"%PDF"
+        plain.request.assert_not_called()
+        assert "Chrome/" in fake.user_agent and fake.user_agent != "Mozilla"
+        assert fake.requests_per_minute == 10
+        assert fake.retry_attempts == 0
+
+    def test_another_host_still_uses_the_plain_client(self):
+        from openstates.cli.text_extract import _fetch_bytes
+
+        with mock.patch("openstates.cli.text_extract.scraper") as plain, mock.patch(
+            "openstates.cli.text_extract.VerifyingScraper"
+        ) as made:
+            plain.request.return_value = mock.Mock(content=b"x")
+            _fetch_bytes("https://www.leg.state.nv.us/a.pdf")
+            _fetch_bytes("https://leginfo.legislature.ca.gov.example.com/a.pdf")
+            _fetch_bytes("https://www.leginfo.legislature.ca.gov/a.pdf")
+        assert plain.request.call_count == 3
+        made.assert_not_called()
+
+    def test_upper_case_and_explicit_port_still_get_the_browser_client(self):
+        from openstates.cli.text_extract import _fetch_bytes
+
+        patch_cls, fake = self._fake_session()
+        fake.request.return_value = mock.Mock(content=b"ok")
+        with patch_cls:
+            _fetch_bytes("https://LEGINFO.Legislature.CA.gov/a.pdf")
+            _fetch_bytes("https://leginfo.legislature.ca.gov:443/b.pdf")
+        assert fake.request.call_count == 2
+
+    def test_three_consecutive_403s_abort_the_archive(self):
+        from openstates.cli.text_extract import _fetch_bytes
+        from openstates.exceptions import ScrapeError
+        import scrapelib
+
+        patch_cls, fake = self._fake_session()
+        fake.request.side_effect = self._http_error(403)
+        with patch_cls:
+            for _ in range(2):
+                with pytest.raises(scrapelib.HTTPError):
+                    _fetch_bytes(self.LEGINFO)
+            with pytest.raises(ScrapeError, match="3 consecutive WAF blocks"):
+                _fetch_bytes(self.LEGINFO)
+
+    def test_a_success_in_between_resets_the_count(self):
+        from openstates.cli.text_extract import _fetch_bytes
+        import scrapelib
+
+        patch_cls, fake = self._fake_session()
+        err = self._http_error(403)
+        fake.request.side_effect = [err, err, mock.Mock(content=b"ok"), err, err]
+        with patch_cls:
+            for _ in range(2):
+                with pytest.raises(scrapelib.HTTPError):
+                    _fetch_bytes(self.LEGINFO)
+            assert _fetch_bytes(self.LEGINFO) == b"ok"
+            for _ in range(2):  # 2 since the reset: must not abort
+                with pytest.raises(scrapelib.HTTPError):
+                    _fetch_bytes(self.LEGINFO)
+
+    def test_a_404_in_between_resets_the_count_and_is_not_a_block(self):
+        from openstates.cli.text_extract import _fetch_bytes
+        import scrapelib
+
+        patch_cls, fake = self._fake_session()
+        e403, e404 = self._http_error(403), self._http_error(404)
+        fake.request.side_effect = [e403, e403, e404, e403, e403]
+        with patch_cls:
+            for _ in range(5):
+                with pytest.raises(scrapelib.HTTPError):
+                    _fetch_bytes(self.LEGINFO)
+
+    def test_a_connection_error_is_not_counted_as_a_block(self):
+        from openstates.cli.text_extract import _fetch_bytes
+        import requests
+
+        patch_cls, fake = self._fake_session()
+        fake.request.side_effect = requests.exceptions.ConnectionError("reset")
+        with patch_cls:
+            for _ in range(4):
+                with pytest.raises(requests.exceptions.ConnectionError):
+                    _fetch_bytes(self.LEGINFO)
+
+    def test_the_breaker_state_is_separate_from_other_hosts(self):
+        from openstates.cli import text_extract
+
+        patch_cls, fake = self._fake_session()
+        fake.request.side_effect = self._http_error(403)
+        import scrapelib
+
+        with patch_cls:
+            for _ in range(2):
+                with pytest.raises(scrapelib.HTTPError):
+                    text_extract._fetch_bytes(self.LEGINFO)
+        assert text_extract._profile_consecutive_blocks == {"ca-leginfo": 2}
+
+
 class TestFetchBytesCircuitBreakerOPEN52:
     """OPEN-52: a sustained WAF block must abort the whole archive run (ScrapeError), not get
     silently absorbed as one more per-document blocked/fetch_errors count forever."""

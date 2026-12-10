@@ -101,6 +101,53 @@ RESILIENCE_PROFILES: typing.Dict[str, WafResilienceProfile] = {
 }
 
 
+@dataclass(frozen=True)
+class BrowserClientProfile:
+    """OPEN-1487: one host the archive must ask politely, with a normal browser client name.
+
+    Deliberately NOT a `WafResilienceProfile`: no cookie provider and no warm-up (no cookie is
+    known to be needed), and not a key of `RESILIENCE_PROFILES`, which `check-jurisdiction-drift.py`
+    compares with the manifest's `waf.profile` (California's is `none`, so adding a "ca" key there
+    would be reported as drift). It reuses the same pieces `WafResilienceProfile` uses: the
+    archive's per-profile rate limit and the consecutive-block circuit breaker (OPEN-52,
+    `waf_circuit_breaker.py`). Here a "block" is an HTTP 403 from `netloc`.
+    """
+
+    name: str
+    netloc: str
+    user_agent: str
+    requests_per_minute: int
+    circuit_breaker_max_consecutive_blocks: int
+
+
+# leginfo.legislature.ca.gov: the archive's first fetches (run ca-cc77976ed5db, 2026-12-10) were
+# refused with HTTP 403 for about 80 minutes. The client name is the same Chrome string
+# openstates-scrapers' scrapers/ca/events_web.py already sends to leginfo. 10/min and 3 blocks are
+# MI's/FL's precaution, not measured for California; whether the client name is the cause is
+# not proven (the cause could also be the request rate or the Fargate address range).
+BROWSER_CLIENT_PROFILES: typing.Dict[str, BrowserClientProfile] = {
+    "ca-leginfo": BrowserClientProfile(
+        name="ca-leginfo",
+        netloc="leginfo.legislature.ca.gov",
+        user_agent=(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36"
+        ),
+        requests_per_minute=10,
+        circuit_breaker_max_consecutive_blocks=3,
+    ),
+}
+
+
+def browser_profile_for_netloc(netloc: str) -> typing.Optional[BrowserClientProfile]:
+    """Return the browser-client profile whose `netloc` matches exactly, or None (every other
+    host, which keeps the archive's plain client unchanged)."""
+    for profile in BROWSER_CLIENT_PROFILES.values():
+        if profile.netloc == netloc:
+            return profile
+    return None
+
+
 def profile_for_netloc(netloc: str) -> typing.Optional[WafResilienceProfile]:
     """Return the resilience profile whose `netloc` matches, or None if this host has no
     profile -- the overwhelming majority of jurisdictions, by design (OPEN-54 explicitly scopes
