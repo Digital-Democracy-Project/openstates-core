@@ -732,6 +732,9 @@ _NOTE_DATES = state_values_by_name("note_date")
 
 # OPEN-1407: the notes a state's only-the-current-text scraper gives its one text (Tennessee's "Current Version").
 _CURRENT_TEXT_NOTES = state_values_by_name("CURRENT_TEXT_NOTES")
+# OPEN-1514: the notes a state's committee-report texts are stored under, read as amendment-stage texts for that state
+# only (Indiana's "House Bill (H)" ..., see openstates/ddp_states/in.py).
+_AMENDMENT_STAGE_NOTES = state_values_by_name("AMENDMENT_STAGE_NOTES")
 
 
 def version_stage(
@@ -739,9 +742,12 @@ def version_stage(
 ) -> tuple:
     """(stage, ordinal) of a version: `note_stage(note)`, unless the state reads its stage from the page text
     (`document_rank`, OPEN-1361) and the text is given, or gives the state's current-text note
-    `STAGE_CURRENT_TEXT` (`CURRENT_TEXT_NOTES`, OPEN-1407). What the stage-coverage gate and the stored-version
+    `STAGE_CURRENT_TEXT` (`CURRENT_TEXT_NOTES`, OPEN-1407), or names it an amendment-stage text (`AMENDMENT_STAGE_NOTES`,
+    OPEN-1514). What the stage-coverage gate and the stored-version
     recompute count as "has a stage"."""
     stage, ordinal = note_stage(note)
+    if stage == STAGE_UNKNOWN and note in _AMENDMENT_STAGE_NOTES.get(jurisdiction_name, ()):
+        stage, ordinal = STAGE_AMENDMENT, 0.0  # OPEN-1514: decided per state in its file, never by note alone
     if stage == STAGE_UNKNOWN and note in _CURRENT_TEXT_NOTES.get(jurisdiction_name, ()):
         return STAGE_CURRENT_TEXT, 0.0  # OPEN-1407: decided per state in its file, never by note alone
     document_rank = _DOCUMENT_RANKS.get(jurisdiction_name)
