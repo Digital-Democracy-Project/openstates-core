@@ -172,7 +172,8 @@ def test_a_public_act_starts_at_section_1_and_keeps_the_rest_minus_running_title
     assert not any("Substitute House Bill No. 100" in line for line in lines)
     assert not any("2 of 2" in line for line in lines)
     assert "attorney admitted to the bar of this state." in text
-    assert "Approved April 27, 2026" in text
+    # what ends an Act, the Governor's action, is not text of the law (OPEN-1536)
+    assert "Governor's Action" not in text and "Approved April 27, 2026" not in text
     # a line that starts with a number but has no margin gap is a body line and stays as printed
     assert "2026 supplement to the general statutes, a line that starts with a number." in lines
 
@@ -214,7 +215,10 @@ def _pdf_bytes():
         if number:
             page.insert_text((200, 40), "Substitute Bill No. 289", fontsize=10, fontname="cour")
         y = 80
-        for line_number, words in ((1, "Section 1. Subdivision (2) of section 9-9 is repealed"), (2, "and the following is substituted [in lieu] thereof:")):
+        for line_number, words in (
+            (1, "Section 1. Subdivision (2) of section 9-9 is repealed"),
+            (2, "and the following is substituted [in lieu] thereof:"),
+        ):
             page.insert_text((50, y), str(line_number + number * 2), fontsize=10, fontname="cour")
             page.insert_text((100, y), words, fontsize=10, fontname="cour")
             y += 14
@@ -223,7 +227,12 @@ def _pdf_bytes():
 
 
 def test_the_reader_runs_pdftotext_on_a_real_pdf_end_to_end():
-    metadata = {"url": "https://example.invalid/x.PDF", "media_type": "application/pdf", "title": "", "jurisdiction_id": CT}
+    metadata = {
+        "url": "https://example.invalid/x.PDF",
+        "media_type": "application/pdf",
+        "title": "",
+        "jurisdiction_id": CT,
+    }
     text = get_extract_func(metadata)(_pdf_bytes(), metadata)
     assert text.split("\n") == [
         "Section 1. Subdivision (2) of section 9-9 is repealed",
@@ -231,3 +240,165 @@ def test_the_reader_runs_pdftotext_on_a_real_pdf_end_to_end():
         "Section 1. Subdivision (2) of section 9-9 is repealed",
         "and the following is substituted [in lieu] thereof:",
     ]
+
+
+# ── OPEN-1536: leftover junk found in the first full archive (3,099 stored texts); synthetic, same layout ──────────────
+
+
+def _numbered_page_footer_text(footer):
+    return (
+        "1        Section 1. Words that are law.\n"
+        "2      More words that are law.\n"
+        "\n" + footer + "\f"
+        "                   Substitute Bill No. 100\n"
+        "3      Words on the second page.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "footer",
+    [
+        "     LCO                                                                  1 of 2",
+        "     LCO No. 3288                                                         1 of 22",
+        "     LCO 3609                                                             1 of 1",
+        "LCO1 of 2",
+        "LCO12 of 20",
+    ],
+)
+def test_every_shape_of_the_lco_page_footer_is_dropped_at_the_page_edge(footer):
+    text = clean_connecticut_pdf_text(_numbered_page_footer_text(footer))
+    assert text.split("\n") == [
+        "Section 1. Words that are law.",
+        "More words that are law.",
+        "Words on the second page.",
+    ]
+
+
+def test_a_body_line_that_looks_like_a_footer_in_the_middle_of_a_page_stays():
+    page = "1        Section 1. Words.\n2      LCO1 of 2\n3      More words.\n"
+    assert "LCO1 of 2" in clean_connecticut_pdf_text(page)
+
+
+def test_a_short_bill_whose_cover_outweighs_its_numbered_lines_is_still_read_as_numbered():
+    # 2 numbered lines in 22 (9%): the old ten per cent rule read it as an Act: margin numbers and back matter stayed
+    cover = "".join(" REP. NAME %d, %dth Dist.\n" % (i, i) for i in range(1, 9))
+    text = (
+        " General Assembly\n Raised Bill No. 5001\n" + cover + "\n"
+        "1        Section 1. Numbers 278 and 286 of the special acts are repealed.\n"
+        "2      Section 2. More.\n"
+        "\n"
+        "      This act shall take effect as follows and shall amend the following\n"
+        "      sections:\n"
+        "\n"
+        "      Section 1           October 1, 2026                         New section\n"
+        "\n"
+        "      Statement of Purpose:\n"
+        "      To repeal two special acts.\n"
+        "\n"
+        "      [Proposed deletions are enclosed in brackets.]\n"
+        "\n" + "".join(" filler line %d\n" % i for i in range(5))
+    )
+    assert clean_connecticut_pdf_text(text).split("\n") == [
+        "Section 1. Numbers 278 and 286 of the special acts are repealed.",
+        "Section 2. More.",
+    ]
+
+
+def test_an_act_with_a_year_table_is_still_unnumbered():
+    filler = "".join("Words of section %d of the act.\n" % n for n in range(40))
+    text = (
+        "Cover\nAssembly convened:\n"
+        + filler
+        + "  1996                         $112,500\n  1997                         112,000\n"
+    )
+    assert clean_connecticut_pdf_text(text).split("\n")[-2:] == [
+        "  1996                         $112,500",
+        "  1997                         112,000",
+    ]
+
+
+def test_a_numbered_documents_unnumbered_table_row_keeps_every_figure():
+    # the old unanchored substitution took "000   " out of "300,000   " in the middle of a row
+    text = "1        Section 1. Sums:\nT1        Supplemental Payments        300,000      632,035\n   8,645,124      20,086,113      31,704,331\n"
+    assert clean_connecticut_pdf_text(text).split("\n") == [
+        "Section 1. Sums:",
+        "Supplemental Payments        300,000      632,035",
+        "8,645,124      20,086,113      31,704,331",
+    ]
+
+
+def test_a_long_act_cover_is_left_out():
+    title = "".join("AN ACT TITLE LINE NUMBER %d\n" % i for i in range(1, 15))
+    text = (
+        "Substitute House Bill No. 5464\n\nPublic Act No. 26-63\n\n"
+        + title
+        + "\nBe it enacted by the Senate and House of Representatives in General\nAssembly convened:\n\n   Section 1. Words.\n"
+    )
+    assert clean_connecticut_pdf_text(text) == "   Section 1. Words."
+
+
+def test_the_governors_action_that_ends_an_act_is_not_text():
+    base = "Cover\nAssembly convened:\nSection 1. Words.\nmore words.\n"
+    assert (
+        clean_connecticut_pdf_text(base + "\n Governor's Action:\n Approved April 27, 2026\n")
+        == "Section 1. Words.\nmore words."
+    )
+    vetoed = (
+        base
+        + "\n Governor's Action:\n Approved March 3, 2026\n Line Item Vetoed by the Governor: Sections 5(a), 6, 7\n"
+    )
+    assert clean_connecticut_pdf_text(vetoed) == "Section 1. Words.\nmore words."
+
+
+def test_an_unknown_line_after_the_governors_action_keeps_the_block():
+    base = "Cover\nAssembly convened:\nSection 1. Words.\n\n Governor's Action:\n Approved April 27, 2026\n Something else\n"
+    assert "Governor's Action:" in clean_connecticut_pdf_text(base)
+
+
+def test_a_proposed_bill_ends_before_its_statement_of_purpose():
+    text = (
+        "Cover\nAssembly convened:\nThat the sum of ____ dollars be appropriated.\n\n"
+        "Statement of Purpose:\nTo expand skills.\n\n[Proposed deletions are enclosed in brackets.]\n"
+    )
+    assert clean_connecticut_pdf_text(text) == "That the sum of ____ dollars be appropriated."
+    # only the exact heading line ends it
+    law = "Cover\nAssembly convened:\nsets out a statement of purpose for which the code is proposed,\nStatement of Purpose for the code.\n"
+    assert "Statement of Purpose for the code." in clean_connecticut_pdf_text(law)
+
+
+FILE_COPY_RESOLUTION = (
+    "                                       Senate\n"
+    "    General Assembly                                          File No. 56\n"
+    "      February Session, 2026                         Senate Resolution No. 4\n"
+    "    Senate, March 18, 2026\n"
+    "    The Senate Committee on Appropriations reported through\n"
+    " RESOLUTION PROPOSING APPROVAL OF A MADE-UP AGREEMENT.\n"
+    " Resolved by the Senate:\n"
+    "1        That the agreement is approved.\n"
+    "2     Words.\n"
+    "      APP         Senate Favorable\n"
+    "    The following Fiscal Impact Statement and Bill Analysis are prepared for the benefit of the members of\n"
+    "    the General Assembly, solely for purposes of information.\n"
+    "      Agency Affected            Fund-Effect               FY 27 $\n"
+    "      UConn                    OF - Cost                  3,262,561\n"
+)
+
+
+def test_a_resolutions_file_copy_keeps_its_body_without_cover_vote_line_and_fiscal_note():
+    assert clean_connecticut_pdf_text(FILE_COPY_RESOLUTION).split("\n") == ["That the agreement is approved.", "Words."]
+
+
+def test_a_vote_line_not_followed_by_the_fiscal_note_stays():
+    text = FILE_COPY_RESOLUTION.replace("The following Fiscal Impact Statement", "Another note")
+    assert "APP         Senate Favorable" in clean_connecticut_pdf_text(text)
+
+
+def test_a_numbered_document_ends_before_its_statement_of_purpose_even_without_an_effective_date_sentence():
+    text = "1        Section 1. Words.\n2      More words.\n\n      Statement of Purpose:\n      To do things.\n"
+    assert clean_connecticut_pdf_text(text).split("\n") == ["Section 1. Words.", "More words."]
+
+
+def test_an_act_whose_first_number_like_line_is_a_year_row_stays_unnumbered_even_with_a_later_one_row():
+    filler = "".join("Words of section %d of the act.\n" % n for n in range(40))
+    text = "Cover\nAssembly convened:\n" + filler + "  1996                         $112,500\n  1     first item\n"
+    assert clean_connecticut_pdf_text(text).split("\n")[-2:] == ["  1996                         $112,500", "  1     first item"]
