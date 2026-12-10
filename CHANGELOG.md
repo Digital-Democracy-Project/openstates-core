@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- text_extract: the archive removes a saved document in the same transaction as the row that supersedes it (same bill, address and `sha256_hash` under a note or date that is no longer a version of the bill; a different text hash stays, the last copy), and `recompute-diff-order` keeps a document under a stale (note, date) out of the lineage for every state, not only Alabama and South Carolina (OPEN-1534).
 - New York version names read as their stage (OPEN-1529, `ddp_states/ny.py` `version_note_stage`): a plain bill number (`S77`) is introduced, a trailing letter (`S88A`) is amendment 1, 2, 3 (A, B, C); other shapes stay unstaged.
 - archive: `iga.in.gov` (Indiana) is fetched with a browser client name at 20 requests a minute (a `BrowserClientProfile`, like California's, OPEN-1524); the plain client name "Mozilla" was answered with an HTML page instead of the PDF.
 - people lint: `--date` is now used (it was accepted and ignored); a legislator whose only role starts after the lint date is a note ("pending: starts DATE"), not an error, and waives one missing seat in their chamber and district; new `--lookahead-days N` re-checks roles and seats on every upcoming date within N days where a role starts or ends or a vacancy runs out. Default behaviour without the flags is unchanged for data without future-dated legislators.
