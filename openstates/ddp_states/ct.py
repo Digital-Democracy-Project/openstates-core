@@ -92,16 +92,41 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 # it are fiscal-note tables); a file copy and the committee text of the same bill read to the same text (HB 5002, 61,648
 # characters each). An Act's cover is left out so its text starts where the bill's does; Special Acts have the Public
 # Act's footer. Not measured: the Joint Favorable R02 of a resolution, a Public Act with a table.
+# OPEN-1536: the first full archive (3,099 documents) showed what those 20 PDFs had not. Joint Favorable texts print the
+# footer as "LCO1 of 2" (no space) or "LCO 3609   1 of 1" (no "No."); a Public Act's "AN ACT ..." title can run to 9 lines;
+# a short bill or resolution whose cover and sponsor list outnumber its margin-numbered lines fell under the ten per cent
+# rule and was kept whole, as an Act (its margin numbers, effective-date table and fiscal note stayed); a file copy of a
+# resolution has no effective-date sentence, its body ends at the committee's vote line and the fiscal note; a Proposed Bill
+# ends in "Statement of Purpose:"; an Act ends in "Governor's Action: Approved ...". Every rule is an exact line shape.
 _MARGIN_NUMBER = re.compile(r"\s*(?:T\d{1,4}|\d{1,4})(?:\s{2,}|\s*$)")
 _NUMBERED_RATIO = 0.10  # the shared reader's threshold for "this document numbers its lines"
 _BODY_END = "This act shall take effect as follows"
 _ACT_COVER_END = "Assembly convened:"  # the last line of an Act's cover, as of a bill's, before "Section 1."
-_ACT_COVER_LINES = 12  # a Public Act's cover (title lines, the act's number, "AN ACT ...") is under this many lines
+# a Public Act's cover (title lines, the act's number, "AN ACT ..." which runs to 8 lines or more) is under this many lines
+# (OPEN-1536: 12 left two Public Acts' covers in; the 20 real PDFs and 3,099 stored texts end it at filled line 4 to 13)
+_ACT_COVER_LINES = 30
+# a numbered document's first body line carries the margin number 1 (OPEN-1536: a short bill or resolution whose cover and
+# sponsor list outnumber its ten per cent of numbered lines was read as an Act: numbers, back matter and all)
+_FIRST_MARGIN_LINE = re.compile(r"\s*1\s{2,}\S")
+# a Proposed Bill's (unnumbered) and a Raised Bill's last element: the statement's text, then at most the bracket note
+_STATEMENT_OF_PURPOSE = "Statement of Purpose:"
+# a file copy's back matter after the body of a resolution (it has no effective-date sentence): the committee's vote line
+# ("APP         House Favorable", "JUD         Joint Favorable Subst.") and the fiscal note that opens with this sentence
+_FISCAL_NOTE = "The following Fiscal Impact Statement and Bill Analysis are prepared"
+_COMMITTEE_VOTE = re.compile(r"[A-Z]{2,4} {2,}(?:House|Senate|Joint) Favorable(?: Subst\.)?")
+_GOVERNORS_ACTION = "Governor's Action:"
+_GOVERNORS_ACTION_LINE = re.compile(
+    r"\s*(?:Approved (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}"
+    r"|Line Item Vetoed by the Governor: .+)\s*"
+)
 _PAGE_HEADER = re.compile(
     r"\s*(?:[A-Za-z']+ )+(?:Bill|Resolution) No\. +\d+\s*|\s*s?[HS][BJR]\d+ +File No\. \d+\s*"
 )
+# "LCO", "LCO No. 3288" and "LCO 3609" (no "No.") before the page, and no space at all when the page sits against the "LCO"
+# ("LCO1 of 2": 851 lines in 238 committee texts, OPEN-1536)
 _PAGE_FOOTER = re.compile(
-    r"\s*(?:LCO(?: No\. \d+)?|(?:Public|Special) Act No\. \d+-\d+) +\d+ of \d+\s*|\s*s?[HS][BJR]\d+ / File No\. \d+ +\d+\s*"
+    r"\s*(?:LCO(?: No\.)?(?: *\d{3,5})? *\d+ of \d+|(?:Public|Special) Act No\. \d+-\d+ +\d+ of \d+)\s*"
+    r"|\s*s?[HS][BJR]\d+ / File No\. \d+ +\d+\s*"
 )
 
 
@@ -123,30 +148,62 @@ def clean_connecticut_pdf_text(text: str) -> str:
 
     filled_lines = [line for line in lines if line.strip()]
     numbered = [i for i, line in enumerate(lines) if _MARGIN_NUMBER.match(line)]
-    if not filled_lines or len(numbered) / len(filled_lines) <= _NUMBERED_RATIO:
+    is_numbered = bool(filled_lines) and (
+        len(numbered) / len(filled_lines) > _NUMBERED_RATIO or any(_FIRST_MARGIN_LINE.match(line) for line in lines)
+    )
+    if not is_numbered:
         # an Act (unnumbered): its cover ("Substitute House Bill No. 5044", "Public Act No. 26-3", "AN ACT ...", "Be it
         # enacted ... Assembly convened:") is left out as a numbered bill's is, so the Act's text starts at "Section 1."
         # like the bill's last text does (the stored comparison of the two then shows no cover lines as added). Only when
-        # that last cover line is found within the first lines; otherwise the document is kept whole.
+        # that last cover line is found within the first lines; otherwise the document is kept whole. What ends an Act ("Governor's
+        # Action: Approved ...") and a Proposed Bill ("Statement of Purpose:") is not law either (OPEN-1536).
         for line in filled_lines[:_ACT_COVER_LINES]:
             if line.strip() == _ACT_COVER_END:
-                first = lines.index(line)
-                return "\n".join(lines[first + 1 :]).strip("\n")
-        return "\n".join(lines).strip("\n")
+                lines = lines[lines.index(line) + 1 :]
+                break
+        for i, line in enumerate(lines):  # a Proposed Bill has no margin numbers: 326 of them end in the statement
+            if line.strip() == _STATEMENT_OF_PURPOSE:
+                lines = lines[:i]
+                break
+        return "\n".join(_without_governors_action(lines)).strip("\n")
 
     end = len(lines)
     for i in range(numbered[0], len(lines)):
-        if _MARGIN_NUMBER.sub("", lines[i], count=1).strip().startswith(_BODY_END):  # unnumbered in all six PDFs
+        body_line = _without_margin_number(lines[i])  # unnumbered in all six PDFs
+        if body_line.startswith((_BODY_END, _FISCAL_NOTE)) or body_line == _STATEMENT_OF_PURPOSE:
             end = i
             break
     body = []
     for line in lines[numbered[0] : end]:
         if not line.strip():
             continue
-        body_line = _MARGIN_NUMBER.sub("", line, count=1).strip()
+        body_line = _without_margin_number(line)
         if body_line:  # a table's empty numbered row ("T2") has nothing left
             body.append(body_line)
+    if end < len(lines) and _without_margin_number(lines[end]).startswith(_FISCAL_NOTE):
+        # the vote line just before the fiscal note is not law either
+        while body and _COMMITTEE_VOTE.fullmatch(body[-1]):
+            body.pop()
     return "\n".join(body)
+
+
+def _without_margin_number(line: str) -> str:
+    """The line without its margin number, taken off the start only: a table row with no margin number
+    ("8,645,124   20,086,113") keeps every figure (OPEN-1536: an unanchored substitution took "124   " out of such a row)."""
+    match = _MARGIN_NUMBER.match(line)
+    return (line[match.end() :] if match else line).strip()
+
+
+def _without_governors_action(lines: typing.List[str]) -> typing.List[str]:
+    """An Act's lines without the closing "Governor's Action:" block, only when every line after that heading is one of the
+    two shapes seen (the date it was approved, a line-item veto); any other line after it keeps the whole block."""
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip() == _GOVERNORS_ACTION:
+            tail = [line for line in lines[i + 1 :] if line.strip()]
+            if tail and all(_GOVERNORS_ACTION_LINE.fullmatch(line) for line in tail):
+                return lines[:i]
+            break
+    return lines
 
 
 def readers():
