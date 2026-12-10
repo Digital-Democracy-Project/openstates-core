@@ -2,6 +2,7 @@
 Ohio's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
 import string
 import typing
 
@@ -88,6 +89,49 @@ def _table_rows(table: typing.Any) -> typing.List[typing.List[typing.Any]]:
     if framed:  # the spreadsheet's column numbers and row letters
         return [row[1:] for row in rows[1:]]
     return rows
+
+
+# ── Pre-diff cleaning: the version-name line (OPEN-1507) ─────────────────────────────────────────────────────────────
+
+# The first line of every Ohio text is the version's own name, printed by the legislature at the top of each print:
+# "As Introduced", "As Adopted by the House", "As Reported by the Senate Judiciary Committee", "As Offered" (the HTML
+# reader keeps it, see above). It names the print, it is not a word of the bill, and it differs between every two
+# versions, so every stored comparison listed it as a changed line (a "-As Introduced" / "+As Adopted by the House"
+# pair). 1,118 of Ohio's 2,331 stored comparisons (48%, Mac replica, 2026-12-10) change nothing else, and LegBot shows
+# an empty comparison as "This version makes no change to the law text." (OPEN-992). The comparison text now leaves that
+# line out; the stored text is not changed. Only line 1 is looked at, and only when it has this shape: all 71 distinct
+# first lines on the replica that start "As " (5,058 documents measured) do, and a first line of another shape (the 149
+# documents that start "(136th General Assembly)", or a sentence that starts "As reported by ...") is kept: the shape
+# is exact (capitalised status, "by/to/in the", House, Senate, a committee name or the Committee of Conference, nothing
+# after it), so a label Ohio adds later stays in the comparison, visible, until it is added here. No other line is touched, so a version that changes its
+# sponsors, its title or its law keeps every one of those changed lines.
+_VERSION_NAME_LINE = re.compile(
+    r"As (?:Introduced|Offered|Enrolled|Engrossed"
+    r"|(?:Adopted|Passed|Concurred|Reconsidered and Passed) by the (?:House|Senate)"
+    r"|(?:Reported|Re-[Rr]eported|Re-Referred|Referred|Pending|Recommitted) (?:by|to|in) the"
+    r" (?:Committee of Conference|(?:House|Senate)(?: [A-Za-z,&' -]+? Committee)?))"
+)
+
+
+def _clean_oh_text(text: str) -> str:
+    """Ohio's comparison text: the text without its first line when that line is the version's name (OPEN-1507)."""
+    first, _, rest = text.partition("\n")
+    return rest if _VERSION_NAME_LINE.fullmatch(first.strip()) else text
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Ohio's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-1507). Exactly one
+    underscored cleaner is called (the manifest's `quality.diff_cleaner: clean_oh_text`, read by ddp-open-states'
+    check-jurisdiction-drift.py); a later Ohio cleaner extends `_clean_oh_text`, it does not add a second underscored
+    call."""
+    return _clean_oh_text(prior_text), _clean_oh_text(raw_text)
 
 
 def readers():
