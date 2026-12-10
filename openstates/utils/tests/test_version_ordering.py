@@ -2292,7 +2292,8 @@ def test_note_stage_vermont_names_already_staged_keep_their_stage(note):
     [
         "As Adopted By the Houses", "As Adopted By the House (Draft)", "As Adopted By Both", "As Adopted Text",
         "As Adopted and Enacted", "As Enacted Text", "As Enactedd", "Act Summaries", "Act Summary 2", "Summary",
-        "Opens in a new window", "As Adopted Opens in a new window Again", "",
+        "Opens in a new window", "As Adopted Opens in a new window Again", "As Opens in a new windowAdopted",
+        "As Opens in a new window Enacted", "Act Opens in a new windowSummary", "",
     ],
 )
 def test_note_stage_vermont_rule_does_not_widen(note):

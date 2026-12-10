@@ -574,7 +574,7 @@ def note_stage(note: str) -> tuple:
 
 # OPEN-1491: the link text Vermont's scraper leaves in every version note, on the end ("As EnactedOpens in a new window")
 # or inside the closing parenthesis ("As Adopted By the House (OfficialOpens in a new window)"); see note_stage().
-_VT_NEW_WINDOW_SUFFIX = re.compile(r"\s*opens in a new window")
+_VT_NEW_WINDOW_SUFFIX = re.compile(r"\s*opens in a new window(?=\)?\Z)")
 
 
 # OPEN-368: Arizona's committee / floor-action documents ("HOUSE - <committee>", "SENATE - <name>
