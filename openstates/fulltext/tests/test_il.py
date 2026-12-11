@@ -227,7 +227,9 @@ def test_the_diff_cleaner_compares_versions_on_their_law():
     prior, current = apply_prediff_cleaning(
         marked, marked, jurisdiction_name="Illinois", is_bill=True, prior_media_type="text/html", cur_media_type="text/html"
     )
-    assert prior == current == without_change_marks(marked)
+    law = without_change_marks(marked)
+    # OPEN-1614: the Introduced paper's printed header (sponsor line to synopsis) is not part of the law either
+    assert prior == current == law[law.index("    AN ACT concerning") :]
 
 
 # ── acceptance 3: amendment papers are not bill versions (OPEN-1139; the rule is ddp_states/il.py AMENDMENT_TEXT_OPENING) ──
