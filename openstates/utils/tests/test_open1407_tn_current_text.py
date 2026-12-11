@@ -147,7 +147,12 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
         and note_stage(note)[0] == STAGE_UNKNOWN
         for _, note in colorado
     )
-    assert differing - connecticut - new_york - new_jersey - colorado - dc == {(TN, "Current Version")} | indiana
+    # New Hampshire's "Version adopted by both bodies" (OPEN-1573): the only name the sweep may reach for New Hampshire,
+    # unstaged by note_stage; test_open1573_nh_versions.py pins the rule
+    nh = {(name, note) for name, note in differing if name == "New Hampshire"}
+    assert nh == {("New Hampshire", "Version adopted by both bodies")}
+    assert note_stage("Version adopted by both bodies")[0] == STAGE_UNKNOWN
+    assert differing - connecticut - new_york - new_jersey - colorado - dc - nh == {(TN, "Current Version")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))

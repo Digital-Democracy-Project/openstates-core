@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- New Hampshire "Version adopted by both bodies" reads as the final-passage stage (OPEN-1573, `ddp_states/nh.py` `version_note_stage`): 320 of 2,343 stored New Hampshire versions (13.7%) had no stage, now 0; every other New Hampshire note keeps its stage.
 - text_extract: the archive removes a saved document in the same transaction as the row that supersedes it (same bill, address and `sha256_hash` under a note or date that is no longer a version of the bill; a different text hash stays, the last copy), and `recompute-diff-order` keeps a document under a stale (note, date) out of the lineage for every state, not only Alabama and South Carolina (OPEN-1534).
 - Colorado version names read as their stage (OPEN-1560, `ddp_states/co.py` `version_note_stage`): `Revised` and `Rerevised` (the second chamber's amended texts, after `Reengrossed`) are chamber passage ordinals 1 and 2, `Final Act` and `Resolution/Memorial` final passage, `Signed Act` enacted; 1,971 of 3,712 stored versions (53.1%) had no stage, now 0.
 - `refresh-extraction` dry run reads each bill's documents in id order, as the `--commit` recompute does (OPEN-1557); before, its `diffs_would_change` moved with the database's row order (Connecticut: 666, 667 or 653). Only the dry-run print changes; stored data does not.
