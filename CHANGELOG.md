@@ -11,6 +11,7 @@
 - archive: `iga.in.gov` (Indiana) is fetched with a browser client name at 20 requests a minute (a `BrowserClientProfile`, like California's, OPEN-1524); the plain client name "Mozilla" was answered with an HTML page instead of the PDF.
 - people lint: `--date` is now used (it was accepted and ignored); a legislator whose only role starts after the lint date is a note ("pending: starts DATE"), not an error, and waives one missing seat in their chamber and district; new `--lookahead-days N` re-checks roles and seats on every upcoming date within N days where a role starts or ends or a vacancy runs out. Default behaviour without the flags is unchanged for data without future-dated legislators.
 - `TimeScoped.is_active()` takes an optional `as_of` date.
+- D.C. "Signed Act" version reads as the enacted stage (OPEN-1562, `ddp_states/dc.py` `version_note_stage`): 495 of 4,116 stored D.C. versions (12.0%) had no stage, now 0; Introduction, Engrossment and Enrollment keep their stage.
 
 ## 6.26.5 - Oct 28, 2026
 - Add `non-concurrence` to `BILL_ACTION_CLASSIFICATION_CHOICES` (DATA-5822)

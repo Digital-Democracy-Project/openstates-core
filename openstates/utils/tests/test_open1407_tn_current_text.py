@@ -133,6 +133,11 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
         re.fullmatch(r"Reprint( [A-Za-z]+)? \d+/\d+/\d+ \d+R", note) and note_stage(note)[0] == STAGE_UNKNOWN
         for _, note in new_jersey
     )
+    # D.C.'s "Signed Act" (OPEN-1562): the only name the sweep may reach for D.C., unstaged by note_stage;
+    # test_open1562_dc_versions.py pins the rule
+    dc = {(name, note) for name, note in differing if name == "District of Columbia"}
+    assert dc == {("District of Columbia", "Signed Act")}
+    assert note_stage("Signed Act")[0] == STAGE_UNKNOWN
     # Colorado's version names (OPEN-1560): any the sweep reaches must be one of its five names that note_stage left
     # unstaged; test_open1560_co_versions.py pins every rule
     colorado = {(name, note) for name, note in differing if name == "Colorado"}
@@ -142,7 +147,7 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
         and note_stage(note)[0] == STAGE_UNKNOWN
         for _, note in colorado
     )
-    assert differing - connecticut - new_york - new_jersey - colorado == {(TN, "Current Version")} | indiana
+    assert differing - connecticut - new_york - new_jersey - colorado - dc == {(TN, "Current Version")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))

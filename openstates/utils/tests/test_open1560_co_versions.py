@@ -75,7 +75,10 @@ def test_a_near_miss_keeps_the_stage_note_stage_gives(note):
     assert version_stage(CO, note) == note_stage(note)
 
 
-@pytest.mark.parametrize("name", sorted(s.name for s in STATES_BY_NAME.values() if s.name != CO))
+# the District of Columbia also stages "Signed Act" (OPEN-1562), pinned in test_open1562_dc_versions.py
+@pytest.mark.parametrize(
+    "name", sorted(s.name for s in STATES_BY_NAME.values() if s.name not in (CO, "District of Columbia"))
+)
 def test_another_states_same_names_read_exactly_as_before(name):
     for note in NEW:
         assert version_stage(name, note) == note_stage(note)
