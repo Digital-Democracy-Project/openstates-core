@@ -336,6 +336,14 @@ def _fetch_bytes(url: str) -> bytes:
         return _read_stored_text(stored_version_id)
 
     profile = profile_for_netloc(urlparse(url).netloc)
+    if (
+        profile is not None
+        and profile.cookie_provider.published_only
+        and not profile.cookie_provider.has_published_cache()
+    ):
+        # OPEN-1567: a published-cookie profile (Indiana) applies only while a usable published file
+        # is in CACHE_DIR; without one, fall through to the host's browser-client profile unchanged.
+        profile = None
     if profile is not None:
         profile_scraper = _scraper_for_profile(profile)
 
