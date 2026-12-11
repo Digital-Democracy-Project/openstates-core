@@ -2,7 +2,34 @@
 Kansas's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
 import typing
+
+# ── Action labels (OPEN-1581) ────────────────────────────────────────────────────────────────────────────────────────
+
+# The Senate's floor passage of a consent-calendar bill is the line "Consent Calendar Passed" (31 lines in 2025-2026,
+# all in the `upper` organization, all stored with no label at all: Mac replica, 2026-12-11, 1,483 bills). The scraper's
+# categorizer has no entry for it, so a Senate-origin bill passed that way had no Senate `passage`; the House's passage
+# then read as the first and "Passed one chamber" never appeared (12 bills: SB 8, 9, 32, 92, 104, 125, 135, 146, 269,
+# 366, 403, 473), and on 16 House-origin bills the Senate's consent passage, the second chamber's, was missed too.
+# Anchored on the whole text: "Withdrawn from Consent Calendar and placed on General Orders" (7 lines) and the committee
+# reports "... placed on Consent Calendar ..." (already `committee-passage-favorable`) are not passages.
+_CONSENT_PASSED = re.compile(r"^\s*Consent Calendar Passed\s*$", re.IGNORECASE)
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: `passage` added to the Senate's "Consent Calendar Passed", every other label as given."""
+    labels = list(classification)
+    if chamber == "upper" and _CONSENT_PASSED.match(description or "") and "passage" not in labels:
+        labels.append("passage")
+    return labels
+
 
 # ── Reader choice (OPEN-975; adds Kansas's `text/html` entry, which upstream does not have) ──────────────────────────
 
