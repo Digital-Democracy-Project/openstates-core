@@ -25,3 +25,29 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
     from openstates.utils.version_ordering import STAGE_FINAL_PASSAGE
 
     return (STAGE_FINAL_PASSAGE, 0.0) if note == "Version adopted by both bodies" else None
+
+
+# ── Floor votes (OPEN-1603) ───────────────────────────────────────────────────────────────────────────────────────────
+
+# The New Hampshire scraper's action rules give a floor vote such as "Ought to Pass: MA, VV; OT3rdg; ..." (Senate) or
+# "Ought to Pass with Amendment 2025-3007h: MA VV ..." (House) both `passage` (`^Ought to Pass`) and
+# `committee-passage-favorable` (`.*Ought to Pass`). On the Mac replica (2026-12-11, session 2026) all 1,274 `passage`
+# actions, on 702 of the 1,386 bills, carried both; none had `passage` alone. The broker reads `committee-passage-favorable`
+# first (In committee), so no New Hampshire bill ever reached Passed one chamber. A committee report ("Committee Report:
+# Ought to Pass ...", 1,514 actions) carries only the committee label, and that is right. A floor vote is the chamber's
+# passage, not a committee's recommendation: drop the committee label where `passage` is present, every other label as
+# given.
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: no `committee-passage-favorable` on an action that also has `passage`, every other label as
+    given."""
+    if "passage" in classification:
+        return [c for c in classification if c != "committee-passage-favorable"]
+    return list(classification)
