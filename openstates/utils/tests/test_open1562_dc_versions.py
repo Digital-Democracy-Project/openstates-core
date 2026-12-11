@@ -54,7 +54,8 @@ def test_a_near_miss_keeps_the_stage_note_stage_gives(note):
     assert version_stage(DC, note) == note_stage(note)
 
 
-@pytest.mark.parametrize("name", sorted(s.name for s in STATES_BY_NAME.values() if s.name != DC))
+# Colorado has its own "Signed Act" rule (OPEN-1560, enacted too), pinned in test_open1560_co_versions.py
+@pytest.mark.parametrize("name", sorted(s.name for s in STATES_BY_NAME.values() if s.name not in (DC, "Colorado")))
 def test_another_states_same_name_reads_exactly_as_before(name):
     assert version_stage(name, "Signed Act") == note_stage("Signed Act")
 
