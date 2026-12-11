@@ -1,8 +1,8 @@
 # Changelog
 
 ## Unreleased
-- D.C. "Signed Act" version reads as the enacted stage (OPEN-1562, `ddp_states/dc.py` `version_note_stage`): 495 of 4,116 stored D.C. versions (12.0%) had no stage, now 0; Introduction, Engrossment and Enrollment keep their stage.
 - text_extract: the archive removes a saved document in the same transaction as the row that supersedes it (same bill, address and `sha256_hash` under a note or date that is no longer a version of the bill; a different text hash stays, the last copy), and `recompute-diff-order` keeps a document under a stale (note, date) out of the lineage for every state, not only Alabama and South Carolina (OPEN-1534).
+- Colorado version names read as their stage (OPEN-1560, `ddp_states/co.py` `version_note_stage`): `Revised` and `Rerevised` (the second chamber's amended texts, after `Reengrossed`) are chamber passage ordinals 1 and 2, `Final Act` and `Resolution/Memorial` final passage, `Signed Act` enacted; 1,971 of 3,712 stored versions (53.1%) had no stage, now 0.
 - `refresh-extraction` dry run reads each bill's documents in id order, as the `--commit` recompute does (OPEN-1557); before, its `diffs_would_change` moved with the database's row order (Connecticut: 666, 667 or 653). Only the dry-run print changes; stored data does not.
 - Vermont's third-reading passage is labelled `passage` (OPEN-1548, `ddp_states/vt.py` `classify_action`): "Read third time and passed" and "Read 3rd time & passed" gain `passage` (239 stored lines); the concurrence lines keep their labels. Stored labels change only after `os-text-extract relabel vt`.
 - New Jersey reprint names read as the amendment stage (OPEN-1535, `ddp_states/nj.py` `version_note_stage`): `Reprint SBA 6/28/26 1R` is amendment 1 (ordinal N for `<N>R`); the substitutes and every other shape keep their stage.
@@ -11,6 +11,7 @@
 - archive: `iga.in.gov` (Indiana) is fetched with a browser client name at 20 requests a minute (a `BrowserClientProfile`, like California's, OPEN-1524); the plain client name "Mozilla" was answered with an HTML page instead of the PDF.
 - people lint: `--date` is now used (it was accepted and ignored); a legislator whose only role starts after the lint date is a note ("pending: starts DATE"), not an error, and waives one missing seat in their chamber and district; new `--lookahead-days N` re-checks roles and seats on every upcoming date within N days where a role starts or ends or a vacancy runs out. Default behaviour without the flags is unchanged for data without future-dated legislators.
 - `TimeScoped.is_active()` takes an optional `as_of` date.
+- D.C. "Signed Act" version reads as the enacted stage (OPEN-1562, `ddp_states/dc.py` `version_note_stage`): 495 of 4,116 stored D.C. versions (12.0%) had no stage, now 0; Introduction, Engrossment and Enrollment keep their stage.
 
 ## 6.26.5 - Oct 28, 2026
 - Add `non-concurrence` to `BILL_ACTION_CLASSIFICATION_CHOICES` (DATA-5822)
