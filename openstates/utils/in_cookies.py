@@ -64,6 +64,8 @@ def mint_in_cookies(
                 pass
             sleep(pause_seconds)
             user_agent = page.evaluate("() => navigator.userAgent")
-            return context.cookies(), user_agent
+            # only the cookies a browser would send to these two addresses (not third-party ones the
+            # page's scripts set), so nothing unrelated is ever replayed to iga.in.gov
+            return context.cookies([IN_HOME_URL, IN_SAMPLE_PDF_URL]), user_agent
         finally:
             browser.close()

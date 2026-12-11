@@ -147,6 +147,8 @@ def test_mint_recipe_opens_home_then_pdf_with_pauses_and_returns_cookies_and_ua(
     assert events[0][1] == {"headless": False}  # no other launch flags
     assert events[1][1] == in_cookies.IN_HOME_URL and events[3][1] == in_cookies.IN_SAMPLE_PDF_URL
     assert events[2] == ("sleep", 7)
+    # scoped to the two Indiana addresses: third-party cookies from the page are not returned
+    context.cookies.assert_called_once_with([in_cookies.IN_HOME_URL, in_cookies.IN_SAMPLE_PDF_URL])
     browser.close.assert_called_once()
 
 
