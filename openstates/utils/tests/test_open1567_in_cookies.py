@@ -88,9 +88,14 @@ def test_default_mode_is_unchanged_named_cookies_rewarm_and_delete(tmp_path):
     future = time.time() + 1000
     _write(f, {"need": ("1", future), "extra": ("2", future)})
     p = CookieProvider(
-        name="t", warm_up_url="https://x/", cookie_names=("need",), cache_path=str(f),
-        warm_up_func=lambda url: ([{"name": "need", "value": "new", "expires": future},
-                                   {"name": "other", "value": "z", "expires": future}], "UA2"),
+        name="t",
+        warm_up_url="https://x/",
+        cookie_names=("need",),
+        cache_path=str(f),
+        warm_up_func=lambda url: (
+            [{"name": "need", "value": "new", "expires": future}, {"name": "other", "value": "z", "expires": future}],
+            "UA2",
+        ),
     )
     assert p.published_only is False
     assert p.get_cookies() == {"need": "1"}  # only the named one, not "extra"
@@ -235,3 +240,36 @@ class TestFetchBytesIndianaGate:
             _fetch_bytes("https://iga.in.gov.evil.example/a.pdf")
         assert plain.request.call_count == 2
         made.assert_not_called()
+
+    def test_cookie_values_never_reach_the_logs_on_success_or_block(self, caplog):
+        import logging
+
+        from openstates.cli.text_extract import _fetch_bytes
+
+        secret = "SECRET-COOKIE-VALUE-xyz"
+        _write(self.cache, {"sid": (secret, time.time() + 900)}, ua="Minting-UA/1.0")
+        patch_cls, made = self._sessions()
+        with caplog.at_level(logging.DEBUG, logger="openstates"), patch_cls:
+            _fetch_bytes(IGA)
+            made[0].request.side_effect = scrapelib.HTTPError(
+                mock.Mock(status_code=403, content=b"Request Rejected", text="")
+            )
+            with pytest.raises(WafBlockDetected) as err:
+                _fetch_bytes(IGA)
+        assert secret not in caplog.text
+        assert secret not in str(err.value)
+
+    def test_file_vanishing_mid_run_fails_closed_without_any_request(self):
+        from openstates.cli.text_extract import _fetch_bytes
+
+        _write(self.cache, {"sid": ("abc", time.time() + 900)})
+        patch_cls, made = self._sessions()
+        with patch_cls:
+            _fetch_bytes(IGA)
+            self.cache.unlink()
+            # the gate now sees no file and falls back to in-iga (a different session, 20/min); the
+            # published-only profile itself, asked directly, raises and sends nothing
+            calls = []
+            with pytest.raises(PublishedCookiesUnavailable):
+                in_cookies.IN_COOKIE_PROVIDER.fetch_with_retry(lambda c, ua: calls.append(c))
+            assert calls == []

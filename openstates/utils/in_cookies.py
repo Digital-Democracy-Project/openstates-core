@@ -28,9 +28,7 @@ from .cookie_provider import CookieProvider
 
 IN_HOME_URL = "https://iga.in.gov/"
 # One ordinary bill PDF, opened the way a person would.
-IN_SAMPLE_PDF_URL = (
-    "https://iga.in.gov/pdf-documents/124/2026/house/bills/HB1001/HB1001.01.INTR.pdf"
-)
+IN_SAMPLE_PDF_URL = "https://iga.in.gov/pdf-documents/124/2026/house/bills/HB1001/HB1001.01.INTR.pdf"
 
 IN_COOKIE_PROVIDER = CookieProvider(
     name="in",
