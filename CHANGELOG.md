@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- D.C. "Signed Act" version reads as the enacted stage (OPEN-1562, `ddp_states/dc.py` `version_note_stage`): 495 of 4,116 stored D.C. versions (12.0%) had no stage, now 0; Introduction, Engrossment and Enrollment keep their stage.
 - text_extract: the archive removes a saved document in the same transaction as the row that supersedes it (same bill, address and `sha256_hash` under a note or date that is no longer a version of the bill; a different text hash stays, the last copy), and `recompute-diff-order` keeps a document under a stale (note, date) out of the lineage for every state, not only Alabama and South Carolina (OPEN-1534).
 - `refresh-extraction` dry run reads each bill's documents in id order, as the `--commit` recompute does (OPEN-1557); before, its `diffs_would_change` moved with the database's row order (Connecticut: 666, 667 or 653). Only the dry-run print changes; stored data does not.
 - Vermont's third-reading passage is labelled `passage` (OPEN-1548, `ddp_states/vt.py` `classify_action`): "Read third time and passed" and "Read 3rd time & passed" gain `passage` (239 stored lines); the concurrence lines keep their labels. Stored labels change only after `os-text-extract relabel vt`.
