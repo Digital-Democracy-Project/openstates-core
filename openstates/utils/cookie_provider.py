@@ -23,6 +23,10 @@ import typing
 logger = logging.getLogger("openstates")
 
 
+class PublishedCookiesUnavailable(Exception):
+    """A published_only CookieProvider has no usable cookie file (OPEN-1567). Never a block signal."""
+
+
 class WafBlockDetected(Exception):
     """Raised by a do_request callable to signal a detected WAF block (connection reset,
     or a response that matches a known block-page heuristic) -- distinct from a plain
@@ -100,6 +104,14 @@ class CookieProvider:
     tests can supply a fake without needing a real browser installed. It must return
     (raw_cookies, user_agent): raw_cookies in Playwright's own cookie-dict shape, user_agent
     the real UA string the same browser/page sent while obtaining them.
+
+    OPEN-1567, both off by default so every existing provider behaves exactly as before:
+    - `cookie_names=()` means "every cookie in the file": all unexpired cookies are replayed (for a
+      site whose cookie names are not known). The jar is stale when none is left unexpired.
+    - `published_only=True` means this provider never launches a browser and never deletes the file:
+      the cache file is produced elsewhere (a person's mint, published and hydrated into CACHE_DIR).
+      A missing or stale file raises PublishedCookiesUnavailable, and a blocked request is not
+      retried (there is nothing to re-warm).
     """
 
     def __init__(
@@ -111,12 +123,20 @@ class CookieProvider:
         warm_up_func: typing.Optional[
             typing.Callable[[str], typing.Tuple[typing.List[dict], str]]
         ] = None,
+        published_only: bool = False,
     ):
+        self.published_only = published_only
         self.name = name
         self.warm_up_url = warm_up_url
         self.cookie_names = tuple(cookie_names)
         self.cache_path = cache_path
         self._warm_up_func = warm_up_func or self._playwright_warm_up
+
+    def has_published_cache(self) -> bool:
+        """True when the cache file exists and is usable right now (readable, has the minting
+        User-Agent, and the required cookies, or for cookie_names=() at least one cookie, unexpired).
+        Reads only: never warms up and never deletes anything (OPEN-1567)."""
+        return self._read_cache() is not None
 
     def get_cookies(self) -> typing.Dict[str, str]:
         """Return the cached cookie dict, warming up a fresh one if the cache is missing,
@@ -166,6 +186,9 @@ class CookieProvider:
         """
         cookies = self.get_cookies()
         user_agent = self.get_user_agent()
+        if self.published_only:
+            # OPEN-1567: no re-warm and no cache deletion for a file published from elsewhere.
+            return do_request(cookies, user_agent)
         try:
             return do_request(cookies, user_agent)
         except WafBlockDetected as e:
@@ -187,9 +210,22 @@ class CookieProvider:
         expired, or the cache predates OPEN-23 and has no captured user_agent at all."""
         data = self._read_cache()
         if data is not None:
-            cookies = {name: data[name]["value"] for name in self.cookie_names}
-            return cookies, data[_META_KEY]["user_agent"]
+            return self._cookies_in(data), data[_META_KEY]["user_agent"]
+        if self.published_only:
+            raise PublishedCookiesUnavailable(
+                f"{self.name}: no usable published cookie file at {self.cache_path}"
+            )
         return self._warm_up_and_cache()
+
+    def _cookies_in(self, data: dict) -> typing.Dict[str, str]:
+        if self.cookie_names:
+            return {name: data[name]["value"] for name in self.cookie_names}
+        now = time.time()
+        return {
+            name: entry["value"]
+            for name, entry in data.items()
+            if name != _META_KEY and entry.get("expires", 0) > now
+        }
 
     def _read_cache(self) -> typing.Optional[dict]:
         try:
@@ -206,6 +242,14 @@ class CookieProvider:
             return None
 
         now = time.time()
+        if not self.cookie_names:
+            # OPEN-1567: "every cookie" mode: usable while at least one cookie is unexpired.
+            if not any(
+                name != _META_KEY and isinstance(entry, dict) and entry.get("expires", 0) > now
+                for name, entry in data.items()
+            ):
+                return None
+            return data
         for cookie_name in self.cookie_names:
             entry = data.get(cookie_name)
             if not entry or entry.get("expires", 0) <= now:
@@ -220,12 +264,18 @@ class CookieProvider:
             f"{self.name}: cookie cache missing/expired, warming up against {self.warm_up_url}"
         )
         raw_cookies, user_agent = self._warm_up_func(self.warm_up_url)
+        return self.write_cache(raw_cookies, user_agent)
 
+    def write_cache(
+        self, raw_cookies: typing.List[dict], user_agent: str
+    ) -> typing.Tuple[typing.Dict[str, str], str]:
+        """Write Playwright-shaped cookies and the minting User-Agent to the cache file (what a
+        warm-up does; OPEN-1567 split it out so a person's mint can write the file to publish)."""
         now = time.time()
         data = {}
         cookies = {}
         for c in raw_cookies:
-            if c.get("name") not in self.cookie_names:
+            if self.cookie_names and c.get("name") not in self.cookie_names:
                 continue
             expires = c.get("expires") or 0
             if expires <= 0:

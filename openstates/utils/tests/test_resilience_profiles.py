@@ -86,4 +86,27 @@ def test_california_profile_is_unchanged_by_the_indiana_one():
     ca = browser_profile_for_netloc("leginfo.legislature.ca.gov")
     assert ca.name == "ca-leginfo" and ca.requests_per_minute == 10
     assert ca.user_agent == browser_profile_for_netloc("iga.in.gov").user_agent
-    assert profile_for_netloc("iga.in.gov") is None
+    # OPEN-1567: iga.in.gov now has a cookie profile too, but _fetch_bytes only uses it when a published file exists
+    assert profile_for_netloc("iga.in.gov").name == "in"
+
+
+def test_in_profile_is_published_only_replays_all_cookies_at_the_pilot_pace():
+    """OPEN-1567: Indiana's cookie names are unknown, so every unexpired cookie is replayed."""
+    p = RESILIENCE_PROFILES["in"]
+    assert p.netloc == "iga.in.gov"
+    assert p.cookie_provider.name == "in"
+    assert p.cookie_provider.cache_path.endswith("in_waf_cookies.json")
+    assert p.cookie_provider.cookie_names == ()
+    assert p.cookie_provider.published_only is True
+    assert p.requests_per_minute == 4  # one request every 15 seconds
+    assert p.circuit_breaker_max_consecutive_blocks == 3
+    assert p.user_agent_rotation_enabled is False
+    assert profile_for_netloc("iga.in.gov").name == "in"
+    assert profile_for_netloc("www.iga.in.gov") is None
+    # the existing archive profile is untouched
+    assert browser_profile_for_netloc("iga.in.gov").name == "in-iga"
+    # no other provider changed its mode
+    for key in ("mi", "fl", "ks"):
+        if key in RESILIENCE_PROFILES:
+            assert RESILIENCE_PROFILES[key].cookie_provider.published_only is False
+            assert RESILIENCE_PROFILES[key].cookie_provider.cookie_names != ()

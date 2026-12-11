@@ -27,6 +27,7 @@ from .cookie_provider import CookieProvider
 from .ddp_manifest import manifest_value
 from .mi_cookies import MI_COOKIE_PROVIDER
 from .fl_cookies import FL_COOKIE_PROVIDER
+from .in_cookies import IN_COOKIE_PROVIDER
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,21 @@ RESILIENCE_PROFILES: typing.Dict[str, WafResilienceProfile] = {
         requests_per_minute=manifest_value("fl", "waf.requests_per_minute", 10),
         circuit_breaker_max_consecutive_blocks=manifest_value(
             "fl", "waf.max_consecutive_blocks", 3
+        ),
+        retry_excluded_exceptions=(),
+        user_agent_rotation_enabled=False,
+    ),
+    # OPEN-1567 (HELD, nothing proven from a cloud host): Indiana's cookie hand-off. 4 a minute = the
+    # 15-second pace the OPEN-1566 pilot proved from a Mac browser. The cookie provider is
+    # published_only, and `_fetch_bytes` applies this profile to iga.in.gov ONLY when a published
+    # cookie file exists; otherwise the BrowserClientProfile "in-iga" below keeps serving the archive.
+    "in": WafResilienceProfile(
+        name="in",
+        netloc="iga.in.gov",
+        cookie_provider=IN_COOKIE_PROVIDER,
+        requests_per_minute=manifest_value("in", "waf.requests_per_minute", 4),
+        circuit_breaker_max_consecutive_blocks=manifest_value(
+            "in", "waf.max_consecutive_blocks", 3
         ),
         retry_excluded_exceptions=(),
         user_agent_rotation_enabled=False,
