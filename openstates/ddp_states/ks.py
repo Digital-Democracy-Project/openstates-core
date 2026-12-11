@@ -2,7 +2,77 @@
 Kansas's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
 import typing
+
+# ── Action labels (OPEN-1581) ────────────────────────────────────────────────────────────────────────────────────────
+
+# The Senate's floor passage of a consent-calendar bill is the line "Consent Calendar Passed" (31 lines in 2025-2026,
+# all in the `upper` organization, all stored with no label at all: Mac replica, 2026-12-11, 1,483 bills). The scraper's
+# categorizer has no entry for it, so a Senate-origin bill passed that way had no Senate `passage`; the House's passage
+# then read as the first and "Passed one chamber" never appeared (12 bills: SB 8, 9, 32, 92, 104, 125, 135, 146, 269,
+# 366, 403, 473), and on 16 House-origin bills the Senate's consent passage, the second chamber's, was missed too.
+# Anchored on the whole text: "Withdrawn from Consent Calendar and placed on General Orders" (7 lines) and the committee
+# reports "... placed on Consent Calendar ..." (already `committee-passage-favorable`) are not passages.
+_CONSENT_PASSED = re.compile(r"^\s*Consent Calendar Passed\s*$", re.IGNORECASE)
+
+# OPEN-1582: a vetoed Kansas bill is overridden by a two-thirds vote in each chamber. The Governor's veto goes back to the
+# bill's own chamber ("Vetoed by Governor; Returned to House on ..."); each chamber then records "Motion to override veto
+# prevailed; Yea 30, Nay 10" (a lost vote: "Motion to override veto failed; Veto sustained; Yea 81, Nay 42, Absent 2"),
+# and nothing after the second chamber's line says the bill is law. All 70 such lines in 2025-2026 (Mac replica,
+# 2026-12-11, 1,483 bills: 69 prevailed in 35 bills, 1 failed) were stored with no label, so ddp-broker-py `bill_stage`,
+# which leaves Vetoed only for a later signature or `became-law`, read SB 269 and the other 34 overridden bills as
+# Vetoed. Labels, as Oklahoma's and North Carolina's overrides: `veto-override-passage` / `veto-override-failure` (the
+# reader makes no entry for the first and Failed for the second), and `became-law` on the prevailed override of the
+# chamber the bill did not come from (the second override completes it). Anchored on the whole opening: the line-item
+# lines ("Motion to override line item veto prevailed; Line item veto 26(a) ... overridden", 23 lines, labelled
+# `executive-veto-line-item`) never match, and "No motion to reconsider vetoed bill; Veto sustained" is not a motion.
+_OVERRIDE_PREVAILED = re.compile(r"^\s*Motion to override veto prevailed\b", re.IGNORECASE)
+_OVERRIDE_FAILED = re.compile(r"^\s*Motion to override veto failed\b", re.IGNORECASE)
+_ORIGIN_CHAMBER = {"H": "lower", "S": "upper"}
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: `passage` added to the Senate's "Consent Calendar Passed", `veto-override-passage` or
+    `veto-override-failure` to a whole-bill veto override motion, every other label as given."""
+    labels = list(classification)
+    if chamber == "upper" and _CONSENT_PASSED.match(description or "") and "passage" not in labels:
+        labels.append("passage")
+    if _OVERRIDE_PREVAILED.match(description or "") and "veto-override-passage" not in labels:
+        labels.append("veto-override-passage")
+    if _OVERRIDE_FAILED.match(description or "") and "veto-override-failure" not in labels:
+        labels.append("veto-override-failure")
+    return labels
+
+
+def classify_bill_action(
+    *,
+    identifier: typing.Optional[str],
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels given its bill: the prevailed veto override of the chamber the bill did not come from is
+    `became-law` as well (the second override completes it). Every other action keeps its labels."""
+    labels = list(classification)
+    origin = _ORIGIN_CHAMBER.get((identifier or "").strip()[:1].upper())
+    if (
+        origin
+        and chamber in ("lower", "upper")
+        and chamber != origin
+        and _OVERRIDE_PREVAILED.match(description or "")
+        and "became-law" not in labels
+    ):
+        labels.append("became-law")
+    return labels
+
 
 # ── Reader choice (OPEN-975; adds Kansas's `text/html` entry, which upstream does not have) ──────────────────────────
 

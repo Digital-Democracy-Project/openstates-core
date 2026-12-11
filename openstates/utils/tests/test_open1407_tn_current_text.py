@@ -121,10 +121,16 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
     connecticut = {(name, note) for name, note in differing if name == "Connecticut"}
     assert connecticut == {("Connecticut", note) for note in CT_SWEEP_MOVED}
     # New York's bill-number names (OPEN-1529): any the sweep reaches must be a bare "S"/"A" number with at most one
-    # capital letter that note_stage left unstaged; test_open1529_ny_versions.py pins every rule
+    # capital letter that note_stage left unstaged; test_open1529_ny_versions.py pins every rule. Its resolution names
+    # (OPEN-1586): a bare "B"/"C"/"E"/"J"/"K"/"R" number, unstaged by note_stage or (E, C) given a wrong stage by it;
+    # test_open1586_ny_resolution_versions.py pins every rule
     new_york = {(name, note) for name, note in differing if name == "New York"}
     assert new_york  # a positive control: the other tests name some
-    assert all(re.fullmatch(r"[AS]\d+[A-Z]?", note) and note_stage(note)[0] == STAGE_UNKNOWN for _, note in new_york)
+    assert all(
+        (re.fullmatch(r"[AS]\d+[A-Z]?", note) and note_stage(note)[0] == STAGE_UNKNOWN)
+        or re.fullmatch(r"[BCEJKR][1-9][0-9]*", note)
+        for _, note in new_york
+    )
     # New Jersey's reprint names (OPEN-1535): any the sweep reaches must be a "Reprint [<word>] <date> <N>R" that
     # note_stage left unstaged; test_open1535_nj_versions.py pins every rule
     new_jersey = {(name, note) for name, note in differing if name == "New Jersey"}
@@ -147,7 +153,12 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
         and note_stage(note)[0] == STAGE_UNKNOWN
         for _, note in colorado
     )
-    assert differing - connecticut - new_york - new_jersey - colorado - dc == {(TN, "Current Version")} | indiana
+    # New Hampshire's "Version adopted by both bodies" (OPEN-1573): the only name the sweep may reach for New Hampshire,
+    # unstaged by note_stage; test_open1573_nh_versions.py pins the rule
+    nh = {(name, note) for name, note in differing if name == "New Hampshire"}
+    assert nh == {("New Hampshire", "Version adopted by both bodies")}
+    assert note_stage("Version adopted by both bodies")[0] == STAGE_UNKNOWN
+    assert differing - connecticut - new_york - new_jersey - colorado - dc - nh == {(TN, "Current Version")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))

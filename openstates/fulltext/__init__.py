@@ -43,7 +43,12 @@ CONVERSION_FUNCTIONS = {
     },
     "co": {"application/pdf": extract_sometimes_numbered_pdf},
     "ct": {"text/html": extract_from_p_tags_html, "application/pdf": DoNotDownload},
-    "dc": {"application/pdf": textract_extractor(extension="pdf", method="tesseract")},
+    # OPEN-1600: D.C.'s PDFs carry a real text layer (4,127 of 4,128 archived ones), so the plain pdftotext
+    # reader (poppler, already in the scrapers image) is used, the same one Colorado and Kansas use: it
+    # drops the margin line numbers D.C. prints on Introductions and Engrossments and keeps the unnumbered
+    # Enrolled and Signed Act papers as they are. The old OCR reader needed tesseract, which the image
+    # never installed, so every D.C. document came back empty with the error flag.
+    "dc": {"application/pdf": extract_sometimes_numbered_pdf},
     "de": {
         "text/html": handle_delaware,
         "application/pdf": handle_delaware,

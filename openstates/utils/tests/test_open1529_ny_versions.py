@@ -44,10 +44,6 @@ def test_a_trailing_letter_is_the_nth_amendment(note, ordinal):
         "S0",
         "S",
         "SA",
-        "J123",
-        "K123",
-        "R123",
-        "E123",
         "A21-A",
         "S77-A",
         "S77A1",
@@ -60,8 +56,8 @@ def test_a_near_miss_keeps_the_stage_note_stage_gives(note):
     assert version_stage(NY, note) == note_stage(note)
 
 
-@pytest.mark.parametrize("note", ["s77", "S77a", " S77", "S 77", "S77AA", "S0", "SA", "J123", "K123", "R123", "S77-A"])
-def test_the_resolution_and_malformed_shapes_stay_unstaged(note):
+@pytest.mark.parametrize("note", ["s77", "S77a", " S77", "S 77", "S77AA", "S0", "SA", "S77-A"])
+def test_the_malformed_shapes_stay_unstaged(note):
     assert version_stage(NY, note)[0] == STAGE_UNKNOWN
 
 
