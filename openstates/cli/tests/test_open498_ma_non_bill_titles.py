@@ -232,6 +232,7 @@ def _law_pair(title):
     normal recompute would null that diff (OPEN-396: 290 of these are hidden, never deleted)."""
     bill = _ma_bill(title)
     pdf = _saved(bill)
+    bill.versions.create(note="Chapter Law Text (Enacted)", date="")  # OPEN-1534: a current version
     law = BillVersionDocument.objects.create(
         bill=bill,
         version_note="Chapter Law Text (Enacted)",

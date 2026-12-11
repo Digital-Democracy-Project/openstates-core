@@ -189,6 +189,7 @@ def test_recompute_saves_a_changed_diff_and_a_filled_flag_for_the_same_document(
     bill = _make_bill(jid=NE, jurisdiction_name="Nebraska")
 
     def mk(note, url, text, diff):
+        bill.versions.create(note=note, date="")  # OPEN-1534: a stored document of a current version
         return BillVersionDocument.objects.create(
             bill=bill,
             version_note=note,
@@ -227,6 +228,7 @@ def test_recompute_takes_new_mexico_amendments_in_context_out_of_stored_lineage(
     header_only = "57TH LEGISLATURE - STATE OF NEW MEXICO - SECOND SESSION, 2026\n"
 
     def mk(note, url, text, diff=None, baseline=None):
+        bill.versions.create(note=note, date="")  # OPEN-1534: a stored document of a current version
         return BillVersionDocument.objects.create(
             bill=bill,
             version_note=note,
