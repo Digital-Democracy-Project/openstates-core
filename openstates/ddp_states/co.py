@@ -3,6 +3,7 @@ Colorado's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
 import re
+import typing
 
 # ── Reader choice (OPEN-1043 struck-out law, OPEN-1020 adds Colorado's `text/html` entry) ─────────────────────────────
 
@@ -45,3 +46,34 @@ def readers():
 
     read_colorado_pdf.__wrapped__ = extract_sometimes_numbered_pdf  # type: ignore[attr-defined]
     return {"application/pdf": read_colorado_pdf, "text/html": DoNotDownload}
+
+
+# ── Version names (OPEN-1560) ─────────────────────────────────────────────────────────────────────────────────────────
+
+# Colorado's scraper names each version after the legislature's own label. On the Mac replica (2026-12-11) the 3,712
+# stored versions were: Introduced 708, Engrossed 555, Reengrossed 475 and "Engrossed (2)" 3 (core's own rules stage
+# these), and Revised 502, Rerevised 446, Final Act 442, Signed Act 512, Resolution/Memorial 69 (no stage: 1,971, 53.1%
+# against the 5.5% gate). Versions have no dates, but each link is `bill_files/<N>/download` and N rises with time; over
+# every pair of notes on one bill the order is Introduced, Engrossed, Reengrossed, Revised, Rerevised, Final Act, Signed
+# Act (Rerevised before Revised in 1 of 446 pairs), and Resolution/Memorial after Engrossed and Revised and before
+# Signed Act (68 of 69). So Revised and Rerevised are the second chamber's amended texts, printed AFTER the first
+# chamber's Engrossed and Reengrossed (chamber passage, ordinal 0 whatever the "(N)"): the amendment stage would sort
+# them before those and make the comparisons run backwards, so they take the chamber-passage stage with ordinals 1 and
+# 2, the first and second amended text after the first chamber's passage. Final Act is the act as passed (final
+# passage), Resolution/Memorial a resolution's adopted text (a bill with a Final Act has none: final passage too),
+# Signed Act the governor's signature (enacted). Exact names only; anything else stays as `note_stage` gives it.
+
+
+def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
+    """Colorado's (stage, ordinal) for a version name, for `version_ordering.version_stage`; None for a name this
+    does not know (it keeps `note_stage`'s)."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_CHAMBER_PASSAGE, STAGE_ENACTED, STAGE_FINAL_PASSAGE
+
+    return {
+        "Revised": (STAGE_CHAMBER_PASSAGE, 1.0),
+        "Rerevised": (STAGE_CHAMBER_PASSAGE, 2.0),
+        "Final Act": (STAGE_FINAL_PASSAGE, 0.0),
+        "Resolution/Memorial": (STAGE_FINAL_PASSAGE, 0.0),
+        "Signed Act": (STAGE_ENACTED, 0.0),
+    }.get(note)
