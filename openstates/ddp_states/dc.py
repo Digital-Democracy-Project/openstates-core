@@ -4,6 +4,32 @@ The District of Columbia's per-state rules (PLAN-state-specific-handling §4.2, 
 
 import typing
 
+# ── Action labels (OPEN-1590) ─────────────────────────────────────────────────────────────────────────────────────────
+
+# The Council passes a measure on its "Final Reading" (or "Final Reading, CC"): one chamber, one vote. The scraper
+# labels both only `reading-3`, so DDP's stage reader (ddp-broker-py `bill_stage`, which enters a one-house legislature's
+# passage only from an action tagged `passage`, as for Nebraska) never reads a D.C. bill as passed: on the Mac replica
+# (2026-12-12, session 26, 2,054 bills) 0 bills reached "Passed one chamber" or "Passed both chambers" while 1,354 such
+# actions (421 "Final Reading", 933 "Final Reading, CC") sit on 1,351 bills, and every one of the 1,309 enacted bills has
+# one (all stored D.C. sessions: 1,354 exact lines, none with other spacing). Exact description only; "First Reading", retained, transmitted, signed and approved lines keep their labels.
+_FINAL_READING = frozenset({"Final Reading", "Final Reading, CC"})
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: `passage` added to "Final Reading" and "Final Reading, CC" (`reading-3` stays), every other
+    label as given."""
+    labels = list(classification)
+    if description in _FINAL_READING and "passage" not in labels:
+        labels.append("passage")
+    return labels
+
+
 # ── Version names (OPEN-1562) ─────────────────────────────────────────────────────────────────────────────────────────
 
 # The D.C. scraper names each version after the Council's own document type. On the Mac replica (2026-12-10) the 4,116
