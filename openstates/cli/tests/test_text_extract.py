@@ -1697,6 +1697,96 @@ class TestReextractDocument:
         assert doc.raw_text == ""  # untouched
 
 
+@pytest.mark.django_db
+class TestRefreshExtractionDryRunOrderOPEN1557:
+    """OPEN-1557: `refresh-extraction`'s dry run read each bill's documents with no ORDER BY (database row order),
+    while --commit recomputes in id order. Two version names with the same stage ("Introduced", "Introduced Copy")
+    are walked in the order the documents arrive, so the dry run's diffs_would_change moved with the database's row
+    order (Connecticut: 666 on prod, 667 on the Mac, 653 in id order = what the save prints)."""
+
+    NEW_TEXT = {
+        "Introduced Copy": "a\nb\n",
+        "Introduced": "a\nb\nc\n",
+        "Substitute A": "a\nb\nc\nd\n",
+    }
+
+    def _run(self, bill, commit):
+        import re
+        from openstates.cli.text_extract import refresh_extraction
+        from click.testing import CliRunner
+
+        def fake_reextract(doc):
+            return {
+                "attempted": True,
+                "new_raw_text": self.NEW_TEXT[doc.version_note],
+                "new_is_error": False,
+                "reason": None,
+            }
+
+        with mock.patch("openstates.cli.text_extract.init_django"), mock.patch(
+            "openstates.cli.text_extract.abbr_to_jid",
+            return_value=bill.legislative_session.jurisdiction_id,
+        ), mock.patch(
+            "openstates.cli.text_extract._reextract_document", side_effect=fake_reextract
+        ):
+            result = CliRunner().invoke(
+                refresh_extraction, ["ak", "--commit" if commit else "--dry-run"]
+            )
+        assert result.exit_code == 0, result.output
+        return int(re.search(r"diffs_(?:corrected|would_change)=(\d+)", result.output).group(1))
+
+    def _make_docs(self, bill):
+        docs = [
+            BillVersionDocument.objects.create(
+                bill=bill,
+                version_note=note,
+                version_date="",
+                source_url=f"https://example.test/{i}.txt",
+                media_type="text/plain",
+                raw_text=self.NEW_TEXT[note],
+                is_error=False,
+            )
+            for i, note in enumerate(["Introduced Copy", "Introduced", "Substitute A"])
+        ]
+        # The state after a correct archive: every stored comparison is the id-order one. Then only the first
+        # document's text goes stale, so the save changes no comparison (0), and a dry run that walks the
+        # documents in another order would report some.
+        for doc, new_diff in recompute_bill_diff_order(bill)["changed"]:
+            BillVersionDocument.objects.filter(pk=doc.pk).update(diff_from_previous_version=new_diff)
+        BillVersionDocument.objects.filter(pk=docs[0].pk).update(raw_text="old\n")
+        # Changing an indexed column and back writes a new row version and a new index entry, so a plain SELECT now
+        # returns the first row last: the database order is (second, third, first), not the id order.
+        for date in ("moved", ""):
+            BillVersionDocument.objects.filter(pk=docs[0].pk).update(version_date=date)
+        return docs
+
+    def test_dry_run_count_equals_the_commit_count_whatever_the_row_order(self):
+        bill = _make_bill()
+        docs = self._make_docs(bill)
+        assert [d.pk for d in bill.version_documents.all()] != sorted(d.pk for d in docs)  # the fixture's point
+
+        dry = self._run(bill, commit=False)
+        committed = self._run(bill, commit=True)
+        assert committed == 0
+        assert dry == committed
+
+    def test_dry_run_walks_the_documents_in_id_order(self):
+        from openstates.cli import text_extract
+
+        bill = _make_bill()
+        docs = self._make_docs(bill)
+        seen = []
+        real = text_extract.recomputed_diffs_for_documents
+
+        def spy(proposed, **kwargs):
+            seen.append([p.version_note for p in proposed])
+            return real(proposed, **kwargs)
+
+        with mock.patch("openstates.cli.text_extract.recomputed_diffs_for_documents", side_effect=spy):
+            self._run(bill, commit=False)
+        assert seen == [[d.version_note for d in sorted(docs, key=lambda d: d.pk)]]
+
+
 # OPEN-7: fixtures below marked "real" are literal substrings captured directly from the live
 # archive (HB 1960 and SB 5129, 2025-2026 session) during this ticket's own research -- not
 # idealized re-typed strings. Confirmed live: WA's real HTML raw_text has zero internal
