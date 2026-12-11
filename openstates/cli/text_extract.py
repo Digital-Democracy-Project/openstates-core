@@ -4155,7 +4155,9 @@ def refresh_extraction(
     for bill in bills:
         proposed = []
         stale_docs = []
-        for doc in bill.version_documents.all():
+        # OPEN-1557: id order, as `recompute_bill_diff_order` reads the documents on --commit. Unordered, the
+        # database's own row order decided how version-name ties were walked, so the dry run's count moved with it.
+        for doc in bill.version_documents.order_by("id"):
             result = _reextract_document(doc)
             if not result["attempted"]:
                 docs_skipped += 1

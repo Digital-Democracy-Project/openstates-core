@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `refresh-extraction` dry run reads each bill's documents in id order, as the `--commit` recompute does (OPEN-1557); before, its `diffs_would_change` moved with the database's row order (Connecticut: 666, 667 or 653). Only the dry-run print changes; stored data does not.
 - Vermont's third-reading passage is labelled `passage` (OPEN-1548, `ddp_states/vt.py` `classify_action`): "Read third time and passed" and "Read 3rd time & passed" gain `passage` (239 stored lines); the concurrence lines keep their labels. Stored labels change only after `os-text-extract relabel vt`.
 - New Jersey reprint names read as the amendment stage (OPEN-1535, `ddp_states/nj.py` `version_note_stage`): `Reprint SBA 6/28/26 1R` is amendment 1 (ordinal N for `<N>R`); the substitutes and every other shape keep their stage.
 - Iowa PDFs are read without their struck-out words (OPEN-1532, `ddp_states/ia.py`): Iowa's extractor is wrapped with Alabama's strike-line reader `read_without_struck_text`, as Oklahoma's is (OPEN-1246); `scripts/open560_compare_struck_text.py` takes `ia`. Stored text changes only after `refresh-extraction ia`.
