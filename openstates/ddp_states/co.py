@@ -48,6 +48,15 @@ def readers():
     return {"application/pdf": read_colorado_pdf, "text/html": DoNotDownload}
 
 
+# ── Scanned PDFs (OPEN-1642) ──────────────────────────────────────────────────────────────────────────────────────────
+
+# All 273 stored "Signed Act" PDFs that read as empty text are copier scans with no text layer at all (Xerox AltaLink;
+# 2,484 pages, 3 to 70 per file), measured on the Mac replica and the saved files 2026-12-12. With this on, the text step
+# reads such a PDF with Tesseract (`fulltext/ocr.py`) when the normal reader finds next to nothing for its page count,
+# stores the text with `ocr_applied` set and gives it no comparison. A Colorado PDF with a text layer never reaches OCR.
+OCR_IMAGE_ONLY_PDF = True
+
+
 # ── Version names (OPEN-1560) ─────────────────────────────────────────────────────────────────────────────────────────
 
 # Colorado's scraper names each version after the legislature's own label. On the Mac replica (2026-12-11) the 3,712
