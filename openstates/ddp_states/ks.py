@@ -74,6 +74,42 @@ def classify_bill_action(
     return labels
 
 
+# ── Version rules (OPEN-1617) ───────────────────────────────────────────────────────────────────────────────────────
+
+# Kansas's versions carry no date, so every amended text tied at (amendment, 0) in `version_sort_key` and came out in name
+# order: "As Amended by House Committee" before "As Amended by Senate Committee" before "{... of the Whole}" whatever
+# the bill's history (HB 2522, a House bill, was served As Introduced, Senate Committee, {House Committee of the Whole},
+# House Committee; its dated actions say House committee report 2026-02-12, House Committee of the Whole 2026-02-18,
+# Senate committee report 2026-03-16). The legislature's order is the same on every bill: the chamber the bill came from
+# first (its committee report, its Committee of the Whole, an amendment on final action), then the other chamber's (its
+# committee, its Committee of the Whole, final action), then Enrolled. The name says the chamber and the step; the bill's
+# own chamber (`origin`, from its identifier) says which comes first. "As Further Amended by ..." is a later committee
+# report of the same chamber and follows the chamber's plain committee text. Checked against the dated actions of all 1,483
+# bills of 2025-2026 (Mac replica, 2026-12-12): of 192 bills with two or more amended texts whose actions could be matched
+# (a committee report, a Committee of the Whole or a final action by chamber), this order agrees on 192; name order on 110.
+_AMENDED_NAME = re.compile(
+    r"\A\{?as (?P<further>further )?amended by (?P<chamber>house|senate)"
+    r"(?P<step> committee of the whole| on final action| committee(?: on .+)?)\}?\Z",
+    re.IGNORECASE,
+)
+_STEPS = {"committee of the whole": 3, "on final action": 4}  # a committee text, plain or "on X", is step 1
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Kansas's (stage, ordinal) for `version_ordering.version_sort_key`, given the version's note and the bill's origin
+    chamber ("house" / "senate"), or None to keep `note_stage`'s. See the block comment above."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_AMENDMENT, STAGE_CHAMBER_PASSAGE
+
+    m = _AMENDED_NAME.match(note.strip())
+    if not m or origin not in ("house", "senate"):
+        return None
+    step = _STEPS.get(m.group("step").strip().lower(), 2 if m.group("further") else 1)
+    if m.group("chamber").lower() == origin:
+        return (STAGE_AMENDMENT, float(step))
+    return (STAGE_CHAMBER_PASSAGE, 0.1 * step)
+
+
 # ── Reader choice (OPEN-975; adds Kansas's `text/html` entry, which upstream does not have) ──────────────────────────
 
 # Every Kansas bill version carries two links: the PDF and `kslegislature.gov/<biennium>/documents/view-leg/?apn=<the
