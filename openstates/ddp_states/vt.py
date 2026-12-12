@@ -38,17 +38,28 @@ _THIRD_READING_PASSED = re.compile(r"^\s*(?:Read third time and passed|Read 3rd 
 # The stage rule reads `passage` by chamber against the origin chamber: an HR's adoption by its own chamber is Passed one
 # chamber; an SCR is Passed one chamber when the Senate adopts and Passed both when the House concurs. Not tagged, on
 # purpose: "House message: House adopted in concurrence" and "As adopted by Senate and House" (the clerk's notices of an
-# adoption already tagged, stored under the origin chamber) and the House concurrent resolutions' own wordings ("Adopted
-# pursuant to / in concurrence per Joint Rule 16b", 306 / 305 HCRs): those read Passed one chamber already, from "Senate
-# Message: Adopted in concurrence" (tagged, stored under the House); tagging the Senate's concurrence would move them to
-# Passed both chambers, a separate decision. SCR order caveat: on SCR 2, 3, 4, 5 and 12 the stored order puts the House's
-# concurrence before the Senate's adoption, so they read Passed both with no Passed one before it (the order is the
-# scraper's).
+# adoption already tagged, stored under the origin chamber) and the House concurrent resolutions' own wordings, which
+# OPEN-1633 below handles. SCR order caveat: on SCR 2, 3, 4, 5 and 12 the stored order puts the House's concurrence
+# before the Senate's adoption, so they read Passed both with no Passed one before it (the order is the scraper's).
 _RESOLUTION_ADOPTED = re.compile(
     r"^\s*(?:Read and adopted|Adopted|Adopted by Senate|Adopted per Joint Rule 16b"
     r"|Adopted in concurrence pursuant to Joint Rule 16b)\s*$",
     re.IGNORECASE,
 )
+
+
+# OPEN-1633 (Ramon, 2026-12-12: "Yes, move them to 'Passed both'"): a House concurrent resolution (HCR, 307 on the Mac
+# replica, 306 with a closing line) is adopted by both chambers. Each carries three adoption lines (stored order, 298 HCRs):
+# "Adopted in concurrence per Joint Rule 16b" (the Senate, stored under the Senate), "Senate Message: Adopted in
+# concurrence" (tagged `passage`, stored under the House: Passed one chamber) and "Adopted pursuant to Joint Rule 16b"
+# (the clerk's closing line, stored under the House). The closing line takes `concurrence`, which the stage rule reads as
+# Passed both chambers whatever the chamber. Not the Senate's line: it is stored before the House's `passage`, so
+# tagging it gives Passed both with no Passed one chamber before it (measured: 305 HCRs, so passed_both_without_passed_one
+# 7 -> 312). On the closing line the same count is 7 -> 14: HCR 34-40 store the closing line first, then the Senate's,
+# then the House message, so they too read Passed both with no Passed one before it (their final stage is right; the
+# order is the scraper's, as for SCR 2, 3, 4, 5 and 12). The 307th HCR has no adoption line and stays Introduced. The simple
+# resolutions' "Adopted" lines (OPEN-1624) and the Senate's line itself stay as they are.
+_HCR_ADOPTED_BOTH = re.compile(r"^\s*Adopted pursuant to Joint Rule 16b\s*$", re.IGNORECASE)
 
 
 def classify_action(
@@ -59,11 +70,14 @@ def classify_action(
     date: typing.Optional[str],
 ) -> typing.List[str]:
     """An action's labels: `passage` added to "Read third time and passed" / "Read 3rd time & passed" and to a
-    resolution's adoption (its other labels stay), every other action as given."""
+    resolution's adoption and `concurrence` added to an HCR's closing adoption line (their other labels stay), every other
+    action as given."""
     labels = list(classification)
     text = description or ""
     if (_THIRD_READING_PASSED.match(text) or _RESOLUTION_ADOPTED.match(text)) and "passage" not in labels:
         labels.append("passage")
+    if _HCR_ADOPTED_BOTH.match(text) and "concurrence" not in labels:
+        labels.append("concurrence")
     return labels
 
 
