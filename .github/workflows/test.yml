@@ -50,8 +50,8 @@ jobs:
     - name: set poetry config path
       run: poetry config virtualenvs.path ~/.virtualenvs
 
-    - name: install poppler (pdftotext, used by the fulltext extraction tests; the Dockerfile installs it too)
-      run: sudo apt-get update && sudo apt-get install -y poppler-utils
+    - name: install poppler (pdftotext, used by the fulltext extraction tests; the Dockerfile installs it too) and tesseract (OCR of scanned PDFs, OPEN-1642)
+      run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng
 
     - name: install dependencies
       run: poetry install

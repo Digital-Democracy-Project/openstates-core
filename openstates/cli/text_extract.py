@@ -60,7 +60,7 @@ from ..utils.version_ordering import (  # noqa: F401 (OPEN-1519: _STAGE_UNKNOWN,
     version_stage as _version_stage,
 )
 from openstates.exceptions import ScrapeError
-from openstates.ddp_states import apply_action_rules, state_rule_for_name, state_values_by_name
+from openstates.ddp_states import apply_action_rules, state_rule, state_rule_for_name, state_values_by_name
 from openstates.ddp_states.ca import stored_text_key, stored_text_version_id
 
 # OPEN-554: the per-state cleaners moved to openstates/ddp_states/<st>.py; their old names stay importable from here.
@@ -427,6 +427,29 @@ def _has_text(text: typing.Optional[str]) -> bool:
     decides whether a document is a baseline or a diff subject, so the archive path and the
     recompute path cannot disagree about it."""
     return bool(text) and bool(text.strip())
+
+
+def _extract_text(
+    func: typing.Callable, data: bytes, metadata: Metadata
+) -> tuple[str, typing.Optional[str]]:
+    """OPEN-1642: the document's text and, when it was read off page pictures, the OCR engine's `ocr_version` (else
+    None). The state's reader runs first, exactly as before. Only for a state that sets `OCR_IMAGE_ONLY_PDF = True`
+    (its `ddp_states/<st>.py`), and only for a PDF whose own text is next to nothing for its page count
+    (`fulltext.ocr.is_image_only`), is the PDF then read with Tesseract. An OCR text that comes back blank is no
+    text: the reader's own answer stands, so the row stays the failed extraction it was."""
+    text = _cleanup(func(data, metadata))
+    if not data.startswith(b"%PDF"):
+        return text, None
+    if not state_rule(jid_to_abbr(metadata["jurisdiction_id"]), "OCR_IMAGE_ONLY_PDF"):
+        return text, None
+    from openstates.fulltext.ocr import is_image_only, ocr_pdf, ocr_version
+
+    if not is_image_only(text, data):
+        return text, None
+    ocr_text = _cleanup(ocr_pdf(data))
+    if not _has_text(ocr_text):
+        return text, None
+    return ocr_text, ocr_version()
 
 
 def download(
@@ -996,12 +1019,13 @@ def apply_prediff_cleaning(
 
 
 def _feeds_baseline(doc: typing.Any, jurisdiction_name: str) -> bool:
-    """A stored document whose text can take a diff and be the next version's baseline: extracted, with text, and
-    not a line-edit paper (OPEN-564, `is_amendment_text`). The version-level exclusions (unknown stage, procedural
+    """A stored document whose text can take a diff and be the next version's baseline: extracted, with text, not
+    read by OCR (OPEN-1642) and not a line-edit paper (OPEN-564, `is_amendment_text`). The version-level exclusions (unknown stage, procedural
     note) are checked by the callers."""
     return (
         not doc.is_error
         and _has_text(doc.raw_text)
+        and not getattr(doc, "ocr_applied", False)  # OPEN-1642: scanning noise would show as changes
         and not _is_amendment_text(jurisdiction_name, doc.raw_text)
     )
 
@@ -1428,8 +1452,9 @@ def archive_bill_versions(
 
             raw_text = ""
             is_error = True
+            ocr_used = None  # OPEN-1642: the OCR engine's version when the text was read off page pictures
             try:
-                raw_text = _cleanup(func(data, metadata))
+                raw_text, ocr_used = _extract_text(func, data, metadata)
                 is_error = not _has_text(raw_text)
             except Exception as e:
                 click.secho(f"exception extracting {link.url}: {e}", fg="red")
@@ -1453,6 +1478,7 @@ def archive_bill_versions(
                 and _has_text(raw_text)
                 and not is_unknown_position
                 and not is_amendment
+                and not ocr_used  # OPEN-1642: an OCR text takes no comparison
             ):
                 # OPEN-219: shared with recomputed_diffs_for_documents below. Applied to
                 # a local copy of each text, so the stored raw_text is untouched and every
@@ -1515,6 +1541,8 @@ def archive_bill_versions(
                         media_type=media_type,
                         raw_text=raw_text,
                         is_error=is_error,
+                        ocr_applied=bool(ocr_used),  # OPEN-1642
+                        ocr_version=ocr_used,
                         sha256_hash=sha256_hash,
                         diff_from_previous_version=diff_from_previous_version,
                         diff_baseline_id=diff_baseline_id,  # OPEN-539
@@ -1536,7 +1564,7 @@ def archive_bill_versions(
                     # version of the bill) leave in the same transaction.
                     _remove_superseded_documents(created)
                 counters["archived"] += 1
-                if not is_error and _has_text(raw_text) and not is_amendment:
+                if not is_error and _has_text(raw_text) and not is_amendment and not ocr_used:
                     this_version_texts[media_type] = raw_text
                     this_version_ids[media_type] = created.id
                 elif existing and this_version_ids.get(existing.media_type) == replaced_id:
@@ -4009,7 +4037,7 @@ def _reextract_document(doc: typing.Any) -> dict[str, typing.Any]:
         return {"attempted": True, "reason": "DoNotDownload for this media type"}
 
     try:
-        new_raw_text = _cleanup(func(data, metadata))
+        new_raw_text, new_ocr_version = _extract_text(func, data, metadata)
         new_is_error = not _has_text(new_raw_text)
     except Exception as e:
         return {
@@ -4022,6 +4050,7 @@ def _reextract_document(doc: typing.Any) -> dict[str, typing.Any]:
         "attempted": True,
         "new_raw_text": new_raw_text,
         "new_is_error": new_is_error,
+        "new_ocr_version": new_ocr_version,  # OPEN-1642
         "reason": None,
     }
 
@@ -4069,7 +4098,9 @@ def reextract(state: str, session: str = None, commit: bool = False) -> None:
         if commit:
             doc.raw_text = result.get("new_raw_text", "")
             doc.is_error = result.get("new_is_error", True)
-            doc.save(update_fields=["raw_text", "is_error", "updated_at"])
+            doc.ocr_version = result.get("new_ocr_version")  # OPEN-1642
+            doc.ocr_applied = bool(doc.ocr_version)
+            doc.save(update_fields=["raw_text", "is_error", "ocr_applied", "ocr_version", "updated_at"])
 
     mode = "COMMITTED" if commit else "DRY RUN"
     click.secho(
@@ -4178,10 +4209,10 @@ def refresh_extraction(
 
         __slots__ = (
             "version_note", "version_date", "source_url", "media_type",
-            "raw_text", "is_error", "diff_from_previous_version",
+            "raw_text", "is_error", "diff_from_previous_version", "ocr_applied",
         )
 
-        def __init__(self, doc, raw_text, is_error):
+        def __init__(self, doc, raw_text, is_error, ocr_applied=False):
             self.version_note = doc.version_note
             self.version_date = doc.version_date
             self.source_url = doc.source_url
@@ -4189,6 +4220,7 @@ def refresh_extraction(
             self.raw_text = raw_text
             self.is_error = is_error
             self.diff_from_previous_version = doc.diff_from_previous_version
+            self.ocr_applied = ocr_applied  # OPEN-1642: an OCR text takes and gives no comparison
 
     for bill in bills:
         proposed = []
@@ -4215,6 +4247,7 @@ def refresh_extraction(
                 continue
             new_raw_text = result["new_raw_text"]
             new_is_error = result["new_is_error"]
+            new_ocr_version = result.get("new_ocr_version")  # OPEN-1642
 
             # Never downgrade. This command exists to give documents BETTER text; a document
             # that currently extracts worse than what is stored is a signal to look at, not a
@@ -4230,12 +4263,16 @@ def refresh_extraction(
                 refused_reasons[reason] = refused_reasons.get(reason, 0) + 1
                 continue
 
-            if new_raw_text == doc.raw_text and new_is_error == doc.is_error:
-                proposed.append(_Proposed(doc, doc.raw_text, doc.is_error))
+            if (
+                new_raw_text == doc.raw_text
+                and new_is_error == doc.is_error
+                and bool(new_ocr_version) == doc.ocr_applied
+            ):
+                proposed.append(_Proposed(doc, doc.raw_text, doc.is_error, doc.ocr_applied))
                 continue
             docs_stale += 1
-            stale_docs.append((doc, new_raw_text, new_is_error))
-            proposed.append(_Proposed(doc, new_raw_text, new_is_error))
+            stale_docs.append((doc, new_raw_text, new_is_error, new_ocr_version))
+            proposed.append(_Proposed(doc, new_raw_text, new_is_error, bool(new_ocr_version)))
 
         if not stale_docs:
             continue
@@ -4259,10 +4296,12 @@ def refresh_extraction(
         # any diff is recomputed -- is only an invariant if it cannot be interrupted halfway,
         # which would leave refreshed text paired with diffs computed from the old text.
         with transaction.atomic():
-            for doc, new_raw_text, new_is_error in stale_docs:
+            for doc, new_raw_text, new_is_error, new_ocr_version in stale_docs:
                 doc.raw_text = new_raw_text
                 doc.is_error = new_is_error
-                doc.save(update_fields=["raw_text", "is_error", "updated_at"])
+                doc.ocr_version = new_ocr_version  # OPEN-1642
+                doc.ocr_applied = bool(new_ocr_version)
+                doc.save(update_fields=["raw_text", "is_error", "ocr_applied", "ocr_version", "updated_at"])
 
             result = recompute_bill_diff_order(bill)
             for doc, new_diff in result["changed"]:
