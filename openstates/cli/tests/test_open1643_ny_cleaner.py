@@ -1,0 +1,154 @@
+"""OPEN-1643: New York's pre-diff cleaner takes spacing, budget page-footer codes, table rules, the leaked title tail,
+the older whole-page layout's header and margin numbers, and capital-letter-only differences out of the comparison.
+
+The fixtures in fixtures/ny_cleaner are whole real stored texts from the Mac replica (New York, 2025-2026 session, read
+2026-12-12) each with the version before it: A 774 and A 774 A (a document that starts with the title's tail), A 7273
+and A 7273 A (capital letters only), S 443 and S 443 A (spacing only), S 8682 and S 8682 A (the older whole-page
+layout), and the first 150 lines of A 3003 C and D (the budget bill's footer codes and table rules).
+"""
+
+import ast
+import pathlib
+import re
+
+from openstates.cli.text_extract import _compare_texts, apply_prediff_cleaning
+from openstates.ddp_states import ny, state_rule
+
+FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "ny_cleaner"
+KW = dict(is_bill=True, prior_media_type="application/pdf", cur_media_type="application/pdf")
+
+
+def _pair(name):
+    return (FIXTURES / f"{name}_prior.txt").read_text(), (FIXTURES / f"{name}_cur.txt").read_text()
+
+
+def _compare(name, state="New York"):
+    prior, raw = _pair(name)
+    return _compare_texts(prior, raw, jurisdiction_name=state, **KW)
+
+
+def _changed(diff):
+    lines = diff.split("\n")
+    return [x for x in lines[2:] if x[:1] in ("+", "-")]
+
+
+def test_spacing_only_changes_are_no_change():
+    assert len(_changed(_compare("s443", "Nowhere"))) == 4  # "Section 1.     Section 1399-aa" against one space
+    assert _compare("s443") == ""
+
+
+def test_capital_letter_only_changes_are_no_change():
+    assert len(_changed(_compare("a7273", "Nowhere"))) == 4  # "new title 7-a" against "new title 7-A"
+    assert _compare("a7273") == ""
+
+
+def test_budget_footer_codes_and_table_rules_are_in_no_changed_line():
+    plain = "\n".join(_changed(_compare("a3003_cd", "Nowhere")))
+    assert re.search(r"\d{5}-\d{2}-\d", plain)
+    assert _changed(_compare("a3003_cd")) == []
+
+
+def test_the_leaked_title_tail_is_not_a_change_but_a_real_edit_still_is():
+    plain = "\n".join(_changed(_compare("a774", "Nowhere")))
+    assert "committee discharged, bill amended, ordered reprinted as amended" in plain
+    cleaned = "\n".join(_changed(_compare("a774")))
+    assert "committee discharged" not in cleaned
+    # the amendment's real rewrite of the definitions is all that is left
+    assert '+11. "Content creation" shall mean video content shared on an online' in cleaned
+    assert '-11. "Influencer" shall mean an individual or family that creates video' in cleaned
+    assert "+[EMPLOYMENT AND EDUCATION OF] REQUIREMENTS FOR" in cleaned  # bracketed old law is kept
+
+
+def test_the_older_whole_page_layout_loses_its_header_margin_numbers_and_legend():
+    prior, raw = _pair("s8682")
+    assert raw.lstrip().startswith("STATE OF NEW YORK")
+    cleaned = ny._clean_ny_side(raw)
+    assert cleaned[0].startswith("Section 1.")
+    text = "\n".join(_changed(_compare("s8682")))
+    for noise in ("STATE OF NEW YORK", "IN SENATE", "Introduced by", "EXPLANATION--", "is old law to be omitted", "LBD"):
+        assert noise not in text
+    assert not any(re.match(r"\d{1,3} {2,}", line) for line in cleaned)
+
+
+def test_every_cleaned_document_is_its_own_lines_with_only_noise_removed():
+    """No body line is lost: the cleaned side is the document's non-blank, non-footer, non-rule lines (spacing
+    collapsed), less only what stood before the first "Section 1."."""
+    for name in ("a774", "a7273", "s443", "a3003_cd"):
+        for text in _pair(name):
+            body = [" ".join(x.lstrip("\x0c").split()) for x in text.split("\n")]
+            body = [x for x in body if x and not re.fullmatch(r"(?:LBD)?\d{5}-\d{2}-\d", x) and not re.fullmatch(r"[-=_ ]+", x)]
+            cleaned = ny._clean_ny_side(text)
+            assert cleaned and body[len(body) - len(cleaned) :] == cleaned
+            assert all(x.startswith("Section 1.") is False for x in body[: len(body) - len(cleaned)])
+
+
+def test_a_title_tail_is_cut_only_before_section_1_within_the_first_eight_lines():
+    head = ["of the laws of 2006 amending the education law and the public", "Section 1. This act enacts", "body"]
+    assert ny._clean_ny_side("\n".join(head)) == ["Section 1. This act enacts", "body"]
+    assert ny._clean_ny_side("Section 1. A\nbody") == ["Section 1. A", "body"]
+    far = ["line %d" % i for i in range(9)] + ["Section 1. late", "body"]  # not in the first eight lines
+    assert ny._clean_ny_side("\n".join(far)) == far
+    assert ny._clean_ny_side("no section one here\nbody") == ["no section one here", "body"]
+
+
+def test_a_resolution_and_a_wrapped_real_line_are_left_alone():
+    text = "WHEREAS, the legislature\n2   of the 3   members agreed;\nRESOLVED, That this body\n"
+    assert ny._clean_ny_side(text) == ["WHEREAS, the legislature", "2 of the 3 members agreed;", "RESOLVED, That this body"]
+
+
+def test_footer_and_rule_shapes():
+    text = "a\n12553-09-5\nLBD00050-02-5\nb2\n12553-09-5\n------\n=====  =====\n- - - -\nphenol (CAS 108-95-2); and\n--\nb\n"
+    assert ny._clean_ny_side("Section 1. " + text) == ["Section 1. a", "b2", "phenol (CAS 108-95-2); and", "--", "b"]
+
+
+def test_a_one_off_footer_shaped_line_in_the_bills_words_stays_but_a_running_footer_goes():
+    assert ny._clean_ny_side("Section 1. a\n12345-67-8\nb") == ["Section 1. a", "12345-67-8", "b"]
+    assert ny._clean_ny_side("Section 1. a\n12345-67-8\nb\n12345-67-8\nc") == ["Section 1. a", "b", "c"]
+    assert ny._clean_ny_side("Section 1. a\nLBD12345-67-8\nb") == ["Section 1. a", "b"]
+
+
+def test_a_cite_shaped_line_in_a_plain_text_stays():
+    text = "Section 1. a\nS. 6956--B 2\n12   Sum\nb"
+    assert ny._clean_ny_side(text) == ["Section 1. a", "S. 6956--B 2", "12 Sum", "b"]
+
+
+def test_only_a_line_that_differs_by_capital_letters_alone_is_matched():
+    prior, raw = "Section 1. new title 7-a\nx", "Section 1. new title 7-A\nx\nA different line"
+    p, r = ny.clean_text(prior, raw, **{k: v for k, v in KW.items()})
+    assert p.split("\n")[0] == r.split("\n")[0]
+    assert r.split("\n")[-1] == "A different line"
+    # a line that is already in the prior text exactly is not rewritten, even if another line differs only by case
+    p, r = ny.clean_text("a B\nA b", "A b\nzz", **KW)
+    assert r == "A b\nzz"
+
+
+def test_only_new_york_is_affected_and_the_drift_check_shape_holds():
+    prior, raw = _pair("s443")
+    assert apply_prediff_cleaning(prior, raw, jurisdiction_name="Alaska", **KW) == (prior, raw)
+    assert apply_prediff_cleaning(prior, raw, jurisdiction_name="New York", **KW) != (prior, raw)
+    assert state_rule("NY", "clean_text") is ny.clean_text
+    tree = ast.parse(pathlib.Path(ny.__file__).read_text())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "clean_text")
+    called = {
+        inner.func.id
+        for inner in ast.walk(fn)
+        if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id.startswith("_")
+    }
+    assert called == {"_clean_ny_text"}  # manifest quality.diff_cleaner = clean_ny_text
+
+
+def test_older_layout_page_number_lines_and_legend_go_but_the_same_shapes_in_a_plain_text_stay():
+    old = (
+        "                STATE OF NEW YORK\n  ____\n\n          6956--B\n\n"
+        "    AN ACT to amend the law\n\n      The People of the State of New York, represented in Senate and Assem-\n"
+        "    bly, do enact as follows:\n\n"
+        "1     Section 1. First.\n2   second line;\n"
+        "      EXPLANATION--Matter in italics (underscored) is new; matter in brackets\n"
+        "                         [ ] is old law to be omitted.\n"
+        "                                       LBD03695-04-5\n"
+        "\x0cS. 6956--B                          2\n\n"
+        "  tail of the bill\n"
+    )
+    assert ny._clean_ny_side(old) == ["Section 1. First.", "second line;", "tail of the bill"]
+    plain = "Section 1. First.\nS. 6956--B 2\nEXPLANATION--Matter in italics (underscored) is new; matter in brackets\n"
+    assert ny._clean_ny_side(plain) == plain.split("\n")[:-1]
