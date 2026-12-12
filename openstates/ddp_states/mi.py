@@ -233,9 +233,12 @@ def clean_text(
 def readers():
     """Michigan's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
-    from openstates.fulltext.common import extract_sometimes_numbered_pdf, extractor_for_element_by_xpath
+    from openstates.fulltext.common import extract_sometimes_numbered_pdf
+    from openstates.fulltext.mi import handle_michigan_html
     return {
-        "text/html": extractor_for_element_by_xpath('.//*[@class="WordSection1"]'),
+        # OPEN-1645: also Senate resolution pages without a WordSection1 and PDFs saved under the HTML label, see
+        # fulltext/mi.py; a Word export reads exactly as before.
+        "text/html": handle_michigan_html,
         # Found 2026-08-09 (OPEN-49): no application/pdf entry ever existed here, upstream
         # or in this fork -- every MI PDF (7,000+) silently extracted as empty/is_error=True.
         # Most MI PDF stages (Introduced, Substitute, etc.) print line numbers on body text,
