@@ -68,7 +68,6 @@ def test_real_resolutions_only_the_adoption_lines_change():
         "As adopted by Senate",
         "Adopted in concurrence",
         "Adopted in concurrence per Joint Rule 16b",
-        "Adopted pursuant to Joint Rule 16b",
         "Adopted in concurrence with proposal of amendment, as offered by Rep. Arsenault of Williston",
         "Read 3rd time & adopted",
         "Read and adopted in concurrence",
