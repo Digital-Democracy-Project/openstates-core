@@ -93,3 +93,17 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
     if not m or origin not in ("house", "senate") or m.group(1) == origin:
         return None
     return (STAGE_CHAMBER_PASSAGE, 0.01 * int(m.group(2)))
+
+
+# ── Reader choice (OPEN-1647) ────────────────────────────────────────────────────────────────────────────────────────
+
+
+def readers():
+    """Hawaii's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
+    # imported at call time: openstates.fulltext builds its reader table from this function
+    from openstates.fulltext import DoNotDownload
+    from openstates.fulltext.hi import handle_hawaii_html
+
+    # OPEN-1647: the page's text may sit in another Word section than Section2, see fulltext/hi.py. The PDF copy is
+    # still not downloaded (upstream's entry).
+    return {"text/html": handle_hawaii_html, "application/pdf": DoNotDownload}
