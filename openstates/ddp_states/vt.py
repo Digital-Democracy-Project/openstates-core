@@ -27,8 +27,28 @@ PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\Aact summary(?:opens in a new w
 # amendment]", "Senate Message: Passed in concurrence with proposal of amendment"): tagging only those made the counts
 # 164 / 164, because the other chamber's concurrence became the first passage. The 5 bills still counted and 27 of the
 # 29 bills with no mapped action are resolutions whose adoption is untagged ("Adopted by Senate", "Read and adopted"):
-# a judgement call on resolutions, not made here.
+# a judgement call on resolutions, made in OPEN-1624 below.
 _THIRD_READING_PASSED = re.compile(r"^\s*(?:Read third time and passed|Read 3rd time & passed)\s*$", re.IGNORECASE)
+
+# OPEN-1624 (Ramon, 2026-12-12: whoever follows a resolution or concurrence is alerted as a bill's follower is): the
+# adoption of a resolution is that chamber's passage. The stored wordings (Mac replica, 2026-12-12), all untagged:
+#   House simple resolutions HR 1-12, 16, 17 (14): "Read and adopted" (7), "Adopted" (7), by the House.
+#   Senate concurrent resolutions SCR 1-13 (13): "Adopted per Joint Rule 16b" (12) or "Adopted by Senate" (1), by the
+#   Senate; then "Adopted in concurrence pursuant to Joint Rule 16b" (13), by the House.
+# The stage rule reads `passage` by chamber against the origin chamber: an HR's adoption by its own chamber is Passed one
+# chamber; an SCR is Passed one chamber when the Senate adopts and Passed both when the House concurs. Not tagged, on
+# purpose: "House message: House adopted in concurrence" and "As adopted by Senate and House" (the clerk's notices of an
+# adoption already tagged, stored under the origin chamber) and the House concurrent resolutions' own wordings ("Adopted
+# pursuant to / in concurrence per Joint Rule 16b", 306 / 305 HCRs): those read Passed one chamber already, from "Senate
+# Message: Adopted in concurrence" (tagged, stored under the House); tagging the Senate's concurrence would move them to
+# Passed both chambers, a separate decision. SCR order caveat: on SCR 2, 3, 4, 5 and 12 the stored order puts the House's
+# concurrence before the Senate's adoption, so they read Passed both with no Passed one before it (the order is the
+# scraper's).
+_RESOLUTION_ADOPTED = re.compile(
+    r"^\s*(?:Read and adopted|Adopted|Adopted by Senate|Adopted per Joint Rule 16b"
+    r"|Adopted in concurrence pursuant to Joint Rule 16b)\s*$",
+    re.IGNORECASE,
+)
 
 
 def classify_action(
@@ -38,10 +58,11 @@ def classify_action(
     chamber: typing.Optional[str],
     date: typing.Optional[str],
 ) -> typing.List[str]:
-    """An action's labels: `passage` added to "Read third time and passed" / "Read 3rd time & passed" (its other labels
-    stay), every other action as given."""
+    """An action's labels: `passage` added to "Read third time and passed" / "Read 3rd time & passed" and to a
+    resolution's adoption (its other labels stay), every other action as given."""
     labels = list(classification)
-    if _THIRD_READING_PASSED.match(description or "") and "passage" not in labels:
+    text = description or ""
+    if (_THIRD_READING_PASSED.match(text) or _RESOLUTION_ADOPTED.match(text)) and "passage" not in labels:
         labels.append("passage")
     return labels
 
