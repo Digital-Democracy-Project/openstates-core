@@ -2,6 +2,7 @@
 New York's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import collections
 import re
 import typing
 
@@ -48,3 +49,124 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
     if not letter:
         return (STAGE_INTRODUCED, 0.0)
     return (STAGE_AMENDMENT, float(ord(letter) - ord("A") + 1))
+
+
+# ── Pre-diff text cleaner (OPEN-1643) ─────────────────────────────────────────────────────────────────────────────
+
+# Measured over every stored New York comparison on the Mac replica (2026-12-12, 4,781 comparisons: each amendment
+# letter against the version before it; the stored text is the PDF's, no cleaner ran). 15% of the 1,189,721 changed
+# lines were layout, not law (180,896 by the patterns below; Website Upgrades counted 186,050 on OPEN-1083).
+# What the cleaner takes out of both sides before the line diff (the stored text is never changed, only the two
+# copies the diff reads):
+#   * spacing: the PDF pads and re-pads lines ("Section 1.     Section 1399-aa" against "Section 1. Section 1399-aa";
+#     the columns of a budget table), so every run of white space is one space, and blank lines (and the form feed a
+#     page break leaves) are dropped;
+#   * the budget bills' page-footer tracking code, a line of its own ("12553-09-5", sometimes "LBD12553-09-5"), one on
+#     every page and different in every version, and the table rule lines ("------", "======"). Read on all 60
+#     documents that have such a line: 52 budget documents print one code 10 or more times (a running footer) and the
+#     8 older-layout ones print one "LBD" code. A bare code is therefore taken out only when the same code is printed
+#     at least twice in the document (a one-off identifier in a bill's words stays);
+#   * the leaked tail of the bill title: 118 of the 8,336 compared documents begin in the middle of the title ("of the
+#     laws of 2006 amending the education law and the public") or with the history phrase "-- committee discharged,
+#     bill amended, ordered reprinted as amended", because the reader's title cut left it in. Whatever stands before the
+#     first "Section 1." line (within the first eight lines) is the title's tail, not the bill;
+#   * eight Senate and Assembly documents were read in the older whole-page layout (the header "STATE OF NEW YORK ...
+#     IN SENATE / March 27, 2025 / Introduced by ... AN ACT to ... do enact as follows:", a margin line number on every
+#     line, "S. 6956--B   2" at the top of every page, the "EXPLANATION--" legend) against a plain version without it:
+#     for those, the header through "do enact as follows:", the margin numbers, the page-number lines and the legend
+#     are taken out too;
+#   * a line of the new text that only changes capital letters ("new title 7-a" against "new title 7-A"): it is made
+#     the prior text's line so the comparison does not show it (Ramon, 2026-12-05, for Mississippi, OPEN-1263: the
+#     comparison should stop showing capital-letters-only differences).
+# Not removed: re-wrapped paragraphs (the same words, the line break moved: the word view's job), and the bill's own
+# words. New York keeps deleted old law in [square brackets]; they stay.
+_NY_FOOTER_RE = re.compile(r"(?:LBD)?\d{5}-\d{2}-\d")
+_NY_RULE_RE = re.compile(r"(?= *(?:[-=_] *){4})[-=_ ]+")
+_NY_SECTION_ONE_RE = re.compile(r"(?:Section|\u00a7) ?1\.")
+_NY_LEAK_REGION_LINES = 8
+_NY_OLD_LAYOUT_START = "STATE OF NEW YORK"
+_NY_OLD_LAYOUT_HEADER_LINES = 60
+_NY_ENACTING_END = "do enact as follows:"
+_NY_MARGIN_NUMBER_RE = re.compile(r"^\d{1,3}(?= {2,}\S)")
+_NY_PAGE_HEADER_RE = re.compile(r"[SA]\. ?\d+(?:--?[A-Z])? +\d{1,3}")
+_NY_LEGEND_START = "EXPLANATION--Matter in italics"
+_NY_LEGEND_TAIL = "[ ] is old law to be omitted."
+
+
+def _clean_ny_side(text: str) -> typing.List[str]:
+    """One side's lines, cleaned as the block comment above says."""
+    raw_lines = text.split("\n")
+    first_line = next((" ".join(x.split()) for x in raw_lines if x.strip()), "")
+    old_layout = first_line.startswith(_NY_OLD_LAYOUT_START)
+    if old_layout:
+        end = next(
+            (i for i, x in enumerate(raw_lines[:_NY_OLD_LAYOUT_HEADER_LINES]) if _NY_ENACTING_END in x),
+            None,
+        )
+        if end is not None:
+            raw_lines = raw_lines[end + 1 :]
+    footer_counts = collections.Counter(
+        line for line in (" ".join(x.split()) for x in raw_lines) if _NY_FOOTER_RE.fullmatch(line)
+    )
+    kept: typing.List[str] = []
+    after_legend = False
+    for line in raw_lines:
+        line = line.lstrip("\x0c")
+        if old_layout:
+            line = _NY_MARGIN_NUMBER_RE.sub("", line, count=1)
+        line = " ".join(line.split())
+        if not line or _NY_RULE_RE.fullmatch(line):
+            continue
+        if _NY_FOOTER_RE.fullmatch(line) and (line.startswith("LBD") or footer_counts[line] >= 2):
+            continue
+        if old_layout and _NY_PAGE_HEADER_RE.fullmatch(line):
+            continue
+        # the legend is two lines ("EXPLANATION--Matter in italics ... brackets" / "[ ] is old law to be omitted.")
+        if old_layout and line.startswith(_NY_LEGEND_START):
+            after_legend = True
+            continue
+        if after_legend and line == _NY_LEGEND_TAIL:
+            after_legend = False
+            continue
+        after_legend = False
+        kept.append(line)
+    if not old_layout:
+        first = next(
+            (i for i, line in enumerate(kept[:_NY_LEAK_REGION_LINES]) if _NY_SECTION_ONE_RE.match(line)),
+            None,
+        )
+        if first:
+            kept = kept[first:]
+    return kept
+
+
+def _case_key(line: str) -> str:
+    """The line in lower case, to compare lines that may differ only by capital letters (as Mississippi's does): a
+    line whose lower-case form has another length is its own key, so it matches only itself."""
+    lowered = line.lower()
+    return lowered if len(lowered) == len(line) else line
+
+
+def _clean_ny_text(prior_text: str, raw_text: str) -> typing.Tuple[str, str]:
+    """Both sides of New York's comparison, cleaned (block comment above); a line of the new text that is the prior
+    text's line apart from capital letters is made that line."""
+    prior = _clean_ny_side(prior_text)
+    raw = _clean_ny_side(raw_text)
+    exact = set(prior)
+    by_case: typing.Dict[str, str] = {}
+    for line in prior:
+        by_case.setdefault(_case_key(line), line)
+    raw = [line if line in exact else by_case.get(_case_key(line), line) for line in raw]
+    return "\n".join(prior), "\n".join(raw)
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """New York's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
+    return _clean_ny_text(prior_text, raw_text)
