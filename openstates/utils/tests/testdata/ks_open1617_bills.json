@@ -1,0 +1,388 @@
+{
+ "SB 5": {
+  "versions": [
+   "As Amended by House Committee on Elections",
+   "As Introduced",
+   "Enrolled",
+   "{As Amended by Senate Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2025-01-15",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Federal and State Affairs"
+   },
+   {
+    "date": "2025-02-11",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Amendment by Sen. Marci Francisco was adopted"
+   },
+   {
+    "date": "2025-02-11",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2025-02-11",
+    "chamber": "upper",
+    "text": "Emergency Final Action - Passed as amended; Yea 33, Nay 6, Absent 1"
+   },
+   {
+    "date": "2025-02-13",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Elections"
+   },
+   {
+    "date": "2025-03-07",
+    "chamber": "lower",
+    "text": "Committee Report recommending bill be passed as amended by House Committee on Elections"
+   },
+   {
+    "date": "2025-03-13",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2025-03-13",
+    "chamber": "lower",
+    "text": "Emergency Final Action - Passed as amended; Yea 86, Nay 37, Absent 2"
+   }
+  ]
+ },
+ "HB 2528": {
+  "versions": [
+   "As Amended by House Committee",
+   "As Amended by Senate Committee on Public Health and Welfare",
+   "As Introduced",
+   "Enrolled",
+   "{As Amended by House Committee of the Whole}",
+   "{As Amended by Senate Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2026-01-23",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Health and Human Services"
+   },
+   {
+    "date": "2026-02-17",
+    "chamber": "lower",
+    "text": "Committee Report recommending bill be passed as amended by House Committee on Health and Human Services"
+   },
+   {
+    "date": "2026-02-18",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Sandy Pickert was adopted"
+   },
+   {
+    "date": "2026-02-18",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Final Action - Passed as amended; Yea 88, Nay 34, Absent 3"
+   },
+   {
+    "date": "2026-02-26",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Public Health and Welfare"
+   },
+   {
+    "date": "2026-03-18",
+    "chamber": "upper",
+    "text": "Committee Report recommending bill be passed as amended by Senate Committee on Public Health and Welfare"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Amendment by Sen. Stephen Owens was adopted"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Be passed as further amended"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "upper",
+    "text": "Emergency Final Action - Passed as amended; Yea 34, Nay 6"
+   }
+  ]
+ },
+ "HB 2651": {
+  "versions": [
+   "As Amended by House Committee on Judiciary",
+   "As Amended by Senate Committee",
+   "As Introduced",
+   "Enrolled",
+   "{As Amended by House Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2026-02-03",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Judiciary"
+   },
+   {
+    "date": "2026-02-17",
+    "chamber": "lower",
+    "text": "Committee Report recommending bill be passed as amended by House Committee on Judiciary"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Tom Kessler was adopted"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Emergency Final Action - Passed as amended; Yea 116, Nay 0, Absent 9"
+   },
+   {
+    "date": "2026-02-26",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Judiciary"
+   },
+   {
+    "date": "2026-03-17",
+    "chamber": "upper",
+    "text": "Committee Report recommending bill be passed as amended by Senate Committee on Judiciary"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "upper",
+    "text": "Emergency Final Action - Passed as amended; Yea 40, Nay 0"
+   }
+  ]
+ },
+ "SCR 1603": {
+  "versions": [
+   "As Amended by House Committee",
+   "As Amended by Senate Committee",
+   "As Introduced",
+   "{As Amended by House Committee of the Whole}",
+   "{As Amended by Senate Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2025-01-15",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Assessment and Taxation"
+   },
+   {
+    "date": "2025-01-23",
+    "chamber": "upper",
+    "text": "Committee Report recommending resolution be adopted as amended by Senate Committee on Assessment and Taxation"
+   },
+   {
+    "date": "2025-02-05",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Amendment by Sen. Larry Alley was adopted"
+   },
+   {
+    "date": "2025-02-05",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Be adopted as further amended"
+   },
+   {
+    "date": "2025-02-06",
+    "chamber": "upper",
+    "text": "Final Action - Adopted as amended by required 2/3 Majority; Yea 28, Nay 11, Absent 1"
+   },
+   {
+    "date": "2025-02-11",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Taxation"
+   },
+   {
+    "date": "2025-04-11",
+    "chamber": "lower",
+    "text": "Committee Report recommending resolution be adopted as amended by House Committee on Taxation"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Carl Turner was adopted"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Blake Carpenter was adopted; Yea 77, Nay 41, Absent 7"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "lower",
+    "text": "Emergency Final Action - Adopted as amended by Required 2/3 Majority; Yea 84, Nay 40, Absent 1"
+   }
+  ]
+ },
+ "HB 2639": {
+  "versions": [
+   "As Amended by House Committee",
+   "As Amended by Senate Committee",
+   "As Introduced",
+   "{As Amended by House Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2026-02-03",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Child Welfare and Foster Care"
+   },
+   {
+    "date": "2026-02-17",
+    "chamber": "lower",
+    "text": "Committee Report recommending bill be passed as amended by House Committee on Child Welfare and Foster Care"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Cyndi Howerton was adopted"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Emergency Final Action - Passed as amended; Yea 116, Nay 0, Absent 9"
+   },
+   {
+    "date": "2026-02-26",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Judiciary"
+   },
+   {
+    "date": "2026-03-16",
+    "chamber": "upper",
+    "text": "Committee Report recommending bill be passed as amended by Senate Committee on Judiciary"
+   },
+   {
+    "date": "2026-03-18",
+    "chamber": "upper",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2026-03-19",
+    "chamber": "upper",
+    "text": "Final Action - Passed as amended; Yea 40, Nay 0"
+   }
+  ]
+ },
+ "HB 2522": {
+  "versions": [
+   "As Amended by House Committee on Transportation",
+   "As Amended by Senate Committee on Transportation",
+   "As Introduced",
+   "{As Amended by House Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2026-01-22",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Transportation"
+   },
+   {
+    "date": "2026-02-12",
+    "chamber": "lower",
+    "text": "Committee Report recommending bill be passed as amended by House Committee on Transportation"
+   },
+   {
+    "date": "2026-02-18",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Robyn R. Essex was adopted"
+   },
+   {
+    "date": "2026-02-18",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2026-02-19",
+    "chamber": "lower",
+    "text": "Final Action - Passed as amended; Yea 118, Nay 4, Absent 3"
+   },
+   {
+    "date": "2026-02-26",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Transportation"
+   },
+   {
+    "date": "2026-03-16",
+    "chamber": "upper",
+    "text": "Committee Report recommending bill be passed as amended by Senate Committee on Transportation"
+   }
+  ]
+ },
+ "HB 2054": {
+  "versions": [
+   "As Amended by House Committee on Elections",
+   "As Amended by Senate Committee on Federal and State Affairs",
+   "As Introduced",
+   "Enrolled",
+   "S Sub for",
+   "{As Amended by House Committee of the Whole}"
+  ],
+  "actions": [
+   {
+    "date": "2025-01-22",
+    "chamber": "lower",
+    "text": "Referred to House Committee on Elections"
+   },
+   {
+    "date": "2025-02-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Amendment by Rep. Pat Proctor was adopted"
+   },
+   {
+    "date": "2025-02-19",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2025-02-26",
+    "chamber": "lower",
+    "text": "Committee Report recommending bill be further amended and be passed as amended by House Committee on Elections"
+   },
+   {
+    "date": "2025-03-03",
+    "chamber": "lower",
+    "text": "Committee of the Whole - Be passed as amended"
+   },
+   {
+    "date": "2025-03-04",
+    "chamber": "lower",
+    "text": "Final Action - Passed as amended; Yea 77, Nay 46, Absent 2"
+   },
+   {
+    "date": "2025-03-05",
+    "chamber": "upper",
+    "text": "Referred to Senate Committee on Federal and State Affairs"
+   },
+   {
+    "date": "2025-03-25",
+    "chamber": "upper",
+    "text": "Committee Report recommending bill be passed as amended by Senate Committee on Federal and State Affairs"
+   },
+   {
+    "date": "2025-03-25",
+    "chamber": "upper",
+    "text": "Emergency Final Action - Substitute passed as amended; Yea 21, Nay 17, Absent 2"
+   }
+  ]
+ }
+}
