@@ -637,10 +637,19 @@ _VA_LIS_FILE_RE = re.compile(
 )
 
 
+# OPEN-1673: Indiana's print number, the "NN" of the legislature's own file name (iga.in.gov/pdf-documents/<n>/<year>/
+# <chamber>/<bills|resolutions>/HB1348/HB1348.04.COMS.pdf: 01 introduced, 02 first committee report, 03 the first house's
+# engrossed print, ... the last is the enrolled print). See ddp_states/in.py.
+_IN_PRINT_NUMBER_RE = re.compile(
+    r"\Ahttps?://iga\.in\.gov/pdf-documents/\d+/\d+/(?:house|senate)/(?:bills|resolutions)/[^/]+/[^/]+\.(\d{2})\.[A-Z]{4}\.pdf\Z",
+    re.IGNORECASE,
+)
+
+
 def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     """The site's own document number from a version's link URLs, read by the link's host: for
     Arizona's GetDocumentPdf links (OPEN-368) and Georgia's document links (OPEN-602) the smallest,
-    for Alaska's version letter (OPEN-1333) the smallest, for Virginia's LIS file links the largest (OPEN-593), and 0 when no link is of these kinds --
+    for Alaska's version letter (OPEN-1333) the smallest, for Virginia's LIS file links the largest (OPEN-593), for Indiana's print number the largest (OPEN-1673), and 0 when no link is of these kinds --
     every other state's links."""
     urls = [u or "" for u in urls]
     numbers = [
@@ -654,6 +663,11 @@ def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     if numbers:
         return min(numbers)  # OPEN-1333: Alaska's version letter
     numbers = [int(m.group(1)) for m in map(_VA_LIS_FILE_RE.match, urls) if m]
+    if numbers:
+        return max(numbers)
+    # OPEN-1673: a version can hold two prints (SB 76 "Engrossed Senate Bill (S)": 04.ENGS and 07.ENGH); the archiver
+    # stores the last file by URL (OPEN-578), so the largest print number is the text the version stands for
+    numbers = [int(m.group(1)) for m in map(_IN_PRINT_NUMBER_RE.match, urls) if m]
     return max(numbers) if numbers else 0
 
 
@@ -795,7 +809,7 @@ def version_sort_key(
     among its action documents (OPEN-382); it changes nothing for any other note.
     `jurisdiction_name` (`Jurisdiction.name`): for a state in `_DATE_ORDERED_JURISDICTIONS`
     (Alabama, OPEN-569) the date comes first, (date-or-empty, stage, ordinal, document-number);
-    for one in `_DOCUMENT_ORDERED_JURISDICTIONS` (Georgia, OPEN-602) the site's document number
+    for one in `_DOCUMENT_ORDERED_JURISDICTIONS` (Georgia, OPEN-602; Indiana, OPEN-1673) the site's document number
     comes first, (document-number, stage, date-or-empty, ordinal). For Virginia an amendment-stage
     version's ordinal is 0, so its LIS file number orders it (OPEN-593).
     For a state with a `version_rank` (Oklahoma, OPEN-788; Missouri, OPEN-806; Texas, OPEN-1354) its (stage, ordinal) replaces note_stage's
