@@ -26,7 +26,7 @@ TN = "Tennessee"
 STORED_TN_NOTES = ["Current Version"] * 53
 AMENDMENTS = ["Amendment HA6031", "Amendment HA6032", "Amendment SA0017"]
 
-# The Connecticut names the sweep below reaches (they come from test_open1517_ct_versions.py), each of which moves from
+# The Connecticut names the sweep below reaches (they come from test_open1517_ct_versions.py and test_open1658_ct_file_no_order.py), each of which moves from
 # note_stage's reading: all but "Governor's Bill" (final passage -> introduced) had no stage. Real stored CT names or
 # their shapes (Mac replica, 2026-12-10).
 CT_SWEEP_MOVED = [
@@ -37,9 +37,18 @@ CT_SWEEP_MOVED = [
     'ED Joint Favorable Change of Reference',
     'File No. 1',
     'File No. 278',
+    'File No. 400',
+    'File No. 673',
+    'File No. 709',
+    'File No. 727',
+    'File No. 745',
+    'File No. 758',
     'File No. 761',
+    'File No. 84',
     'File No. 9',
+    'File No. 999',
     'GAE Joint Favorable',
+    'GOS Joint Favorable',
     'GOS Joint Favorable Resolution',
     "Governor's Bill",
     'HS Joint Favorable',
@@ -60,7 +69,9 @@ CT_SWEEP_MOVED = [
     'Senate Nomination',
     'Senate Resolution',
     'Special Act No. 26-1',
+    'Special Act No. 26-14',
     'Special Act No. 26-34',
+    'TRA Joint Favorable',
 ]
 
 
