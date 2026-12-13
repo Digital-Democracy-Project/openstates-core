@@ -24,6 +24,7 @@ def test_shared_helpers_are_not_states():
         "fl",
         "ga",
         "il",
+        "in",
         "ky",
         "la",
         "ma",

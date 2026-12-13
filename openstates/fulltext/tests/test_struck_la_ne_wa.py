@@ -968,6 +968,8 @@ def test_only_these_states_read_pdfs_without_struck_text():
     }
     # Iowa's (OPEN-1532, test_ia_struck.py) is a function inside ddp_states/ia.py `readers()`, so it is checked by name.
     assert wrapped.pop("ia").__name__ == "extract_ia_pdf"
+    # Indiana's (OPEN-1674, test_in_reader.py) is a function inside ddp_states/in.py `readers()`: margin numbers off.
+    assert wrapped.pop("in").__name__ == "extract_in_pdf"
     assert wrapped == {
         "az": extract_sometimes_numbered_pdf,  # OPEN-1094 (also wrapped by its added-word marker, off by default)
         "co": extract_sometimes_numbered_pdf,  # OPEN-1043
