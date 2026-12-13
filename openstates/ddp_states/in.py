@@ -71,3 +71,20 @@ AMENDMENT_STAGE_NOTES = frozenset(
         "Senate Resolution (S)",
     }
 )
+
+# ── Version order (OPEN-1673) ─────────────────────────────────────────────────────────────────────────────────────────
+
+# Indiana's versions carry no date and their names do not place them in time: the same name stands for the House's
+# and the Senate's committee reports ("House Bill (H)" and "House Bill (S)" both rank as amendment texts) and the
+# engrossed prints of the two chambers ("Engrossed House Bill (H)", "Engrossed House Bill (S)") rank alike, so the
+# pair tied on every sort key and came out in the order the rows arrived in. Worse, the second chamber's committee
+# report ranked as amendment stage, before the first chamber's engrossed print (HB 1348: 03.ENGH, then 04.COMS).
+# Research Questions' measurement on the 935 bills of the 124th General Assembly (govbot copy plus the Mac replica's
+# 1,654 versions, 2026-12-13): of 262 bills with two or more versions, 144 had two versions with the same sort key
+# and 42 were wrong by rank whatever the input order. The legislature numbers every print in its file name
+# (HB1348.01.INTR, .02.COMH, .03.ENGH, .04.COMS, .05.COMS, .06.ENGS, .07.ENRS) in the order it published them, so the
+# print number orders the versions, as Georgia's document number does (OPEN-602). A version can hold two prints
+# (SB 76 "Engrossed Senate Bill (S)": 04.ENGS and 07.ENGH); the text it stands for is the last file by URL
+# (OPEN-578), so the largest number is its place (`version_ordering.document_number`). Nothing here touches votes or
+# action labels.
+VERSION_ORDER = "document"  # version_ordering.version_sort_key: the print number leads, the note's stage breaks a tie
