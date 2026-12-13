@@ -2,6 +2,50 @@
 Indiana's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
+import typing
+
+# ── Action labels (OPEN-1672) ─────────────────────────────────────────────────────────────────────────────────────────
+
+# The scraper's categorizer (scrapers/in/actions.py) tags `failure` on any line with "failed" in it that no earlier rule
+# claims, and an amendment line gets both `amendment-failure` and `failure`. The alert engine's stage reading takes
+# `failure` as the bill failing, so a lost floor amendment or a lost motion made a bill read "Failed" and then move
+# on to passed and signed (47 bills, 60 stage entries; `validate_bill_stages --jurisdictions in`, Mac replica,
+# 2026-12-13). Indiana's 200 failure-tagged lines (Mac replica, 2026-12-13) are:
+#
+# * 195 "Amendment #N (<member>) failed; ..." lines (roll call, voice vote, division): a lost amendment, not the bill.
+#   `amendment-failure` stays.
+# * 3 SB 76 lines "Recommitted to Committee on ... pursuant to House Rule 126.4 [; ]failed[; ]": the motion to recommit
+#   lost, so the bill stays where it was.
+# * 1 HB 1032 "Motion to postpone indefinitely, failed Roll Call N": the motion to kill the bill lost, so the bill
+#   lives (it passed the House the same day and was later defeated on Senate third reading).
+# * 1 HB 1119 "Third reading: failed for lack of constitutional majority": the bill's own defeat. Stays `failure`.
+#
+# The same bills' real defeats, "Third reading: defeated; Roll Call N" (HB 1032 and HB 1122, Senate), carry no
+# `failure` at all (the categorizer's rule is for "failed"), so the first of them read Failed only through its lost
+# motion to postpone. A third reading that is defeated is the bill failing, so it gets `failure`.
+_NOT_THE_BILL_FAILING = re.compile(r"^(Amendment\b|Recommitted to Committee\b|Motion to postpone indefinitely\b)", re.I)
+_THIRD_READING_DEFEATED = re.compile(r"^Third reading: defeated\b", re.I)
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: no `failure` on a lost amendment, a lost motion to recommit or a lost motion to postpone
+    indefinitely (they are not the bill failing); `failure` on a defeated third reading; every other label as given."""
+    text = (description or "").strip()
+    labels = list(classification)
+    if _NOT_THE_BILL_FAILING.match(text):
+        labels = [c for c in labels if c != "failure"]
+    elif _THIRD_READING_DEFEATED.match(text) and "failure" not in labels:
+        labels.append("failure")
+    return labels
+
+
 # ── Version names (OPEN-1514) ─────────────────────────────────────────────────────────────────────────────────────────
 
 # Indiana's scraper stores the legislature's own stage name for each printing (scrapers/in/bills.py, `stageVerbose`):
