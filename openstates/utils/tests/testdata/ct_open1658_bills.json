@@ -1,0 +1,115 @@
+{
+ "HB 5572": {
+  "versions_as_stored": [
+   "Raised Bill",
+   "GOS Joint Favorable",
+   "File No. 758",
+   "File No. 673",
+   "Special Act No. 26-14"
+  ],
+  "file_no_actions": [
+   {
+    "date": "2026-04-16",
+    "order": 8,
+    "text": "FILE NO. 673"
+   },
+   {
+    "date": "2026-05-01",
+    "order": 14,
+    "text": "FILE NO. 758"
+   }
+  ]
+ },
+ "HB 5142": {
+  "versions_as_stored": [
+   "Raised Bill",
+   "PH Joint Favorable",
+   "AGE Joint Favorable",
+   "File No. 727",
+   "File No. 84",
+   "Public Act No. 26-28"
+  ],
+  "file_no_actions": [
+   {
+    "date": "2026-03-19",
+    "order": 8,
+    "text": "FILE NO. 84"
+   },
+   {
+    "date": "2026-04-28",
+    "order": 20,
+    "text": "FILE NO. 727"
+   }
+  ]
+ },
+ "HB 5003": {
+  "versions_as_stored": [
+   "Raised Bill",
+   "APP Joint Favorable Substitute",
+   "LAB Joint Favorable Substitute",
+   "File No. 745",
+   "File No. 709",
+   "File No. 400",
+   "Public Act No. 26-12"
+  ],
+  "file_no_actions": [
+   {
+    "date": "2026-04-02",
+    "order": 8,
+    "text": "FILE NO. 400"
+   },
+   {
+    "date": "2026-04-21",
+    "order": 16,
+    "text": "FILE NO. 709"
+   },
+   {
+    "date": "2026-04-29",
+    "order": 23,
+    "text": "FILE NO. 745"
+   }
+  ]
+ },
+ "SB 256": {
+  "versions_as_stored": [
+   "Raised Bill",
+   "JUD Joint Favorable Substitute",
+   "HSG Joint Favorable Substitute",
+   "File No. 706",
+   "File No. 203"
+  ],
+  "file_no_actions": [
+   {
+    "date": "2026-03-26",
+    "order": 8,
+    "text": "FILE NO. 203"
+   },
+   {
+    "date": "2026-04-21",
+    "order": 16,
+    "text": "FILE NO. 706"
+   }
+  ]
+ },
+ "HB 5464": {
+  "versions_as_stored": [
+   "Raised Bill",
+   "TRA Joint Favorable Substitute",
+   "File No. 749",
+   "File No. 418",
+   "Public Act No. 26-63"
+  ],
+  "file_no_actions": [
+   {
+    "date": "2026-04-07",
+    "order": 8,
+    "text": "FILE NO. 418"
+   },
+   {
+    "date": "2026-04-30",
+    "order": 20,
+    "text": "FILE NO. 749"
+   }
+  ]
+ }
+}

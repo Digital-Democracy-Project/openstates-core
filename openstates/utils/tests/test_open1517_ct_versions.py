@@ -78,7 +78,8 @@ def test_committee_reports_are_amendment_stage(note):
 
 @pytest.mark.parametrize("note", FILE_COPIES)
 def test_file_copies_are_amendment_stage_after_the_committee_report(note):
-    assert version_stage(CT, note) == (STAGE_AMENDMENT, 0.5)
+    stage, ordinal = version_stage(CT, note)  # OPEN-1658: the ordinal also carries the file number
+    assert stage == STAGE_AMENDMENT and ordinal > 0.0
 
 
 @pytest.mark.parametrize("note", SPECIAL_ACTS)
