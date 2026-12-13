@@ -38,8 +38,19 @@ _COMMITTEE_REPORT = re.compile(
     rf"|{_COMMITTEE} (?:House|Senate) Favorable Resolution"
     r"|Committee Bill"
 )
-_FILE_COPY = re.compile(r"File No\. \d+")
+_FILE_COPY = re.compile(r"File No\. (\d+)")
 _SPECIAL_ACT = re.compile(r"Special Act No\. \d{2}-\d+")
+
+
+# OPEN-1658: a bill reported out of both chambers has two file copies ("File No. 673", then "File No. 758": HB 5572's
+# dated actions say FILE NO. 673 on 2026-04-16 and FILE NO. 758 on 05-01), and the first rule gave every one the same
+# place (amendment, 0.5), so they tied and came out in whatever order the database returned them: reversed on all 62
+# bills of the 2026 session that have two or more (Mac replica, 2026-12-13). A file number is issued in sequence as the
+# files are printed, so the later copy has the larger number: on all 62 bills the numbers in ascending order are also
+# the order of the dated FILE NO. actions. The number goes into the ordinal as a fraction (the largest file number in
+# 2026 is 761, far under the scale), which keeps the copies after every committee report (0.0) in the amendment stage
+# and makes no other name move.
+_FILE_NUMBER_SCALE = 100_000
 
 
 def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
@@ -52,8 +63,10 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
         return (STAGE_INTRODUCED, 0.0)
     if _COMMITTEE_REPORT.fullmatch(note):
         return (STAGE_AMENDMENT, 0.0)
-    if _FILE_COPY.fullmatch(note):
-        return (STAGE_AMENDMENT, 0.5)
+    file_copy = _FILE_COPY.fullmatch(note)
+    if file_copy:
+        # OPEN-1658: the file number is the order (see `_FILE_NUMBER_SCALE`)
+        return (STAGE_AMENDMENT, 0.5 + int(file_copy.group(1)) / _FILE_NUMBER_SCALE)
     if _SPECIAL_ACT.fullmatch(note):
         return (STAGE_ENACTED, 0.0)
     return None
