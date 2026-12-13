@@ -81,6 +81,45 @@ def classify_action(
     return labels
 
 
+# OPEN-1633 (Ramon, 2026-12-13, "Give them Passed both"): the 14 House simple resolutions (HR 1-12, 16, 17; the "27
+# 'Read and adopted'" of OPEN-1624 are these and SCR 1-13) are adopted by the House alone, by one line each: "Read and
+# adopted" (7) or "Adopted" (7), stored under the House and tagged `passage` by OPEN-1624, which the stage rule reads
+# as Passed one chamber (origin chamber). Ramon's call is that they read Passed both chambers, as the SCRs (13, House
+# concurrence) and the HCRs already do. These two texts are not enough to tell an HR from a joint resolution: the 5
+# House joint resolutions (JRH 3, 5, 6, 10, 12) are also adopted by the House with the bare line "Adopted", then by
+# the Senate, and they must keep the stages they read (Passed one chamber at the House's line, Passed both at the
+# Senate's message), so this reads the bill's identifier ("HR <n>", never "HCR", "SR", "JRH"), which only
+# `classify_bill_action` (OPEN-1244) is given. The label added is `concurrence` (the stage rule reads it as Passed
+# both chambers whatever the chamber), on top of the `passage` the line keeps (core's latest passage date and the
+# labels OPEN-1624 set stay). An HR has no second adoption line, so this one line makes the only entry: Passed both
+# chambers with no Passed one chamber before it (14 more bills in the stage check's `passed_both_without_passed_one`);
+# that is the cost of the decision. HR 13-15 and 18 have no adoption and stay Introduced. Resolutions never count on
+# the scorecard (the counted votes are roll calls on bills): no vote label is touched here.
+_HR_IDENTIFIER = re.compile(r"^\s*HR\s+\d+\s*$", re.IGNORECASE)
+_HR_ADOPTED = re.compile(r"^\s*(?:Read and adopted|Adopted)\s*$", re.IGNORECASE)
+
+
+def classify_bill_action(
+    *,
+    identifier: typing.Optional[str],
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels given its bill: a House simple resolution's (HR) adoption line takes `concurrence` as well as
+    the `passage` it already has, so the stage rule reads Passed both chambers. Every other action keeps its labels."""
+    labels = list(classification)
+    if (
+        _HR_IDENTIFIER.match(identifier or "")
+        and _HR_ADOPTED.match(description or "")
+        and "passage" in labels
+        and "concurrence" not in labels
+    ):
+        labels.append("concurrence")
+    return labels
+
+
 # ── Reader choice (OPEN-1072; adds Vermont's `text/html` entry, which upstream does not have) ────────────────────────
 
 
