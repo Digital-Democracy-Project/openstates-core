@@ -786,9 +786,11 @@ class BaseImporter:
             if served_on and served_on < start_date[:10]:
                 before_start_spec = common_spec_no_start & (started | _in_use_on("memberships__", served_on))
         # if we know when the session ended, ensure that they didn't start after it ended
+        # OPEN-1704: a member who started ON the session's last day did not start after it (California's one-day
+        # Special Session 1, 2024-12-02: the 14 senators sworn in that day voted in it)
         if end_date:
             before_end = Q(memberships__start_date="") | Q(
-                memberships__start_date__lt=end_date
+                memberships__start_date__lte=end_date
             )
             # OPEN-817: or, for a vote after the session's end, held the seat on the vote's day.
             # Same filter() call, so it is the same membership row as the chamber above.

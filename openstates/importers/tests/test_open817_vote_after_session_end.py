@@ -69,11 +69,12 @@ def test_vote_inside_the_session_is_unchanged():
     assert import_votes("Late", ["2026-03-01", "2026-04-13"]) == {"2026-03-01": None, "2026-04-13": None}
     VoteEvent.objects.all().delete()
     assert import_votes("Sat", ["2026-03-01"]) == {"2026-03-01": other}
-    # seated on the session's last day, voting that day: the session lookup (start before the end) is kept as is
+    # seated on the session's last day, voting that day: matched since OPEN-1704 (started on the last day, not after
+    # it); the day after the end is the OPEN-817 case above
     last = Person.objects.create(name="Lou Last", family_name="Last", current_role=CURRENT)
     last.memberships.create(organization=house, start_date=SESSION_END)
     VoteEvent.objects.all().delete()
-    assert import_votes("Last", [SESSION_END]) == {SESSION_END: None}
+    assert import_votes("Last", [SESSION_END]) == {SESSION_END: last}
 
 
 @pytest.mark.django_db
