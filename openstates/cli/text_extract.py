@@ -53,6 +53,7 @@ from ..utils.version_ordering import (  # noqa: F401 (OPEN-1519: _STAGE_UNKNOWN,
     is_amendment_text as _is_amendment_text,
     is_bill_version as _is_bill_version,
     is_procedural_document as _is_procedural_document,
+    file_print_number,
     non_bill_kind as _non_bill_kind,
     note_stage as _note_stage,
     origin_chamber as _origin_chamber,
@@ -953,6 +954,22 @@ def _diff_baseline(
     return prior_text, media_type
 
 
+def _print_baseline(
+    jurisdiction_name: str, url: str, media_type: str, files_by_print: dict
+) -> typing.Tuple[bool, typing.Any]:
+    """OPEN-1690: (True, entry) for a state that pairs each file with the file of the closest earlier print (Indiana),
+    where entry is the (text, document or row id) stored in `files_by_print[(media type, print)]` for the largest print
+    below this file's, or None when there is none (the first print has no comparison); (False, None) for every other
+    state and for a link that carries no print number, which keep `_diff_baseline`. `files_by_print` holds the files
+    of the versions walked before this one, so a version holding two prints (HB 1002 "House Bill (H)": 02 and 05)
+    compares neither of them with a later print."""
+    number = file_print_number(jurisdiction_name, url)
+    if number is None:
+        return False, None
+    earlier = [p for (m, p) in files_by_print if m == media_type and p < number]
+    return True, files_by_print[(media_type, max(earlier))] if earlier else None
+
+
 def apply_prediff_cleaning(
     prior_text: str,
     raw_text: str,
@@ -1262,6 +1279,7 @@ def archive_bill_versions(
     # OPEN-539: the id of the stored row behind each baseline text, kept beside it, so every new
     # comparison is stored with the document it was actually made against (`diff_baseline_id`).
     prior_id_by_media: dict[str, int] = {}
+    files_by_print: dict = {}  # OPEN-1690: (media type, print) -> (text, row id), the versions walked so far
 
     ordered_versions = sorted(
         bill.versions.all(),
@@ -1291,6 +1309,12 @@ def archive_bill_versions(
         )
         this_version_texts: dict[str, str] = {}
         this_version_ids: dict[str, int] = {}  # OPEN-539: the row behind each text above
+        this_version_files: dict = {}  # OPEN-1690: link url -> (media type, text, row id) of each file that feeds a baseline
+
+        def feed(url: str, media: str, text: str, row_id: int) -> None:
+            this_version_texts[media] = text
+            this_version_ids[media] = row_id
+            this_version_files[url] = (media, text, row_id)
 
         # OPEN-217 (review round 1): 3,744 production versions have more than one
         # successfully-extracted document of the SAME media type, so `this_version_texts`
@@ -1318,8 +1342,7 @@ def archive_bill_versions(
             if existing and (existing.is_error or existing.archive_location):
                 counters["skipped"] += 1
                 if _feeds_baseline(existing, jurisdiction_name):
-                    this_version_texts[existing.media_type] = existing.raw_text
-                    this_version_ids[existing.media_type] = existing.id
+                    feed(link.url, existing.media_type, existing.raw_text, existing.id)
                 continue
             # OPEN-263 (review round 1): `existing` here, if present, is a stale row from a
             # prior run whose upload never completed -- retryable, not done. Deleting it is
@@ -1333,8 +1356,7 @@ def archive_bill_versions(
             # raw_text, matching what the skip branch above and the concurrent-write recovery
             # branch below both already do.
             if existing and _feeds_baseline(existing, jurisdiction_name):
-                this_version_texts[existing.media_type] = existing.raw_text
-                this_version_ids[existing.media_type] = existing.id
+                feed(link.url, existing.media_type, existing.raw_text, existing.id)
 
             metadata: Metadata = {
                 "url": link.url,
@@ -1470,6 +1492,14 @@ def archive_bill_versions(
             prior_text, prior_media_type = _diff_baseline(
                 prior_by_media, media_type, jurisdiction_name
             )
+            prior_id = prior_id_by_media.get(prior_media_type)
+            # OPEN-1690: Indiana's file takes the file of the closest earlier print, not the previous version's last
+            by_print, print_entry = _print_baseline(
+                jurisdiction_name, link.url, media_type, files_by_print
+            )
+            if by_print:
+                prior_text, prior_media_type = (print_entry[0] if print_entry else None), media_type
+                prior_id = print_entry[1] if print_entry else None
             # OPEN-564: a line-edit paper (is_amendment_text) is treated like a procedural one, per document.
             is_amendment = _is_amendment_text(jurisdiction_name, raw_text)
             if (
@@ -1500,7 +1530,7 @@ def archive_bill_versions(
                         f"{len(diff_from_previous_version.encode())} bytes"
                     )
                 # OPEN-539: the row whose text was just compared (the media type _diff_baseline chose).
-                diff_baseline_id = prior_id_by_media[prior_media_type]
+                diff_baseline_id = prior_id
 
             try:
                 # OPEN-107: the insert gets its own savepoint so a duplicate-key
@@ -1565,13 +1595,13 @@ def archive_bill_versions(
                     _remove_superseded_documents(created)
                 counters["archived"] += 1
                 if not is_error and _has_text(raw_text) and not is_amendment and not ocr_used:
-                    this_version_texts[media_type] = raw_text
-                    this_version_ids[media_type] = created.id
+                    feed(link.url, media_type, raw_text, created.id)
                 elif existing and this_version_ids.get(existing.media_type) == replaced_id:
                     # OPEN-539: the replaced row's text no longer exists in the table, so it is
                     # no baseline either (as `recompute-diff-order` would see the bill).
                     del this_version_texts[existing.media_type]
                     del this_version_ids[existing.media_type]
+                    this_version_files.pop(link.url, None)
             except IntegrityError:
                 # OPEN-107: ask the database which of two very different things just
                 # happened, instead of reporting both as a "natural-key conflict" and
@@ -1619,8 +1649,7 @@ def archive_bill_versions(
                     # against an older version, or none at all -- a silent lineage gap
                     # caused purely by having lost a race.
                     if _feeds_baseline(stored, jurisdiction_name):
-                        this_version_texts[stored.media_type] = stored.raw_text
-                        this_version_ids[stored.media_type] = stored.id
+                        feed(link.url, stored.media_type, stored.raw_text, stored.id)
                 else:
                     click.secho(
                         f"WARNING unexplained integrity error archiving "
@@ -1637,6 +1666,10 @@ def archive_bill_versions(
             # left to prefer.
             prior_by_media.update(this_version_texts)
             prior_id_by_media.update(this_version_ids)
+            for url, (media, text, row_id) in this_version_files.items():
+                number = file_print_number(jurisdiction_name, url)
+                if number is not None:
+                    files_by_print[(media, number)] = (text, row_id)
 
     return counters
 
@@ -2216,6 +2249,7 @@ def recomputed_diffs_for_documents(
     # are updated -- so a version that happens to ship PDF-only does not orphan the XML chain.
     prior_by_media: dict[str, str] = {}
     prior_doc_by_media: dict[str, typing.Any] = {}  # OPEN-539: the document behind each text
+    files_by_print: dict = {}  # OPEN-1690: (media type, print) -> (text, document), the versions walked so far
     baselines = []
     for note, date in ordered_keys:
         # OPEN-224: parity with archive_bill_versions() above -- same helper, same inputs.
@@ -2226,6 +2260,7 @@ def recomputed_diffs_for_documents(
         )
         group_texts: dict[str, str] = {}
         group_docs: dict[str, typing.Any] = {}
+        group_files: dict = {}
         # OPEN-578: the archiver's walk order, so the last of each media type (the next version's baseline) is the
         # last by source_url, not the last by row id.
         for doc in _version_document_order(
@@ -2236,6 +2271,14 @@ def recomputed_diffs_for_documents(
             prior_text, prior_media_type = _diff_baseline(
                 prior_by_media, doc.media_type, jurisdiction_name
             )
+            # OPEN-1690: Indiana's file takes the file of the closest earlier print, not the previous version's last
+            by_print, print_entry = _print_baseline(
+                jurisdiction_name, doc.source_url, doc.media_type, files_by_print
+            )
+            prior_doc = prior_doc_by_media.get(prior_media_type)
+            if by_print:
+                prior_text, prior_media_type = (print_entry[0] if print_entry else None), doc.media_type
+                prior_doc = print_entry[1] if print_entry else None
             if (
                 prior_text is not None
                 and _feeds_baseline(doc, jurisdiction_name)
@@ -2258,7 +2301,7 @@ def recomputed_diffs_for_documents(
                 )
                 if word_view:
                     word_stats.append((doc, time.perf_counter() - started, len(new_diff.encode())))
-                baseline_doc = prior_doc_by_media[prior_media_type]
+                baseline_doc = prior_doc
             baselines.append((doc, baseline_doc))
             if new_diff != doc.diff_from_previous_version:
                 changed.append((doc, new_diff))
@@ -2267,9 +2310,13 @@ def recomputed_diffs_for_documents(
             if _feeds_baseline(doc, jurisdiction_name):
                 group_texts[doc.media_type] = doc.raw_text
                 group_docs[doc.media_type] = doc
+                number = file_print_number(jurisdiction_name, doc.source_url)
+                if number is not None:
+                    group_files[(doc.media_type, number)] = (doc.raw_text, doc)
         if group_texts and not is_unknown_position:
             prior_by_media.update(group_texts)
             prior_doc_by_media.update(group_docs)
+            files_by_print.update(group_files)
 
     return {"unchanged": unchanged, "changed": changed, "baselines": baselines, "word_stats": word_stats}
 

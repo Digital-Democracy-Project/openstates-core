@@ -671,6 +671,20 @@ def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     return max(numbers) if numbers else 0
 
 
+_BASELINE_BY_PRINT = frozenset(
+    name for name, flag in state_values_by_name("BASELINE_BY_PRINT").items() if flag
+)
+
+
+def file_print_number(jurisdiction_name: typing.Optional[str], url: typing.Optional[str]) -> typing.Optional[int]:
+    """OPEN-1690: the print number of one file's link, for a state whose comparisons pair each file with the file of
+    the closest earlier print (Indiana's `BASELINE_BY_PRINT`); None for any other state or a link that is not a print."""
+    if jurisdiction_name not in _BASELINE_BY_PRINT:
+        return None
+    m = _IN_PRINT_NUMBER_RE.match(url or "")
+    return int(m.group(1)) if m else None
+
+
 # OPEN-382: Arizona's "House/Senate Engrossed Version" notes get a lower ordinal than every
 # "HOUSE - ..." / "SENATE - ..." action document, so the committee texts that come BEFORE a chamber
 # passes the bill sorted after its Engrossed version, and diffs ran backward (1,089 of 1,571
