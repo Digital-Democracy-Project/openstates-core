@@ -59,3 +59,14 @@ def test_member_seated_the_day_after_the_session_ended_is_still_not_matched():
     later = Person.objects.create(name="Lee Later", family_name="Later", current_role=CURRENT)
     later.memberships.create(organization=senate, start_date="2024-12-03")
     assert import_vote("Later") is None
+
+
+@pytest.mark.django_db
+def test_a_surname_shared_with_a_last_day_member_still_finds_the_sitting_member_on_an_earlier_day():
+    # the new rule adds the last-day member to the candidates; the vote's own date (OPEN-767) takes him out again
+    senate = make_state(start="2024-01-01", end=DAY)
+    sitting = Person.objects.create(name="Ann Smith", family_name="Smith", current_role=CURRENT)
+    sitting.memberships.create(organization=senate, start_date="2020-01-01")
+    late = Person.objects.create(name="Bob Smith", family_name="Smith", current_role=CURRENT)
+    late.memberships.create(organization=senate, start_date=DAY)
+    assert import_vote("Smith", day="2024-06-01") == sitting
