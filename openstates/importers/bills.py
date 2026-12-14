@@ -97,11 +97,16 @@ def _is_real_day(day: str) -> bool:
         return False
 
 
+def first_action_day(actions: list) -> str:
+    """The day a bill was introduced: its first dated action (a full, real date); "" when none has one."""
+    days = [a["date"][:10] for a in actions if _is_full_date(a.get("date")) and _is_real_day(a["date"][:10])]
+    return min(days) if days else ""
+
+
 def carried_over_since(actions: list, session_start: str) -> str:
     """OPEN-809: the day a bill was introduced (its first dated action) when that is before its session began,
     so the bill was carried over from an earlier session; "" otherwise, or when either date is unknown."""
-    days = [a["date"][:10] for a in actions if _is_full_date(a.get("date")) and _is_real_day(a["date"][:10])]
-    introduced = min(days) if days else ""
+    introduced = first_action_day(actions)
     return introduced if _is_full_date(session_start) and introduced and introduced < session_start[:10] else ""
 
 
@@ -191,9 +196,12 @@ class BillImporter(BaseImporter):
                     )
 
         introduced = carried_over_since(data["actions"], session.start_date)
+        first_day = first_action_day(data["actions"])
         for sponsor in data["sponsorships"]:
             if sponsor.get("person_id"):
                 pseudo_id = sponsor["person_id"]
+                # the session lookup's key (resolve_person's): no chamber, no OPEN-817 vote day
+                session_key = (pseudo_id, session.start_date, session.end_date, None, None)
                 sponsor["person_id"] = self.resolve_person(
                     pseudo_id,
                     session.start_date,
@@ -209,9 +217,7 @@ class BillImporter(BaseImporter):
                 if (
                     sponsor["person_id"] is None
                     and introduced
-                    # the session lookup's key (resolve_person's): no chamber, no OPEN-817 vote day
-                    and (pseudo_id, session.start_date, session.end_date, None, None)
-                    not in self.ambiguous_people
+                    and session_key not in self.ambiguous_people
                 ):
                     day = datetime.date.fromisoformat(introduced)
                     sponsor["person_id"] = self.resolve_person(
@@ -220,6 +226,20 @@ class BillImporter(BaseImporter):
                         str(day + datetime.timedelta(days=1)),
                         date=introduced,
                     )
+                # OPEN-1700: a name this session's members share (several people fit, none is the one holding office
+                # now: South Carolina's two Coxes) is settled by OPEN-767's day match, on the day the bill was
+                # introduced (its first dated action, which may fall after the session's formal end: South Carolina's
+                # 126th ends 2025-05-08 and runs through 2026): the one of those same people who held a matching seat
+                # that day, else it stays blank. Only a name the session match left blank for being ambiguous (a name
+                # that resolves today is never re-decided), only a bill introduced inside or after its session (a
+                # carried-over bill keeps OPEN-809's rule), and never by who holds office now (OPEN-603).
+                elif (
+                    sponsor["person_id"] is None
+                    and first_day
+                    and not introduced
+                    and session_key in self.ambiguous_people
+                ):
+                    sponsor["person_id"] = self._resolve_person_on_date(session_key, first_day)
             if sponsor.get("organization_id"):
                 sponsor["organization_id"] = self.org_importer.resolve_json_id(
                     sponsor["organization_id"], allow_no_match=True
