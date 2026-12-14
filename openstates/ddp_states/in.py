@@ -89,6 +89,16 @@ AMENDMENT_STAGE_NOTES = frozenset(
 # action labels.
 VERSION_ORDER = "document"  # version_ordering.version_sort_key: the print number leads, the note's stage breaks a tie
 
+# ── Comparison baseline (OPEN-1690) ───────────────────────────────────────────────────────────────────────────────────
+
+# A version that holds two prints is placed by the larger one (above), but each of its files was then compared with the
+# previous version's last file: HB 1002 "House Bill (H)" holds 02.COMH and 05.COMS and follows "House Bill (S)" 04.COMS,
+# so 02 was compared with 04, a LATER print, and read backwards (old text as the new). 40 stored comparisons on 36 bills
+# (Mac replica, 2026-12-14). With this switch on, a file's baseline is the file of the closest earlier print among the
+# versions walked before it (`text_extract._print_baseline`, in both the archive and the recompute path); the first print
+# has none. Every file of a version takes its baseline from earlier versions only, as before.
+BASELINE_BY_PRINT = True
+
 
 # ── Text reader (OPEN-1674) ───────────────────────────────────────────────────────────────────────────────────────────
 
