@@ -87,17 +87,17 @@ def test_comparison_cleaning_gives_the_same_text_on_old_and_new_reads(name):
     assert tx.clean_text(old, old, **KW)[1] == tx.clean_text(new, new, **KW)[1]
 
 
-def test_comparison_cleaning_on_the_90r_page_leaves_the_wrapper_the_cleaner_never_could_drop_in_the_old_text():
-    # OPEN-1355's title pattern needs a numeric session ("89(2)"), so the cleaner stops at a 90(R) title
-    # and its style line, the filing code and "By:" line behind them stay too. Not changed here (the cleaner is out of
-    # scope); the new read has none of the four, so on this page the cleaned new text is the cleaned old text minus
-    # exactly those four lines.
+def test_comparison_cleaning_gives_the_same_text_on_old_and_new_reads_for_the_90r_page_too():
+    # OPEN-1730: the title pattern now takes "90(R)", so the cleaner drops the four wrapper lines the old read carried
+    # (title, style line, filing code, "By:" line) and both reads clean to the same text. (OPEN-1728 pinned the old
+    # behaviour here: the cleaner stopped at the 90(R) title; that test is replaced by this one.)
     old = _OLD_READER(_page("SB00093I.HTM"), META)
     new = _read("SB00093I.HTM")
-    cleaned_old = tx.clean_text(old, old, **KW)[1].split("\n")
-    assert cleaned_old[0] == "90(R) SB 93 - Introduced version - Bill Text" and cleaned_old[1].startswith("td {")
-    assert cleaned_old[2] == "90R2483 KRM-F" and cleaned_old[3] == "By: Zaffirini"
-    assert "\n".join(cleaned_old[4:]) == tx.clean_text(new, new, **KW)[1]
+    cleaned_old = tx.clean_text(old, old, **KW)[1]
+    assert cleaned_old == tx.clean_text(new, new, **KW)[1]
+    assert cleaned_old.split("\n")[0] == "S.B. No. 93"
+    for junk in ("90(R)", "Bill Text", "td {", "90R2483", "By: Zaffirini"):
+        assert junk not in cleaned_old.split("\n")[0] and junk not in "\n".join(cleaned_old.split("\n")[:3])
 
 
 @pytest.mark.parametrize("name", REAL_PAGES)

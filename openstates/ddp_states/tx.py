@@ -55,17 +55,18 @@ def readers():
 # comparisons were 95% or more such lines, and the wrapper itself added more (the title line of every text and a
 # different filing code and "By:" block from one version to the next). Four wrapper shapes, all of them before the first
 # line of the bill (the bill number line, "H.B. No. 20", or for a resolution its heading):
-#   the title line: "89(2) HB 20 - Engrossed version - Bill Text" (a redistricting committee report carries it with
+#   the title line: "89(2) HB 20 - Engrossed version - Bill Text", or "90(R) SB 93 - Introduced version - Bill Text" for a
+#   regular session (OPEN-1730: the session is digits plus "(" word ")", not digits only) (a redistricting committee report carries it with
 #   the page's style rules on the same line);
 #   the style lines: the page's CSS ("td { font-family: Courier, ... } table { ... }", "p { color: black; ... }");
-#   the filing code: "89S20776 BPG-D", "2025S0471-1 08/11/25", "89S21287 TYPED", "PLANC2333";
+#   the filing code: "89S20776 BPG-D", "90R2483 KRM-F", "90R128 DNC-D" (OPEN-1730: one to five digits; 319 stored 90R texts have fewer than four), "2025S0471-1 08/11/25", "89S21287 TYPED", "PLANC2333";
 #   the author block: "By: Craddick"; a long list is printed in two columns and wraps around the bill number line.
 # Whitespace: every line is cut to its words joined by one space, and blank lines go. Nothing is re-wrapped. Every line
 # after the wrapper is kept with its words; the wrapper is only ever cut from the top of a text (a line of one of
 # these shapes later in the text is body and stays).
-_TX_TITLE_RE = re.compile(r"\d+\(\d+\) \S+ \d+ - .+? version(?: - Bill Text| \* \{[^{}]*\})")
+_TX_TITLE_RE = re.compile(r"\d+\(\w+\) \S+ \d+ - .+? version(?: - Bill Text| \* \{[^{}]*\})")
 _TX_STYLE_RE = re.compile(r"(?:[\w.#*-]+(?: [\w.#*-]+)? ?\{[^{}]*\} ?)+")
-_TX_FILING_CODE_RE = re.compile(r"(?:\d{2}[A-Z]\d{4,5}\b.*|\d{4}S\d{4}-\d+ \d\d/\d\d/\d\d|PLANC\d+)")
+_TX_FILING_CODE_RE = re.compile(r"(?:\d{2}[A-Z]\d{1,5} .*|\d{4}S\d{4}-\d+ \d\d/\d\d/\d\d|PLANC\d+)")
 _TX_AUTHOR_RE = re.compile(r"By:\s.*")
 # a wrapped author tail: names, never a heading in capitals ("AN ACT") or a sentence ("relating to ...;")
 _TX_AUTHOR_TAIL_RE = re.compile(r"(?![^;:]*[A-Z]{3})[^;:]{1,80}")

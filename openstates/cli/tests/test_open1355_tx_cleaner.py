@@ -123,7 +123,7 @@ def test_wrapper_shapes_are_cut_only_from_the_top_and_body_lines_are_never_dropp
 
 
 def test_the_filing_code_shapes_seen_on_the_replica():
-    for code in ("89S20776 BPG-D", "2025S0471-1 08/11/25", "89S21287 TYPED", "89S20004 MAW-DPLANC2308", "PLANC2333"):
+    for code in ("89S20776 BPG-D", "2025S0471-1 08/11/25", "89S21287 TYPED", "90R2483 KRM-F", "90R128 DNC-D", "90R613 LRM-F", "90R24 MLH-D", "89S20004 MAW-DPLANC2308", "PLANC2333"):
         assert tx._clean_tx_text(f"{code}\nH.B. No. 5\nbody") == "H.B. No. 5\nbody", code
     # a title that is not the page title is body
     assert tx._clean_tx_text("A BILL TO BE ENTITLED\nbody") == "A BILL TO BE ENTITLED\nbody"
@@ -139,3 +139,25 @@ def test_a_trailing_comma_in_the_author_line_cannot_swallow_the_body():
     # the observed tails: one line, or two when the first ends in a comma
     assert tx._clean_tx_text("By: A,\nH.B. No. 1\nB, C,\nD, et al.\nAN ACT") == "H.B. No. 1\nAN ACT"
     assert tx._clean_tx_text("By: A,\nH.B. No. 1\net al.\nAN ACT") == "H.B. No. 1\nAN ACT"
+
+
+def test_the_title_is_cut_for_a_regular_session_and_a_called_session_alike():
+    # OPEN-1730: "90(R)" (regular session) as well as "89(2)" (second called session)
+    for title in (
+        "90(R) SB 93 - Introduced version - Bill Text",
+        "89(2) HB 20 - Engrossed version - Bill Text",
+        "89(R) HB 1 - Enrolled version - Bill Text",
+        "90(1) SB 4 - Introduced version - Bill Text",
+    ):
+        text = f"{title}\ntd {{ font-family: Courier; }} table {{ empty-cells:show; }}\n90R2483 KRM-F\nBy: Zaffirini\nS.B. No. 93\nbody"
+        assert tx._clean_tx_text(text) == "S.B. No. 93\nbody", title
+    # a title-shaped line after the first body line is body and stays (the wrapper is cut from the top only)
+    assert tx._clean_tx_text("AN ACT\n90(R) SB 93 - Introduced version - Bill Text") == (
+        "AN ACT\n90(R) SB 93 - Introduced version - Bill Text"
+    )
+
+
+def test_a_filing_code_look_alike_without_the_space_and_suffix_is_body():
+    # OPEN-1730 pm-review: the short-digit filing code needs the space and suffix after the digits
+    for body in ("90R1. Definitions", "90R24: the board shall", "90R24"):
+        assert tx._clean_tx_text(f"{body}\nmore") == f"{body}\nmore", body
