@@ -9,19 +9,39 @@ import typing
 # ── Reader choice (OPEN-1128; adds Texas's `application/pdf` entry, which upstream does not have) ────────────────────
 
 
+def _read_body(data: bytes, metadata: typing.Mapping[str, typing.Any]) -> str:
+    """The page's `<body>` text, without any `<style>`, `<script>` or `<title>` element in it (OPEN-1728).
+
+    Upstream's `text/html` reader for Texas read `//html`, so the page's `<head>` (the title line and the CSS) opened
+    every stored text (all 3,090 on the Mac replica, 2026-12-15). Here the `<head>` is left out, and so is any
+    style/script/title element wherever it sits (a Word-exported page can put its style in the body; the six stored Word-HTML
+    pages measured all open with their CSS, which this also removes). Nothing else changes: the body's text is joined by lxml's `text_content()` and cleaned by
+    `fulltext.utils.clean`, exactly as `extractor_for_element_by_xpath` did, so line breaks stay as they were."""
+    from lxml import html  # type: ignore
+
+    from openstates.fulltext.utils import clean
+
+    document = html.fromstring(data)
+    for element in document.xpath("//head | //style | //script | //title"):
+        element.drop_tree()  # keeps the element's tail text (the body's own text after it)
+    bodies = document.xpath("//body")
+    assert len(bodies) == 1, f"{len(bodies)} matches for //body"
+    return clean(bodies[0].text_content())
+
+
 def readers():
     """Texas's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext import DoNotDownload
-    from openstates.fulltext.common import extractor_for_element_by_xpath
 
     # The probe's gate C found an `application/pdf` link that upstream's table does not list. scrapers/tx/bills.py adds an
     # HTML AND a PDF link for every bill version from the same version element (WebHTMLURL, WebPDFURL), and prod's read
     # of HB 1, HB 10 and HB 12 (8 versions) found every one with both and none PDF-only. So the HTML is the stored text
-    # (upstream's `text/html` reader, unchanged: "aggressive, but the Washington & Texas HTML are both basically bare")
     # and the PDF second copy is not downloaded, as Alaska's and Connecticut's are.
+    # OPEN-1728: the HTML is read from its `<body>` only (see `_read_body`); upstream's `//html` put the page title and
+    # CSS in front of every stored text.
     return {
-        "text/html": extractor_for_element_by_xpath("//html"),
+        "text/html": _read_body,
         "application/pdf": DoNotDownload,
     }
 
