@@ -53,21 +53,42 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
 # ── Reader choice (OPEN-991; adds West Virginia's `application/pdf` and Word entries, which upstream does not have) ───
 
 
+def _read_text_container(data: bytes, metadata: typing.Mapping[str, typing.Any]) -> str:
+    """The `textcontainer` element's text without the `<style>` and `<script>` elements inside it (OPEN-1729).
+
+    Upstream's reader (`extractor_for_element_by_xpath('.//*[@class="textcontainer"]')`) took the container's whole
+    `text_content()`, and West Virginia's pages put the generated style block (".cs709C557D{text-align:center;...}", one
+    rule per line) as the first thing inside it, so 4,012 of the 4,543 stored 2026 texts opened with those rules (OPEN-1451
+    describes them). Here every `<style>` and `<script>` element in the container is dropped (its tail text, the page's
+    own whitespace and text after it, is kept) and nothing else changes: the same one-match check, the same lxml
+    `text_content()` and the same `fulltext.utils.clean`, so line breaks stay as they were."""
+    from lxml import html  # type: ignore
+
+    from openstates.fulltext.utils import clean
+
+    matching = html.fromstring(data).xpath('.//*[@class="textcontainer"]')
+    assert len(matching) == 1, f"{len(matching)} matches for textcontainer"
+    container = matching[0]
+    for element in container.xpath(".//style | .//script"):
+        element.drop_tree()  # keeps the element's tail text
+    return clean(container.text_content())
+
+
 def readers():
     """West Virginia's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext import DoNotDownload
-    from openstates.fulltext.common import extractor_for_element_by_xpath
 
     # The probe's gate C found two media types upstream's table does not list for `wv`: `application/pdf` and the Word
     # type (a .docx). scrapers/wv/bills.py (_scrape_versions_normally) lists a version's HTML, PDF and DOCX links as
     # separate links with the same version name, and the saved v126 probe documents (SB 1, v1 to v3) have all three
-    # for every version. So the HTML page is the stored text (upstream's `text/html` reader, unchanged) and the PDF and
+    # for every version. So the HTML page is the stored text (upstream's xpath; see OPEN-1729 above) and the PDF and
     # Word copies are not downloaded, as Texas's and Alaska's second copies are. NOT measured: whether any West
     # Virginia version has only a PDF or only a Word link (a larger saved sample is needed), and whether the HTML
     # reader keeps struck words or page furniture (OPEN-991 still lists that measurement).
+    # OPEN-1729: the reader is `_read_text_container` (upstream's xpath, minus the style/script elements inside it).
     return {
-        "text/html": extractor_for_element_by_xpath('.//*[@class="textcontainer"]'),
+        "text/html": _read_text_container,
         "application/pdf": DoNotDownload,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": DoNotDownload,
     }
