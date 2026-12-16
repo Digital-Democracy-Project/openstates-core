@@ -120,3 +120,69 @@ def test_inserted_text_is_not_removed():
 def test_a_page_without_exactly_one_word_section_is_an_error_as_before():
     with pytest.raises(AssertionError):
         handle_mississippi_html(b"<html><body><p>no section</p></body></html>", META)
+
+
+# OPEN-669: more than one Word section. The fixture is CONSTRUCTED from the markup the prod agent quoted for SB 2587,
+# HB 4110, HB 1677 and SB 2611 (unquoted class attributes, a Courier New span holding a page-break <br> between the
+# sections, MsoNormal and MsoListParagraph paragraphs in WordSection2, an attribute-less <div>), with made-up
+# paragraphs; it is not a saved legislature file.
+TWO = "ms_constructed_two_sections.html"
+
+
+def test_the_second_word_section_is_read_after_the_first_in_order():
+    text = _flat(handle_mississippi_html(_read(TWO), META))
+    marks = [
+        "AN ACT TO CREATE THE EXAMPLE RECORDS PROGRAM",
+        "inferring a mandate from the Legislature.",
+        "SECTION 2. The board shall keep a record",
+        "(a) A record shall be kept for three (3) years.",
+        "(b) A request shall be answered within seven (7) days.",
+        "SECTION 3. This act shall take effect",
+    ]
+    assert all(m in text for m in marks)
+    assert [text.index(m) for m in marks] == sorted(text.index(m) for m in marks)
+    # the old reader stopped where the first section ended
+    old = _flat(OLD(_read(TWO), META))
+    assert old.endswith("inferring a mandate from the Legislature.")
+    assert "SECTION 2" not in old
+
+
+def test_a_page_with_only_the_first_section_is_unchanged_by_the_second_section_reading():
+    for name in FIXTURES:
+        data = _read(name)
+        assert handle_mississippi_html(data, META) == _first_section_reading(data)
+
+
+def _first_section_reading(data: bytes) -> str:
+    """The OPEN-950 reader as it was before OPEN-669, written out here for the comparison."""
+    from lxml import html
+
+    from openstates.fulltext.ms import _is_struck
+    from openstates.fulltext.utils import clean
+
+    [section] = html.fromstring(data).xpath('.//*[@class="WordSection1"]')
+    for el in [e for e in section.iter() if _is_struck(e)]:
+        if any(_is_struck(parent) for parent in el.iterancestors()):
+            continue
+        el.drop_tree()
+    return clean(section.text_content())
+
+
+def test_the_attribute_less_div_inside_the_second_section_does_not_repeat_text():
+    text = handle_mississippi_html(_read(TWO), META)
+    assert text.count("A record shall be kept") == 1
+    assert text.count("SECTION 2.") == 1
+    assert text.count("SECTION 3.") == 1
+
+
+def test_a_section_inside_another_section_is_read_once():
+    data = b'<html><body><div class=WordSection1><p>one</p> <div class=WordSection2><p>two</p></div></div></body></html>'
+    assert handle_mississippi_html(data, META).split() == ["one", "two"]
+
+
+def test_struck_words_are_removed_in_the_second_section_too():
+    data = (
+        b"<html><body><div class=WordSection1><p>one</p></div>"
+        b"<div class=WordSection2><p>two <s><span style='display:none'>struck</span></s>three</p></div></body></html>"
+    )
+    assert _flat(handle_mississippi_html(data, META)) == "one two three"
