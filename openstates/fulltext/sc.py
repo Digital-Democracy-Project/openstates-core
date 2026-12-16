@@ -28,6 +28,9 @@ same markup (its runs carry the `scstrike` / `scinsert` character styles), so it
 `CONVERSION_FUNCTIONS["sc"]`.
 """
 
+import re
+from html.entities import html5, name2codepoint
+
 from lxml import html
 
 from .common import Metadata
@@ -46,6 +49,23 @@ _ACT_START = (
     ' | //body/b[starts-with(normalize-space(.), "NOTE: THIS IS A TEMPORARY VERSION")]'
 )
 _ACT_END = "This web page was last updated"
+# The page's HTML parser (libxml2) decodes only the HTML 4 entity names, in lower case. The site's pages also carry
+# `&QUOT;`, `&leq;` and `&GreaterEqual;`, which a browser shows as ", <= and >= but the parser leaves as literal text.
+# They are rewritten as numeric references in the page's bytes BEFORE it is parsed, while an escaped `&amp;QUOT;` is
+# still told apart from a direct `&QUOT;` (the first has no `&` in front of QUOT); a browser shows the first as typed.
+# A name the parser knows (the HTML 4 set) is left to it: HTML 5 gives `&lang;` and `&rang;` other characters, and the
+# stored text has always had the parser's. A name HTML 5 does not know is left as it is.
+_ENTITY = re.compile(rb"&([A-Za-z][A-Za-z0-9]*);")
+
+
+def _numeric_references_for_html5_only_entities(data: bytes) -> bytes:
+    def rewrite(match):
+        name = match.group(1).decode("ascii")
+        if name in name2codepoint or name + ";" not in html5:
+            return match.group(0)
+        return "".join(f"&#{ord(c)};" for c in html5[name + ";"]).encode("ascii")
+
+    return _ENTITY.sub(rewrite, data)
 
 
 def _act_page_paragraphs(root) -> list:
@@ -66,7 +86,7 @@ def _act_page_paragraphs(root) -> list:
 
 
 def handle_south_carolina_html(data: bytes, metadata: Metadata) -> str:
-    root = html.fromstring(data)
+    root = html.fromstring(_numeric_references_for_html5_only_entities(data))
     matching_elements = root.xpath(_BILL) or _act_page_paragraphs(root)
     # As upstream's helpers: exit non-zero if the page's layout is not the one this reads.
     assert matching_elements, f"no match for {_BILL}"

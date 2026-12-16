@@ -284,3 +284,31 @@ def test_a_page_with_body_paragraphs_but_no_marker_is_an_error():
             b"<html><body><p>STATUS INFORMATION</p><p>some paragraph</p></body></html>",
             META,
         )
+
+
+# --- OPEN-1477: entities the page's HTML parser leaves as literal text ---------------------------
+
+
+def test_upper_case_and_html5_only_entities_are_decoded():
+    # the wording is from stored 2025-2026 bills (a bill title and a sentencing table); the page has
+    # `&QUOT;` where a browser shows a quotation mark, and libxml2 does not know the upper-case name
+    data = _page(
+        "<p>TO DEFINE &QUOT;VETERINARIAN-CLIENT-PATIENT RELATIONSHIP&QUOT;; TO AMEND SECTION 40-69-20</p>"
+        "<p>Imprisonment for &GreaterEqual; 2 years but &leq; 10 years</p>"
+    )
+    new = handle_south_carolina_html(data, META)
+    assert 'TO DEFINE "VETERINARIAN-CLIENT-PATIENT RELATIONSHIP"; TO AMEND' in new
+    assert "for ≥ 2 years but ≤ 10 years" in new
+    assert "&QUOT;" not in new and "&leq;" not in new
+
+
+def test_escaped_entities_stay_as_typed_and_the_parsers_own_entities_are_unchanged():
+    # `&amp;QUOT;` is the text `&QUOT;` (a browser shows it as typed): it must not become a quotation mark, nor must
+    # `&amp;leq;`; `&quot;`, `&amp;`, `&amp;quot;` and `&lang;` (HTML 5 gives it another character) read as the parser always read them; an unknown name stays
+    data = _page(
+        "<p>a &quot;b&quot; &amp; c &amp;quot;d&amp;amp; e &unknownname; f"
+        " &amp;QUOT;g&amp;QUOT; &amp;leq; &QUOT;h&QUOT; &lang;x&rang;</p>"
+    )
+    assert handle_south_carolina_html(data, META) == (
+        'a "b" & c &quot;d&amp; e &unknownname; f &QUOT;g&QUOT; &leq; "h" \u2329x\u232a'
+    )
