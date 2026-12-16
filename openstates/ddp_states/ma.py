@@ -187,12 +187,27 @@ NON_BILL_OTHER_ORDER = re.compile(
 # ── Reader choice (moved unchanged from openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS, OPEN-554) ────────────
 
 
+def read_pdf(data: bytes, metadata: typing.Any) -> str:
+    """A Massachusetts PDF's text. A filed bill prints a line number on every line, and the line-numbered reader keeps
+    only the lines that start with one. A paper with no line numbers (a docket paper such as HD 6593, a report, a
+    letter of transmittal, a veto message such as H 5401) has none of those lines, so that reader returned nothing and
+    the document was stored as a failed extraction (786 of the 194th's PDFs). Only when it returns no text, the PDF's
+    plain text is used instead; every PDF that already reads as before reads exactly as before."""
+    # imported at call time: openstates.fulltext builds its reader table from readers()
+    from openstates.fulltext.common import extract_line_numbered_pdf, extract_simple_pdf
+
+    text = extract_line_numbered_pdf(data, metadata)
+    if text.strip():
+        return text
+    return extract_simple_pdf(data, metadata)
+
+
 def readers():
     """Massachusetts's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
-    from openstates.fulltext.common import extract_line_numbered_pdf, extractor_for_elements_by_xpath
+    from openstates.fulltext.common import extractor_for_elements_by_xpath
     return {
-        "application/pdf": extract_line_numbered_pdf,
+        "application/pdf": read_pdf,
         # Added 2026-08-14 (OPEN-37): the enacted Chapter-of-the-Acts page
         # (scrapers/ma/bills.py's "Chapter Law Text (Enacted)" version) is
         # plain HTML with no PDF variant. The chapter title and body text
