@@ -18,7 +18,15 @@ occurs, but `<strike>` is HTML's other strike element and is read the same way.
 Every such element is taken out with its words and the page is read as before, so the only thing the
 reader changes is that those words are gone: characters are never added, and the spacing around a
 removed run is whatever the page held.
+
+OPEN-669: a page can hold more than one Word section. Four 2026 "As Introduced" versions (SB 2587, HB 4110, HB 1677,
+SB 2611) end `WordSection1` after the title block or part-way through the bill, then a Courier New span with a
+page-break `<br>`, then `<div class=WordSection2>` with the rest (the class is written without quotes in these
+files). The reader read only the first, so the stored text stopped there. It now reads every top-level
+`WordSection<N>` division in page order; a page with only `WordSection1` reads exactly as before.
 """
+
+import re
 
 from lxml import html
 
@@ -26,6 +34,8 @@ from .common import Metadata
 from .utils import clean
 
 _WORD_SECTION = './/*[@class="WordSection1"]'
+_ANY_WORD_SECTION = './/*[starts-with(@class, "WordSection")]'
+_SECTION_CLASS = re.compile(r"WordSection\d+")
 _STRUCK_TAGS = frozenset({"s", "strike", "del"})
 
 
@@ -37,13 +47,24 @@ def _is_struck(el) -> bool:
     return el.tag in _STRUCK_TAGS or "display:none" in style
 
 
-def handle_mississippi_html(data: bytes, metadata: Metadata) -> str:
-    matching_elements = html.fromstring(data).xpath(_WORD_SECTION)
-    # As upstream's helper: exit non-zero if the page's layout is not the one this reads.
-    assert len(matching_elements) == 1, f"{len(matching_elements)} matches for {_WORD_SECTION}"
-    [section] = matching_elements
+def _text_of(section) -> str:
     for el in [e for e in section.iter() if _is_struck(e)]:
         if any(_is_struck(parent) for parent in el.iterancestors()):
             continue  # taken out with its struck parent
         el.drop_tree()  # keeps the tail
-    return clean(section.text_content())
+    return section.text_content()
+
+
+def handle_mississippi_html(data: bytes, metadata: Metadata) -> str:
+    page = html.fromstring(data)
+    matching_elements = page.xpath(_WORD_SECTION)
+    # As upstream's helper: exit non-zero if the page's layout is not the one this reads.
+    assert len(matching_elements) == 1, f"{len(matching_elements)} matches for {_WORD_SECTION}"
+    # Every top-level Word section, in page order (a section inside another is already part of its text).
+    sections = [
+        el
+        for el in page.xpath(_ANY_WORD_SECTION)
+        if _SECTION_CLASS.fullmatch(el.get("class", ""))
+        and not any(_SECTION_CLASS.fullmatch(a.get("class", "")) for a in el.iterancestors())
+    ]
+    return clean("\n".join(_text_of(section) for section in sections))
