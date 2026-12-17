@@ -29,7 +29,7 @@ No state sets it; absent means the line diff, as before.
 A state whose PDFs include scans (pictures of paper, no text layer) can switch on one more flag (OPEN-1642):
 ``OCR_IMAGE_ONLY_PDF = True`` makes the text step (archiver, `reextract`, `refresh-extraction`) read a PDF with Tesseract
 (`fulltext/ocr.py`) when the state's own reader finds next to nothing in it for its page count. The row is stored with
-`ocr_applied` and `ocr_version` set and takes no comparison. Colorado sets it; absent means no OCR, as before.
+`ocr_applied` and `ocr_version` set and takes no comparison. Colorado and Massachusetts set it; absent means no OCR, as before.
 """
 
 import importlib

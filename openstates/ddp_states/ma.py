@@ -148,6 +148,14 @@ def clean_text(
     )
 
 
+# ── Scanned PDFs (OPEN-68, OPEN-1642) ──────────────────────────────────────────────────────────────────────────────
+# 97 of the 194th's PDFs are pictures of paper with no text layer (pdftotext gives 0 characters on every one): 95 HD/SD
+# docket papers and 2 numbered House bills (H 18, H 5608). Switching the flag on makes the text step read a PDF with
+# Tesseract (`fulltext/ocr.py`) only when `read_pdf` (above) found under 25 characters per page; a PDF with a text layer,
+# line-numbered or not, never reaches OCR. The row is stored with `ocr_applied` set and takes no comparison.
+OCR_IMAGE_ONLY_PDF = True
+
+
 # ── Version rules (moved unchanged from openstates/utils/version_ordering.py, OPEN-554) ─────────────────────────────
 
 
