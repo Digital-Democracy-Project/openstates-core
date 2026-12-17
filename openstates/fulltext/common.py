@@ -37,11 +37,18 @@ def extract_line_post_numbered_pdf(data: bytes, metadata: Metadata) -> str:
     return text_before_line_numbers(pdfdata_to_text(data))
 
 
-def extract_sometimes_numbered_pdf(data: bytes, metadata: Metadata) -> str:
+def extract_sometimes_numbered_pdf(
+    data: bytes,
+    metadata: Metadata,
+    numbered_reader: typing.Optional[typing.Callable[[str], str]] = None,
+) -> str:
     """
     A few states have bills both with numbered lines and without.
     In these cases, we need to look at the start of the lines
     to determine which extraction function to use.
+
+    `numbered_reader` (OPEN-1742, Virginia only): a state's own way to read the PDF text of a numbered bill, in place of
+    `text_after_line_numbers`. Left out, every other state reads exactly as before.
     """
 
     pdf_text = pdfdata_to_text(data)
@@ -58,6 +65,8 @@ def extract_sometimes_numbered_pdf(data: bytes, metadata: Metadata) -> str:
     ratio_of_numbered_lines = len(number_of_numbered_lines) / len(lines)
 
     if ratio_of_numbered_lines > THRESHOLD_NUMBERED_PDF:
+        if numbered_reader is not None:
+            return numbered_reader(pdf_text)
         return extract_line_numbered_pdf(data, metadata)
     else:
         return extract_simple_pdf(data, metadata)

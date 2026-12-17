@@ -396,10 +396,59 @@ AMENDMENTS_BY_DOCUMENT_NUMBER = True
 # ── Reader choice (moved unchanged from openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS, OPEN-554) ────────────
 
 
+# ── PDF reader: keep the unnumbered lines of a numbered bill (OPEN-1742) ──────────────────────────────────────────────
+# A numbered Virginia bill prints a margin number on most lines, and upstream's `text_after_line_numbers` keeps only lines
+# that start with `\s*\d+\s+`. Real `pdftotext -layout` of the repo's HB 1 PDF (testdata/va_hb1_2026.pdf): the year line
+# "2026 SESSION" starts with the number 2026, so the year was taken for a margin number and only "SESSION" was stored
+# (7,688 stored PDF documents start with a bare "SESSION"); the stage word "INTRODUCED", the tracking code "26101997D"
+# and the patron lines print with no margin number and were thrown away (patron line in the HTML copy of 8,051 Virginia
+# documents, in the PDF copy of 2,291). A body line whose margin number did not print (HB 1 line 28's wrap) went the same way.
+# Here a leading year ("19xx"/"20xx" and a space) is not a margin number, so that line is unnumbered; every other number
+# is a margin number as before. An unnumbered line is kept unless it is whole-line furniture: blank, a lone "+", a lone number
+# (the page number), the generation timestamp "1/30/26 15:09", the margin stamp the PDF breaks in two ("INTRODU CED" a
+# second time in HB 1; "ENROLLE D", see OPEN-1376). A patron list that wraps over lines printed deeper than the Patron
+# line is joined onto it, as the HTML prints it, so the pre-diff cleaner (`_VA_LINE_PATTERNS`: a whole line starting
+# "Patron") drops all of it as before.
+_VA_MARGIN_NUMBERED_LINE = re.compile(r"\s*(?!(?:19|20)\d\d\s)\d+\s+(.*)")
+_VA_UNNUMBERED_FURNITURE = re.compile(
+    r"\+|\d+|\d{1,2}/\d{1,2}/\d{2}\s+\d{1,2}:\d{2}|INTRODU CED|ENROLLE D"
+)
+_VA_PATRON_LINE = re.compile(r"\(?Patrons?\b")
+
+
+def _text_after_line_numbers_keeping_unnumbered(pdf_text: str) -> str:
+    out: typing.List[str] = []
+    patron_indent = -1  # the indent of the Patron line being read, -1 when none
+    for line in pdf_text.splitlines():
+        match = _VA_MARGIN_NUMBERED_LINE.match(line)
+        if match:
+            out.append(match.group(1))
+            patron_indent = -1
+            continue
+        kept = line.strip()
+        if not kept or _VA_UNNUMBERED_FURNITURE.fullmatch(kept):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if patron_indent >= 0 and indent > patron_indent:
+            out[-1] = f"{out[-1]} {kept}"
+            continue
+        out.append(kept)
+        patron_indent = indent if _VA_PATRON_LINE.match(kept) else -1
+    return "\n".join(out)
+
+
+def read_virginia_pdf(data: bytes, metadata: typing.Any) -> str:
+    """Upstream's `extract_sometimes_numbered_pdf`, reading a numbered bill with the unnumbered lines kept."""
+    from openstates.fulltext.common import extract_sometimes_numbered_pdf
+
+    return extract_sometimes_numbered_pdf(
+        data, metadata, numbered_reader=_text_after_line_numbers_keeping_unnumbered
+    )
+
+
 def readers():
     """Virginia's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
-    from openstates.fulltext.common import extract_sometimes_numbered_pdf
     from openstates.fulltext.va import handle_virginia_html
     return {
         "text/html": handle_virginia_html,
@@ -423,7 +472,7 @@ def readers():
         # _VA_LINE_PATTERNS/_strip_virginia_boilerplate (cli/text_extract.py) already strips
         # the plain-template path's decorative "+" margin-artifact lines during diff
         # cleaning, so no new VA-specific cleanup was needed here.
-        "application/pdf": extract_sometimes_numbered_pdf,
+        "application/pdf": read_virginia_pdf,
     }
 
 
