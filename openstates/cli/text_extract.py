@@ -4,6 +4,7 @@ import re
 import hashlib
 import difflib
 import functools
+import collections
 import typing
 import contextlib
 import sys
@@ -3985,6 +3986,142 @@ def remove_stale_documents(
     )
     if commit:
         click.secho(f"  change list: {list_path}", fg=color)
+
+
+def _stage_columns_present() -> bool:
+    """BROKER-539: whether migration 0053's four columns exist on the bill table (the fill refuses without them)."""
+    from django.db import connection
+    from openstates.data.models import Bill
+    from openstates.importers.computed_fields import STAGE_FIELDS
+
+    with connection.cursor() as cursor:
+        present = {c.name for c in connection.introspection.get_table_description(cursor, Bill._meta.db_table)}
+    return all(f in present for f in STAGE_FIELDS)
+
+
+def _stage_fill_plan(bills: typing.Any, batch_size: int) -> tuple:
+    """Read-only. Per bill of `bills`, the stage the importer would store (`stage_values`, the same rule) against the
+    stored columns. Returns (computed, changes): `computed` is a list of (bill id, identifier, session, new values);
+    `changes` the (bill pk, new values) of those that differ from the stored columns."""
+    from openstates.data.models import Bill, BillAction
+    from openstates.importers.computed_fields import STAGE_FIELDS, stage_action_of, stage_values
+
+    pks = list(bills.order_by("pk").values_list("pk", flat=True))
+    computed, changes = [], []
+    for i in range(0, len(pks), batch_size):
+        chunk = pks[i : i + batch_size]
+        actions: dict = {pk: [] for pk in chunk}
+        for a in (
+            BillAction.objects.filter(bill_id__in=chunk).select_related("organization").order_by("bill_id", "order")
+        ):
+            actions[a.bill_id].append(stage_action_of(a))
+        for bill in Bill.objects.filter(pk__in=chunk).select_related("from_organization", "legislative_session"):
+            origin = bill.from_organization.classification if bill.from_organization else None
+            new = stage_values(actions[bill.pk], origin)
+            computed.append((bill.pk, bill.identifier, bill.legislative_session.identifier, new))
+            if tuple(getattr(bill, f) for f in STAGE_FIELDS) != new:
+                changes.append((bill.pk, new))
+    return computed, changes
+
+
+@main.command(
+    help="BROKER-539: store each bill's stage (stage, stage_number, stage_group, stopped_in) for ONE state, computed "
+    "from its actions by the importer's own rule (dry run by default; --commit writes only those four columns, "
+    "never updated_at)"
+)
+@click.argument("state")
+@click.option(
+    "--commit/--dry-run",
+    default=False,
+    help="write the four columns; default is a dry run that only reports counts",
+)
+@click.option(
+    "--expect",
+    type=int,
+    default=None,
+    help="abort before writing unless exactly this many bills would change (the agreed dry-run count)",
+)
+@click.option("--batch-size", type=int, default=1000, show_default=True, help="bills read and written per batch")
+def fill_bill_stage(state: str, commit: bool = False, expect: int = None, batch_size: int = 1000) -> None:
+    """
+    Step 2 of BROKER-539. Migration 0053 added the four stage columns, NULL for every bill that was not imported
+    since. This fills them for one state, with a queryset write (`bulk_update`): it does not call `save()`, so
+    `updated_at` stays as it was and nothing downstream that watches it (the search projection, the broker's
+    after-scrape fetch) sees 40,000 bills as changed. It writes nothing else: no actions, no other table. A second
+    run changes 0. The commit re-reads the plan inside its transaction and rolls back unless every bill then matches
+    ("after: 0 bills still differ").
+
+    A state's stage is right only after its action labels are right (`relabel`): run this after that state's relabel,
+    and not while a scrape, an import or a relabel is writing that state's actions (the bills are locked, their actions
+    are not).
+    """
+    if state.lower() == "all":
+        raise click.ClickException("one state per run: name the state (not 'all')")
+    if batch_size < 1:
+        raise click.ClickException("--batch-size must be at least 1")
+    try:
+        jid = abbr_to_jid(state)
+    except KeyError:
+        raise click.ClickException(f"{state!r} is not a state abbreviation")
+
+    init_django()
+    from openstates.data.models import Bill
+    from openstates.importers.computed_fields import STAGE_FIELDS
+
+    if not _stage_columns_present():
+        raise click.ClickException(
+            "the bill table has no stage columns: apply migration 0053_bill_stage first; nothing written"
+        )
+
+    bills = Bill.objects.filter(legislative_session__jurisdiction_id=jid)
+    computed, changes = _stage_fill_plan(bills, batch_size)
+
+    stage_counts: collections.Counter = collections.Counter(v[0] for *_, v in computed)
+    stopped_counts: collections.Counter = collections.Counter(v[3] for *_, v in computed if v[3])
+    samples: dict = collections.defaultdict(list)
+    for pk, identifier, session, v in computed:
+        if len(samples[v[0]]) < 5:
+            samples[v[0]].append(f"{pk} ({identifier}, {session})")
+
+    if expect is not None and expect != len(changes):
+        raise click.ClickException(f"{len(changes)} bills would change, not the expected {expect}; nothing written")
+
+    after = None
+    if commit:
+        with transaction.atomic():
+            list(bills.select_for_update().values_list("pk", flat=True))
+            _, changes_now = _stage_fill_plan(bills, batch_size)
+            if changes_now != changes:
+                raise click.ClickException(
+                    f"{state}: the bills changed since they were read ({len(changes_now)} would change, "
+                    f"{len(changes)} were shown); rolled back, nothing written"
+                )
+            for i in range(0, len(changes_now), batch_size):
+                batch = []
+                for pk, new in changes_now[i : i + batch_size]:
+                    batch.append(Bill(pk=pk, **dict(zip(STAGE_FIELDS, new))))
+                Bill.objects.bulk_update(batch, list(STAGE_FIELDS), batch_size=batch_size)
+            _, after_changes = _stage_fill_plan(bills, batch_size)
+            after = len(after_changes)
+            if after:
+                raise click.ClickException(
+                    f"{state}: {after} bills still differ after the write; rolled back, nothing written"
+                )
+
+    mode = "COMMITTED" if commit else "DRY RUN"
+    color = "green" if commit else "yellow"
+    click.secho(
+        f"{state}: [{mode}] bills={len(computed)} would_change={len(changes)} already_equal={len(computed) - len(changes)}",
+        fg=color,
+    )
+    for stage in sorted(stage_counts):
+        click.secho(f"  stage {stage}: {stage_counts[stage]}   sample ids: {'; '.join(samples[stage])}", fg=color)
+    for where in sorted(stopped_counts):
+        click.secho(f"  stopped_in {where}: {stopped_counts[where]}", fg=color)
+    if commit:
+        click.secho(f"  after: {after} bills still differ", fg=color)
+    else:
+        click.secho("  after: not run (dry run); --commit writes", fg=color)
 
 
 _s3_client_cache = None
