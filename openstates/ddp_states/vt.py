@@ -5,7 +5,7 @@ Vermont's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
-from openstates.ddp_states._stored_text import StoredTextShape
+from openstates.ddp_states._stored_text import StoredTextShape, clean_lines
 
 # ── Not a bill version (OPEN-1491) ────────────────────────────────────────────────────────────────────────────────────
 
@@ -108,3 +108,29 @@ def readers():
 STORED_TEXT_NOISE = {
     "application/pdf": (StoredTextShape("page_footer", re.compile(r"Page \d{1,4} of \d{1,4}"), ("page", "of")),),
 }
+
+
+# ── Pre-diff cleaning (OPEN-1742) ─────────────────────────────────────────────────────────────────────────────────────
+# The comparison text drops the same debris lines as the stored text (`STORED_TEXT_NOISE` above: one list, no second
+# copy), on BOTH sides. A comparison made while the older version's stored text still has the "Page 3 of 25" lines and the
+# newer one is already clean (the stored-text cleaner reached the archiver first) would show every footer as a removed
+# line, and LegBot never rewrites a changelog once written; cleaned on both sides here, the result is the same whichever
+# of the two texts has been refreshed. Indiana, Massachusetts and Virginia drop their footers in their own cleaners the
+# same way. Whole lines only, unguarded as theirs are: nothing is stored from this text.
+
+
+def _clean_vt_text(text: str, media_type: typing.Optional[str]) -> str:
+    shapes = STORED_TEXT_NOISE.get(media_type or "", ())
+    return clean_lines(text, shapes)[0] if shapes else text
+
+
+def clean_text(
+    prior_text: str,
+    raw_text: str,
+    *,
+    is_bill: bool,
+    prior_media_type: typing.Optional[str],
+    cur_media_type: str,
+) -> typing.Tuple[str, str]:
+    """Vermont's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-1742)."""
+    return _clean_vt_text(prior_text, prior_media_type), _clean_vt_text(raw_text, cur_media_type)

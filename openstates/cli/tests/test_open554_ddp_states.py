@@ -47,6 +47,7 @@ def test_shared_helpers_are_not_states():
         "sd",
         "tx",
         "va",
+        "vt",
         "wa",
         "wv",
     }
