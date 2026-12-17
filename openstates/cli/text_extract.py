@@ -3378,7 +3378,8 @@ def _publish_risk_preview(changes: list, window_days: int, today: datetime.date)
     its key is not in OLD and `(today - action date).days <= window_days` (an unreadable date counts, as in the
     broker's `_too_old`). The no-entries placeholder is not an action and is never counted. An UPPER BOUND: the broker's
     cursors and its NOT_GOVERNOR_BUSINESS guard are not visible here. Returns bills, entries, stage_changed,
-    same_stage_other_action (an entry whose stage and date an OLD entry already had) and sample bills."""
+    same_stage_other_action (an entry whose stage and date an OLD entry already had), sample bills and the ids of
+    every counted bill (`ocd-bill/<uuid>`, once each)."""
     from openstates.data.models import Bill, BillAction
     from ..utils.bill_stage import _NO_ENTRIES_KEY, StageAction, stage_entries
 
@@ -3406,7 +3407,7 @@ def _publish_risk_preview(changes: list, window_days: int, today: datetime.date)
         except ValueError:
             return True
 
-    result = dict(bills=0, entries=0, stage_changed=0, same_stage_other_action=0, sample=[])
+    result = dict(bills=0, entries=0, stage_changed=0, same_stage_other_action=0, sample=[], ids=[])
     for stored in (
         Bill.objects.filter(id__in=bill_ids)
         .order_by("id")
@@ -3428,6 +3429,7 @@ def _publish_risk_preview(changes: list, window_days: int, today: datetime.date)
         same = sum(1 for e in fresh if (e.stage, e.date) in old_stage_dates)
         result["same_stage_other_action"] += same
         result["stage_changed"] += len(fresh) - same
+        result["ids"].append(stored["id"])
         if len(result["sample"]) < 5:
             result["sample"].append(f"{stored['identifier']} ({stored['legislative_session__identifier']})")
     return result
@@ -3473,6 +3475,13 @@ def _publish_risk_preview(changes: list, window_days: int, today: datetime.date)
     help="BROKER-539: the dry run's alert-risk line counts new stage entries whose action is at most this many days old "
     "(the broker's BILL_EVENT_MAX_ACTION_AGE_DAYS, default 14, may be overridden in production)",
 )
+@click.option(
+    "--list-bills",
+    "list_bills",
+    default=None,
+    help="BROKER-539, dry run only: an existing DIRECTORY; writes every bill the alert-risk line counts, one "
+    "`ocd-bill/<uuid>` per line, to relabel-publish-risk-<state>-<YYYYMMDD>.txt in it (mode 600; never overwritten)",
+)
 def relabel(
     state: str,
     session: str = None,
@@ -3481,6 +3490,7 @@ def relabel(
     list_path: str = None,
     undo_path: str = None,
     alert_window_days: int = DEFAULT_ALERT_WINDOW_DAYS,
+    list_bills: str = None,
 ) -> None:
     """
     PLAN-state-specific-handling §6 Phase 3: when a state's action or bill rule moves into its `classify_action` or
@@ -3511,6 +3521,10 @@ def relabel(
     """
     from openstates.ddp_states import state_rule
 
+    if list_bills and commit:
+        raise click.ClickException("--list-bills is for the dry run only; nothing written")
+    if list_bills and not os.path.isdir(list_bills):
+        raise click.ClickException(f"--list-bills {list_bills} is not an existing directory; nothing written")
     if commit and not list_path:
         raise click.ClickException(
             "--commit needs --list FILE: that file is the record of what changed"
@@ -3550,6 +3564,20 @@ def relabel(
     written_path = f"{list_path}.partial" if commit and list_path else list_path
     field_changes = _computed_field_preview(changes) if not commit else dict.fromkeys(COMPUTED_BILL_FIELDS, 0)
     publish_risk = _publish_risk_preview(changes, alert_window_days, datetime.date.today()) if not commit else None
+    bills_file = None
+    if list_bills:
+        bills_file = f"relabel-publish-risk-{state.lower()}-{datetime.date.today():%Y%m%d}.txt"
+        # O_EXCL: an existing file is never overwritten, and the mode is set at creation (no window with wider access)
+        try:
+            fd = os.open(os.path.join(list_bills, bills_file), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raise click.ClickException(f"{bills_file} already exists in {list_bills}: never overwritten; nothing written")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.writelines(f"{i}\n" for i in sorted(publish_risk["ids"]))
+        except BaseException:
+            os.remove(os.path.join(list_bills, bills_file))  # no half-written file that reads as done, and a retry can run
+            raise
     try:
         if list_path:
             with open(written_path, "w", newline="") as f:
@@ -3635,6 +3663,8 @@ def relabel(
         )
         if publish_risk["sample"]:
             click.secho(f"    sample bills: {', '.join(publish_risk['sample'])}", fg=color)
+        if bills_file:
+            click.secho(f"    bill ids written: {len(publish_risk['ids'])} -> {bills_file}", fg=color)
     if commit:
         click.secho(f"  change list: {list_path}", fg=color)
 
