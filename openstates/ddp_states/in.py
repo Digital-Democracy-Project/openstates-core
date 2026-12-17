@@ -5,6 +5,8 @@ Indiana's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+from openstates.ddp_states._stored_text import StoredTextShape
+
 # ── Action labels (OPEN-1672) ─────────────────────────────────────────────────────────────────────────────────────────
 
 # The scraper's categorizer (scrapers/in/actions.py) tags `failure` on any line with "failed" in it that no earlier rule
@@ -24,7 +26,9 @@ import typing
 # The same bills' real defeats, "Third reading: defeated; Roll Call N" (HB 1032 and HB 1122, Senate), carry no
 # `failure` at all (the categorizer's rule is for "failed"), so the first of them read Failed only through its lost
 # motion to postpone. A third reading that is defeated is the bill failing, so it gets `failure`.
-_NOT_THE_BILL_FAILING = re.compile(r"^(Amendment\b|Recommitted to Committee\b|Motion to postpone indefinitely\b)", re.I)
+_NOT_THE_BILL_FAILING = re.compile(
+    r"^(Amendment\b|Recommitted to Committee\b|Motion to postpone indefinitely\b)", re.I
+)
 _THIRD_READING_DEFEATED = re.compile(r"^Third reading: defeated\b", re.I)
 
 
@@ -146,7 +150,8 @@ def readers():
 # ── Pre-diff text cleaning (OPEN-1674) ────────────────────────────────────────────────────────────────────────────────
 
 # Applied to a local copy of each text immediately before the two prints are compared (`text_extract.apply_prediff_
-# cleaning`); the stored text is never touched.
+# cleaning`); the stored text is never touched by it (the running "LS/DI" footers are removed from the stored text by
+# `STORED_TEXT_NOISE`, bottom of this file).
 #
 # 1. The Digest. Almost every Indiana print opens with a Digest (the bill's summary and its history log: "DIGEST OF HB
 #    1348 (Updated January 21, 2026 3:34 pm - DI 150)", "Synopsis: ...", "January 22, 2026, amended, reported - Do
@@ -156,14 +161,16 @@ def readers():
 #    Digest sample tests (33,372 with it, 31,939 without), up to 53% of a small comparison (OPEN-1674 comment 33014).
 #    Ramon decided (2026-12-13) that it stays in the stored text and is left out of the comparison only.
 #    Boundary rule (tested on all 1,268 saved texts: 1,090 with a Digest, every one ends cleanly): the block starts at
-#    the first line that begins "DIGEST OF "; it ends at the first page-footer line after that, a line ending "/DI <n or
-#    code>" (or the doubled-letter form "//DDII <n>" some pages print), and the footer goes with it; if the next
-#    non-blank line is "Digest Continued", that page goes too, through its footer; a footer must be found within 80
-#    lines of the start of each part, otherwise nothing is dropped. A print with no "DIGEST OF " line (178 of 1,268,
-#    every Enrolled print among them) is left as it is.
+#    the first line that begins "DIGEST OF "; it ends at the end of that PAGE, the line before the first later line that
+#    starts with a form feed (the page break pdftotext writes; the page's footer, the last printed line of the page, is
+#    inside the block and goes with it, if the text still has it); if the next non-blank line is "Digest Continued", that
+#    page goes too, through its end; a page break must be found within 80 lines of the start of each part, otherwise
+#    nothing is dropped. A print with no "DIGEST OF " line (178 of 1,268, every Enrolled print among them) is left as it is.
+#    OPEN-1742: the block used to end at the page's footer line ("/DI <n>"). The stored text no longer holds the
+#    "LS/DI" footers (`STORED_TEXT_NOISE` below), so the end is the page break, which is there with or without them (the
+#    footer is always the last printed line of its page, directly before the break).
 _IN_DIGEST_START = re.compile(r"^[ \t]*DIGEST OF ")
-_IN_DIGEST_FOOTER = re.compile(r"(?://DDII|/DI)[ \t]+\S+[ \t]*$")
-_IN_DIGEST_FOOTER_WITHIN = 80
+_IN_DIGEST_PAGE_WITHIN = 80
 
 
 def _in_digest_bounds(
@@ -176,20 +183,21 @@ def _in_digest_bounds(
     if start is None:
         return None
 
-    def footer_from(first: int) -> typing.Optional[int]:
-        for i in range(first, min(len(lines), first + _IN_DIGEST_FOOTER_WITHIN)):
-            if _IN_DIGEST_FOOTER.search(lines[i]):
-                return i
+    def page_end_from(first: int) -> typing.Optional[int]:
+        # the last line of the page that `first` is on: the line before the next page break
+        for i in range(first + 1, min(len(lines), first + _IN_DIGEST_PAGE_WITHIN + 1)):
+            if lines[i].startswith("\f"):
+                return i - 1
         return None
 
-    end = footer_from(start)
+    end = page_end_from(start)
     while end is not None:
         following = end + 1
         while following < len(lines) and not lines[following].strip():
             following += 1
         if following >= len(lines) or lines[following].strip() != "Digest Continued":
             return start, end
-        end = footer_from(following)
+        end = page_end_from(following)
     return None
 
 
@@ -205,6 +213,10 @@ def _in_digest_bounds(
 #    * the Enrolled act's footer, "HEA 1424 - Concur", "SEA 71 - CC 1", "SEA 56";
 #    * the page number: a line with only one to three digits, directly after a footer (or the first line of a page).
 #    A line is dropped only when the whole line is one of these shapes.
+#    OPEN-1742: the "LS/DI" footers are no longer in the stored text (`STORED_TEXT_NOISE` below); this rule is unchanged and
+#    still needs the footer rule for the Enrolled act's footer ("HEA 1424 - Concur") and the stored texts not yet refreshed. A page
+#    number after a removed footer starts with the form feed of its page, so it is dropped by the page-start branch (measured on
+#    all 1,775 saved PDFs: the cleaned comparison text is identical with and without the footers).
 #    The print's own title lines ("HOUSE BILL No. 1348", "A BILL FOR AN ACT ...") are the print's words and stay.
 #    * the print-identity lines at the top of a page, the same measurement: whole lines that say only which print this is
 #      ("Introduced Version", "Introduced", "Reprinted", "ENGROSSED", "Digest Correction"), the barcode ("*HB1001.1*",
@@ -312,3 +324,33 @@ def clean_text(
 ) -> typing.Tuple[str, str]:
     """Indiana's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`, OPEN-1674)."""
     return _clean_in_text(prior_text), _clean_in_text(raw_text)
+
+
+# ── Stored-text noise (rule C6; openstates/ddp_states/_stored_text.py; OPEN-1742) ──────────────────────────────────────
+# Whole lines of exact debris the PDF reader leaves in the STORED text: the Legislative Services Agency's running footer,
+# printed at the bottom of every page, Digest pages included ("HB 1231—LS 6858/DI 153": the bill's code and number, an em
+# dash, the LS draft number, "/DI" and the draft's revision number; on the Introduced prints the year and "IN" take the
+# code's place: "2026      IN 1011—LS 6005/DI 104", all on one line). Offline proof on the Mac replica, 2026-12-17: 31,009
+# lines of this family in 1,775 PDF documents, every one a whole line (scripts/stored_text_noise_proof.py).
+# Only the digit-suffixed forms are listed. A resolution's footer ends in the drafter's initials ("RR 3508/DI JR"): 442
+# lines, left stored (a list of initials would be a list of names, and the pre-diff cleaner still drops them).
+# The Digest cut above no longer reads the footer (it ends at the page break), and `_in_drop_page_furniture` keeps its
+# own footer rule, so a stored text with or without these lines compares the same.
+STORED_TEXT_NOISE = {
+    "application/pdf": (
+        StoredTextShape(
+            "ls_di_footer",
+            re.compile(
+                r"(?:(?:HB|SB|EH|ES) \d{1,4}|\d{4} +IN \d{1,4})—LS \d{1,4}/DI \d{1,3}"
+            ),
+            ("hb", "sb", "eh", "es", "in", "ls", "di"),
+        ),
+        StoredTextShape(
+            "resolution_footer",
+            re.compile(
+                r"(?:\d{4} +)?(?:HR|SR|HC|SC|HJ|SJ|RR|DR|RC) \d{1,4}(?:—(?:HR|HC|HJ|SJ|RC|RR|DR) \d{1,4})?/DI \d{1,3}(?: +\d{4})?"
+            ),
+            ("hr", "sr", "hc", "sc", "hj", "sj", "rr", "dr", "rc", "di"),
+        ),
+    ),
+}
