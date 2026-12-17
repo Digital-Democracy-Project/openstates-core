@@ -74,12 +74,21 @@ _OPENING = 1500  # characters read; every heading found sits within the first 20
 # 3,756 of 4,034 bills), so it sorts after every dated page and its comparison is against the last one.
 _FILED_SORTS_LAST = "9999-12-31"
 
+# OPEN-1477 (Ramon, 2026-12-17: "Rename it 'Current'"): the scraper renames that same stored page "Filed" -> "Current", as
+# Tennessee names its one current text. Core reads "Current" exactly as Tennessee reads "Current Version"
+# (`version_ordering.version_stage`, `STAGE_CURRENT_TEXT`): it has a stage, stays out of the diff lineage (no comparison to or
+# from it) and sorts after every dated printing (`note_date`, the same date "Filed" has). "Filed" keeps its old reading
+# (stored rows keep that note until the re-scrape replaces them), so both words work. A bill holding both during the
+# transition sorts "Filed" then "Current": the same date, and the current-text stage ranks after "Filed"'s introduced stage,
+# so "Current" is the latest text.
+CURRENT_TEXT_NOTES = frozenset({"Current"})
+
 
 def note_date(note: str) -> typing.Optional[str]:
     """The ISO date ("2026-04-16") of a dated printing's note ("04/16/2026", "12/10/2025-A"; 14 stored notes have a
-    one-digit month or day, "3/5/2026"). "Filed" has no date of its own: it gets a date after every printing, so the
-    date-first order puts it last. None for any other note."""
-    if note == "Filed":
+    one-digit month or day, "3/5/2026"). "Filed" and "Current" have no date of their own: they get a date after every
+    printing, so the date-first order puts them last. None for any other note."""
+    if note == "Filed" or note in CURRENT_TEXT_NOTES:
         return _FILED_SORTS_LAST
     m = _DATED_NOTE.match(note)
     return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else None
