@@ -67,6 +67,8 @@ class Bill(OCDBase):
                 fields=["updated_at"],
                 name="opencivicdata_bill_updated_at_idx",
             ),
+            # BROKER-539: api-v3's six-way stage_group filter (migration 0054, built CONCURRENTLY)
+            models.Index(fields=["stage_group"], name="opencivicdata_bill_stage_idx"),
         ]
 
 
