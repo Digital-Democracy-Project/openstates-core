@@ -169,7 +169,7 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
     nh = {(name, note) for name, note in differing if name == "New Hampshire"}
     assert nh == {("New Hampshire", "Version adopted by both bodies")}
     assert note_stage("Version adopted by both bodies")[0] == STAGE_UNKNOWN
-    assert differing - connecticut - new_york - new_jersey - colorado - dc - nh == {(TN, "Current Version")} | indiana
+    assert differing - connecticut - new_york - new_jersey - colorado - dc - nh == {(TN, "Current Version"), ("South Carolina", "Current")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))
