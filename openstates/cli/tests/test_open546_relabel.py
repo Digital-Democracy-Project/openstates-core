@@ -414,6 +414,11 @@ FIELDS = (
     "latest_action_date",
     "latest_action_description",
     "latest_passage_date",
+    # BROKER-539: the stage columns are computed fields too
+    "stage",
+    "stage_number",
+    "stage_group",
+    "stopped_in",
 )
 
 
@@ -452,8 +457,9 @@ def test_the_dry_run_and_the_commit_count_each_computed_field_that_really_change
     after = _fields(mi)
 
     assert dry == committed == _changed(before, after)
-    # only the passage date moves: the receiving chamber's notice was the latest "passage"
-    assert committed == dict(dict.fromkeys(FIELDS, 0), latest_passage_date=1)
+    # only the passage date and the stage move (BROKER-539): the receiving chamber's notice was the latest "passage",
+    # and without it the bill is no longer "Passed one chamber"; no failure, so stopped_in stays NULL
+    assert committed == dict(dict.fromkeys(FIELDS, 0), latest_passage_date=1, stage=1, stage_number=1, stage_group=1)
     assert after["latest_passage_date"] == "2025-01-23"
 
 
@@ -471,7 +477,7 @@ def test_a_field_an_older_import_left_stale_is_counted_too(mi, tmp_path):
     after = _fields(mi)
 
     assert dry == committed == _changed(before, after)
-    assert committed == dict.fromkeys(FIELDS, 1)
+    assert committed == dict(dict.fromkeys(FIELDS, 1), stopped_in=0)  # no Failed or Vetoed: stopped_in stays NULL
     assert (after["first_action_date"], after["latest_action_date"], after["latest_action_description"]) == (
         "2025-01-23",
         "2025-02-04",
