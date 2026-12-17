@@ -131,43 +131,47 @@ def test_a_continued_digest_page_goes_too():
     assert "SENATE BILL No. 76" in out
 
 
-def test_the_doubled_letter_footer_ends_a_digest_too():
-    # the copy's own extracted text prints some footers with every letter doubled (HB 1161 print 03)
-    lines = [
+def test_the_digest_ends_at_the_page_break_with_or_without_its_footer():
+    # OPEN-1742: the block ends at the page break; the stored text may or may not still hold the page's footer
+    with_footer = [
         "  DIGEST OF HB 1161 (Updated February 12, 2026 11:23 am - DI 87)",
         "Synopsis: Local government matters. Provides that individuals who",
-        "EEHH 11116611——LLSS 66775511//DDII 111166",
-        "Session of the 124th General Assembly",
+        "",
+        "HB 1161—LS 6751/DI 116",
+        "\fSession of the 124th General Assembly",
     ]
-    assert IN._in_digest_bounds(lines) == (0, 2)
+    assert IN._in_digest_bounds(with_footer) == (0, 3)
+    without_footer = [line for line in with_footer if "LS 6751" not in line]
+    assert IN._in_digest_bounds(without_footer) == (0, 2)
 
 
-def test_no_footer_within_80_lines_means_nothing_is_cut():
-    # a built text: a Digest start and then 100 lines with no footer
+def test_the_page_break_must_be_within_80_lines_of_the_start():
+    # a built text: a Digest start and then 100 lines with no page break
     text = "DIGEST OF HB 1 (Updated January 1, 2026)\n" + "\n".join(
         "a line of text %d" % i for i in range(100)
     )
     assert IN._in_digest_bounds(text.split("\n")) is None
-    assert _clean(text) == text
-    # a footer at the 80th line is found, at the 81st it is not
-    near = ["DIGEST OF HB 1"] + ["x"] * 78 + ["HB 1—LS 1/DI 1"]
-    far = ["DIGEST OF HB 1"] + ["x"] * 79 + ["HB 1—LS 1/DI 1"]
+    assert _clean(text) == "\n".join(["DIGEST OF HB 1 (Updated January 1, 2026)"] + ["a line of text %d" % i for i in range(100)])
+    # a page break at the 80th line after the start is found, at the 81st it is not
+    near = ["DIGEST OF HB 1"] + ["x"] * 79 + ["\fnext page"]
+    far = ["DIGEST OF HB 1"] + ["x"] * 80 + ["\fnext page"]
     assert IN._in_digest_bounds(near) == (0, 79)
     assert IN._in_digest_bounds(far) is None
 
 
-def test_a_line_that_only_ends_in_di_does_not_end_the_digest():
+def test_a_footer_line_in_the_middle_of_the_page_does_not_end_the_digest():
+    # the end is the page break, not a footer-looking line
     lines = [
         "DIGEST OF HB 1",
-        "a line ending in /DIfoo",
-        "a line ending in /DI",
         "HB 1—LS 1/DI 1",
+        "more summary after it on the same page",
+        "\fnext page",
     ]
-    assert IN._in_digest_bounds(lines) == (0, 3)
+    assert IN._in_digest_bounds(lines) == (0, 2)
 
 
-def test_a_continued_page_without_its_own_footer_cuts_nothing():
-    lines = ["DIGEST OF HB 1", "HB 1—LS 1/DI 1", "Digest Continued"] + ["x"] * 100
+def test_a_continued_page_without_its_own_page_break_cuts_nothing():
+    lines = ["DIGEST OF HB 1", "\fDigest Continued"] + ["x"] * 100
     assert IN._in_digest_bounds(lines) is None
 
 
