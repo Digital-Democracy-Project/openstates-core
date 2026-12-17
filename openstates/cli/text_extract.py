@@ -104,6 +104,15 @@ scraper.user_agent = "Mozilla"
 # scraper does, so it should retry the same way rather than giving up on the first failure.
 scraper.retry_attempts = 5
 scraper.retry_wait_seconds = 5
+# OPEN-666: give up on CONNECTING (the TCP connect, and the TLS set-up that follows it) after this many seconds;
+# the read has no limit, so a big PDF that is answering still downloads. Before, no limit was set and each
+# try waited about two minutes for the operating system to give up: one document cost 6 tries x ~2 min + 155 s of retry waits (5+10+20+40+80)
+# = ~14.5 min (870 s seen on 2026-12-16), and OPEN-323's five-in-a-row stop took ~80 min (Oklahoma, 12-17).
+# At 15 s a document costs 6 x 15 + 155 = ~245 s and the stop comes in ~20 min. A healthy connect takes well
+# under a second. Only this module-level scraper: the WAF-profiled and browser-client fetches below build their
+# own scrapers with no retries and are unchanged. It does not cure an outage; the pipeline's retry does.
+_CONNECT_TIMEOUT_S = 15
+scraper.timeout = (_CONNECT_TIMEOUT_S, None)  # type: ignore[assignment]  # requests' (connect, read) pair
 warnings.filterwarnings("ignore", module="urllib3")
 
 
