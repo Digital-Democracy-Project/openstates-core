@@ -165,3 +165,61 @@ def test_numbers_and_groups_of_the_live_path():
     for acts, want in ((sent[:3], ("Passed both chambers", 4, "passed_both")), (sent[:2], ("Passed one chamber", 3, "passed_one"))):
         got = bill_stage(acts, "lower")
         assert (got.stage, got.number, got.group) == want
+
+
+# --- one-house legislature (UNICAMERAL): Nebraska's passage clears the whole legislature ----------------------------------
+
+
+def _case(state, bill):
+    return next(c for c in CASES if c["state"] == state and c["bill"] == bill)
+
+
+def test_a_one_house_passage_enters_both_chamber_stages_from_the_one_action():
+    passage = _a("2026-02-01", "legislature", ["passage"], "Passed on Final Reading")
+    for origin in ("legislature", "lower", None):  # the bill's origin chamber does not matter there
+        entries = stage_entries([INTRO, passage], origin)
+        assert [e.stage for e in entries] == ["Introduced", "Passed one chamber", "Passed both chambers"]
+        assert entries[1].date == entries[2].date == "2026-02-01"
+
+
+def test_a_two_chamber_passage_does_not_get_the_one_house_rule():
+    # the rule is keyed on the acting body being `legislature`: a House or Senate passage makes exactly one stage
+    assert [e.stage for e in stage_entries([HOUSE_PASS], "lower")] == ["Passed one chamber"]
+    assert [e.stage for e in stage_entries([SENATE_PASS], "lower")] == ["Passed both chambers"]
+    assert [e.stage for e in stage_entries([HOUSE_PASS], "upper")] == ["Passed both chambers"]
+    assert [e.stage for e in stage_entries([SENATE_PASS], "upper")] == ["Passed one chamber"]
+    # and a `legislature` passage with a two-chamber bill still follows the one-house rule (the broker's rule, lifted)
+    assert [e.stage for e in stage_entries([_a("2026-02-01", "legislature", ["passage"])], "lower")] == [
+        "Passed one chamber",
+        "Passed both chambers",
+    ]
+
+
+def test_real_nebraska_bills_read_as_a_one_house_legislature():
+    # (bill, stage, number, stopped_in): LB 530A signed; LB 1029 passed and sent to the governor; LR 19CA passed (a
+    # constitutional amendment, to the voters); LB 841A and LB 1110A died in committee (the legislature's own body)
+    want = {
+        "LB 530A": ("Signed into law", 6, None),
+        "LB 1029": ("Sent to governor", 5, None),
+        "LR 19CA": ("Passed both chambers", 4, None),
+        "LB 841A": ("Failed", None, "legislature"),
+        "LB 1110A": ("Failed", None, "legislature"),
+    }
+    for bill, (stage, number, stopped) in want.items():
+        case = _case("NE", bill)
+        got = bill_stage(_actions(case), case["origin"])
+        assert (got.stage, got.number, got.stopped_in) == (stage, number, stopped), bill
+        assert "legislature" in {a[1] for a in case["actions"]}
+
+
+def test_nebraska_failed_override_is_stored_under_the_executive_body_so_stopped_in_follows_it():
+    """LB 1256 (and LB 287, 319, 839, 878, 929): "Failed to become law notwithstanding the objections of the Governor
+    23-22-4" is the legislature's failed override vote, but Nebraska files it under the `executive` body with the tag
+    `failure` (not `veto-override-failure`). The lifted rule reads the tag and the stored body, so stopped_in is
+    `executive`. Not a bug in the lift: the stored label is what is off, and Nebraska's classify_action is where it is
+    fixed. This test pins today's reading so a change there is a visible, deliberate change."""
+    case = _case("NE", "LB 1256")
+    failing = [a for a in case["actions"] if "failure" in a[2]]
+    assert [(a[1], a[3][:36]) for a in failing] == [("executive", "Failed to become law notwithstanding")]
+    got = bill_stage(_actions(case), case["origin"])
+    assert (got.stage, got.group, got.stopped_in) == ("Failed", "failed", "executive")

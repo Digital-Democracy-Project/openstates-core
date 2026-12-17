@@ -2635,5 +2635,659 @@
    "stage_group": "law",
    "stopped_in": null
   }
+ },
+ {
+  "state": "OH",
+  "bill": "HB 347",
+  "origin": "lower",
+  "actions": [
+   [
+    "2025-06-10T04:00:00+00:00",
+    "lower",
+    [
+     "introduction"
+    ],
+    "Introduced"
+   ],
+   [
+    "2025-06-11T04:00:00+00:00",
+    "lower",
+    [
+     "referral-committee"
+    ],
+    "Referred to committee"
+   ],
+   [
+    "2026-03-24T04:00:00+00:00",
+    "lower",
+    [],
+    "Reported"
+   ],
+   [
+    "2026-03-25T04:00:00+00:00",
+    "lower",
+    [
+     "passage"
+    ],
+    "Passed"
+   ],
+   [
+    "2026-03-26T04:00:00+00:00",
+    "upper",
+    [
+     "introduction"
+    ],
+    "Introduced"
+   ],
+   [
+    "2026-04-15T04:00:00+00:00",
+    "upper",
+    [
+     "referral-committee"
+    ],
+    "Referred to committee"
+   ],
+   [
+    "2026-11-18T05:00:00+00:00",
+    "upper",
+    [],
+    "Reported"
+   ],
+   [
+    "2026-11-18T05:00:00+00:00",
+    "upper",
+    [
+     "passage"
+    ],
+    "Passed"
+   ],
+   [
+    "2026-12-01T05:00:00+00:00",
+    "legislature",
+    [
+     "passage"
+    ],
+    "Sent To The Governor"
+   ],
+   [
+    "2026-12-11T05:00:00+00:00",
+    "legislature",
+    [
+     "became-law"
+    ],
+    "Signed By The Governor"
+   ]
+  ],
+  "broker_entries": [
+   [
+    "Introduced",
+    "stage:Introduced:2025-06-10T04:00:00+00:00:ac8fab16:1",
+    "2025-06-10T04:00:00+00:00",
+    "Introduced"
+   ],
+   [
+    "In committee",
+    "stage:In committee:2025-06-11T04:00:00+00:00:51234b5f:1",
+    "2025-06-11T04:00:00+00:00",
+    "Referred to committee"
+   ],
+   [
+    "Passed one chamber",
+    "stage:Passed one chamber:2026-03-25T04:00:00+00:00:271d60f4:1",
+    "2026-03-25T04:00:00+00:00",
+    "Passed"
+   ],
+   [
+    "Passed both chambers",
+    "stage:Passed both chambers:2026-11-18T05:00:00+00:00:271d60f4:1",
+    "2026-11-18T05:00:00+00:00",
+    "Passed"
+   ],
+   [
+    "Signed into law",
+    "stage:Signed into law:2026-12-11T05:00:00+00:00:e8d1cdb9:1",
+    "2026-12-11T05:00:00+00:00",
+    "Signed By The Governor"
+   ]
+  ],
+  "expected": {
+   "stage": "Signed into law",
+   "stage_number": 6,
+   "stage_group": "law",
+   "stopped_in": null
+  }
+ },
+ {
+  "state": "NE",
+  "bill": "LB 1029",
+  "origin": "legislature",
+  "actions": [
+   [
+    "2026-01-13",
+    "legislature",
+    [
+     "introduction"
+    ],
+    "Date of introduction"
+   ],
+   [
+    "2026-01-14",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Kauth FA685 filed"
+   ],
+   [
+    "2026-01-15",
+    "legislature",
+    [
+     "referral-committee"
+    ],
+    "Referred to Education Committee"
+   ],
+   [
+    "2026-01-30",
+    "legislature",
+    [],
+    "Notice of hearing for February 09, 2026"
+   ],
+   [
+    "2026-02-20",
+    "legislature",
+    [],
+    "Speaker priority bill"
+   ],
+   [
+    "2026-02-20",
+    "legislature",
+    [],
+    "Andersen name added"
+   ],
+   [
+    "2026-02-24",
+    "legislature",
+    [],
+    "Andersen name withdrawn"
+   ],
+   [
+    "2026-03-20",
+    "legislature",
+    [
+     "committee-passage"
+    ],
+    "Placed on General File"
+   ],
+   [
+    "2026-03-24",
+    "legislature",
+    [],
+    "Advanced to Enrollment and Review Initial"
+   ],
+   [
+    "2026-03-30",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Placed on Select File"
+   ],
+   [
+    "2026-04-01",
+    "legislature",
+    [],
+    "Kauth FA685 withdrawn"
+   ],
+   [
+    "2026-04-01",
+    "legislature",
+    [],
+    "Advanced to Enrollment and Review for Engrossment"
+   ],
+   [
+    "2026-04-07",
+    "legislature",
+    [
+     "reading-3"
+    ],
+    "Placed on Final Reading"
+   ],
+   [
+    "2026-04-10",
+    "legislature",
+    [
+     "passage"
+    ],
+    "Passed on Final Reading 29-20*-0"
+   ],
+   [
+    "2026-04-10",
+    "legislature",
+    [],
+    "President/Speaker signed"
+   ],
+   [
+    "2026-04-17",
+    "executive",
+    [
+     "executive-receipt"
+    ],
+    "Presented to Governor on  April 10, 2026"
+   ],
+   [
+    "2026-04-17",
+    "executive",
+    [],
+    "Returned by Governor without approval on April 16, 2026"
+   ],
+   [
+    "2026-04-17",
+    "legislature",
+    [],
+    "Communication"
+   ]
+  ],
+  "broker_entries": [
+   [
+    "Introduced",
+    "stage:Introduced:2026-01-13:f1809fb4:1",
+    "2026-01-13",
+    "Date of introduction"
+   ],
+   [
+    "In committee",
+    "stage:In committee:2026-01-15:b8d6d41f:1",
+    "2026-01-15",
+    "Referred to Education Committee"
+   ],
+   [
+    "Passed one chamber",
+    "stage:Passed one chamber:2026-04-10:1b8be6c0:1",
+    "2026-04-10",
+    "Passed on Final Reading 29-20*-0"
+   ],
+   [
+    "Passed both chambers",
+    "stage:Passed both chambers:2026-04-10:1b8be6c0:1",
+    "2026-04-10",
+    "Passed on Final Reading 29-20*-0"
+   ],
+   [
+    "Sent to governor",
+    "stage:Sent to governor:2026-04-17:106e3664:1",
+    "2026-04-17",
+    "Presented to Governor on  April 10, 2026"
+   ]
+  ],
+  "expected": {
+   "stage": "Sent to governor",
+   "stage_number": 5,
+   "stage_group": "passed_both",
+   "stopped_in": null
+  }
+ },
+ {
+  "state": "NE",
+  "bill": "LB 1256",
+  "origin": "legislature",
+  "actions": [
+   [
+    "2026-01-21",
+    "legislature",
+    [
+     "introduction"
+    ],
+    "Date of introduction"
+   ],
+   [
+    "2026-01-22",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Kauth FA916 filed"
+   ],
+   [
+    "2026-01-23",
+    "legislature",
+    [
+     "referral-committee"
+    ],
+    "Referred to Government, Military and Veterans Affairs Committee"
+   ],
+   [
+    "2026-02-17",
+    "legislature",
+    [],
+    "Notice of hearing for February 26, 2026"
+   ],
+   [
+    "2026-03-17",
+    "legislature",
+    [
+     "committee-passage"
+    ],
+    "Placed on General File"
+   ],
+   [
+    "2026-03-30",
+    "legislature",
+    [],
+    "Advanced to Enrollment and Review Initial"
+   ],
+   [
+    "2026-03-31",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Placed on Select File"
+   ],
+   [
+    "2026-04-02",
+    "legislature",
+    [],
+    "Kauth FA916 withdrawn"
+   ],
+   [
+    "2026-04-02",
+    "legislature",
+    [],
+    "Advanced to Enrollment and Review for Engrossment"
+   ],
+   [
+    "2026-04-07",
+    "legislature",
+    [
+     "reading-3"
+    ],
+    "Placed on Final Reading"
+   ],
+   [
+    "2026-04-09",
+    "legislature",
+    [
+     "passage"
+    ],
+    "Passed on Final Reading 49-0-0"
+   ],
+   [
+    "2026-04-10",
+    "legislature",
+    [],
+    "President/Speaker signed"
+   ],
+   [
+    "2026-04-10",
+    "executive",
+    [
+     "executive-receipt"
+    ],
+    "Presented to Governor on April 10, 2026"
+   ],
+   [
+    "2026-04-17",
+    "executive",
+    [],
+    "Returned by Governor without approval on April 16, 2026"
+   ],
+   [
+    "2026-04-17",
+    "executive",
+    [
+     "filing"
+    ],
+    "Cavanaugh, J. MO585 That LB1256 becomes law notwithstanding the objections of the Governor filed"
+   ],
+   [
+    "2026-04-17",
+    "legislature",
+    [],
+    "Cavanaugh, J. MO585 failed"
+   ],
+   [
+    "2026-04-17",
+    "executive",
+    [
+     "failure"
+    ],
+    "Failed to become law notwithstanding the objections of the Governor 23-22-4"
+   ],
+   [
+    "2026-04-17",
+    "legislature",
+    [],
+    "Communication"
+   ]
+  ],
+  "broker_entries": [
+   [
+    "Introduced",
+    "stage:Introduced:2026-01-21:f1809fb4:1",
+    "2026-01-21",
+    "Date of introduction"
+   ],
+   [
+    "In committee",
+    "stage:In committee:2026-01-23:6c3fbd6c:1",
+    "2026-01-23",
+    "Referred to Government, Military and Veterans Affairs Committee"
+   ],
+   [
+    "Passed one chamber",
+    "stage:Passed one chamber:2026-04-09:5693e61d:1",
+    "2026-04-09",
+    "Passed on Final Reading 49-0-0"
+   ],
+   [
+    "Passed both chambers",
+    "stage:Passed both chambers:2026-04-09:5693e61d:1",
+    "2026-04-09",
+    "Passed on Final Reading 49-0-0"
+   ],
+   [
+    "Sent to governor",
+    "stage:Sent to governor:2026-04-10:19150fd3:1",
+    "2026-04-10",
+    "Presented to Governor on April 10, 2026"
+   ],
+   [
+    "Failed",
+    "stage:Failed:2026-04-17:a57dac09:1",
+    "2026-04-17",
+    "Failed to become law notwithstanding the objections of the Governor 23-22-4"
+   ]
+  ],
+  "expected": {
+   "stage": "Failed",
+   "stage_number": null,
+   "stage_group": "failed",
+   "stopped_in": "executive"
+  }
+ },
+ {
+  "state": "NE",
+  "bill": "LR 19CA",
+  "origin": "legislature",
+  "actions": [
+   [
+    "2025-01-16",
+    "legislature",
+    [
+     "introduction"
+    ],
+    "Date of introduction"
+   ],
+   [
+    "2025-01-21",
+    "legislature",
+    [
+     "referral-committee"
+    ],
+    "Referred to Executive Board"
+   ],
+   [
+    "2025-02-03",
+    "legislature",
+    [],
+    "Notice of hearing for February 27, 2025"
+   ],
+   [
+    "2025-03-14",
+    "legislature",
+    [],
+    "Dover priority resolution"
+   ],
+   [
+    "2025-04-15",
+    "legislature",
+    [
+     "committee-passage"
+    ],
+    "Placed on General File with AM884"
+   ],
+   [
+    "2025-04-15",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Executive Board AM884 filed"
+   ],
+   [
+    "2025-04-24",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Lippincott AM1175 to AM884 filed"
+   ],
+   [
+    "2025-04-25",
+    "legislature",
+    [],
+    "Lippincott AM1175 lost"
+   ],
+   [
+    "2025-04-25",
+    "legislature",
+    [],
+    "Executive Board AM884 adopted"
+   ],
+   [
+    "2025-04-25",
+    "legislature",
+    [],
+    "Advanced to Enrollment and Review Initial"
+   ],
+   [
+    "2025-04-25",
+    "legislature",
+    [],
+    "Guereca name withdrawn"
+   ],
+   [
+    "2025-04-30",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Placed on Select File"
+   ],
+   [
+    "2025-05-08",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Dover AM1353 filed"
+   ],
+   [
+    "2025-05-09",
+    "legislature",
+    [],
+    "Dover AM1353 adopted"
+   ],
+   [
+    "2025-05-09",
+    "legislature",
+    [
+     "filing"
+    ],
+    "Lippincott AM1233 filed"
+   ],
+   [
+    "2025-05-09",
+    "legislature",
+    [],
+    "Lippincott AM1233 lost"
+   ],
+   [
+    "2025-05-09",
+    "legislature",
+    [],
+    "Advanced to Enrollment and Review for Engrossment"
+   ],
+   [
+    "2025-05-14",
+    "legislature",
+    [
+     "reading-3"
+    ],
+    "Placed on Final Reading"
+   ],
+   [
+    "2025-05-28",
+    "legislature",
+    [
+     "passage"
+    ],
+    "Passed on Final Reading for General Election 39-10*-0"
+   ],
+   [
+    "2025-05-28",
+    "legislature",
+    [],
+    "President/Speaker signed"
+   ],
+   [
+    "2025-05-28",
+    "legislature",
+    [],
+    "Presented to Secretary of State May 28, 2025"
+   ]
+  ],
+  "broker_entries": [
+   [
+    "Introduced",
+    "stage:Introduced:2025-01-16:f1809fb4:1",
+    "2025-01-16",
+    "Date of introduction"
+   ],
+   [
+    "In committee",
+    "stage:In committee:2025-01-21:2e3e2cfa:1",
+    "2025-01-21",
+    "Referred to Executive Board"
+   ],
+   [
+    "Passed one chamber",
+    "stage:Passed one chamber:2025-05-28:ec319440:1",
+    "2025-05-28",
+    "Passed on Final Reading for General Election 39-10*-0"
+   ],
+   [
+    "Passed both chambers",
+    "stage:Passed both chambers:2025-05-28:ec319440:1",
+    "2025-05-28",
+    "Passed on Final Reading for General Election 39-10*-0"
+   ]
+  ],
+  "expected": {
+   "stage": "Passed both chambers",
+   "stage_number": 4,
+   "stage_group": "passed_both",
+   "stopped_in": null
+  }
  }
 ]
