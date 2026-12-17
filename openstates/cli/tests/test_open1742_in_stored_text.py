@@ -142,9 +142,14 @@ def test_the_digest_cut_and_the_comparison_are_the_same_with_and_without_the_foo
         IN._in_digest_bounds(before) is not None
         and IN._in_digest_bounds(after) is not None
     )
-    cut = lambda lines, b: [
-        x for x in lines[: b[0]] + lines[b[1] + 1 :] if x.strip() and "LS 6858" not in x
-    ]  # noqa: E731
+
+    def cut(lines, b):
+        return [
+            x
+            for x in lines[: b[0]] + lines[b[1] + 1 :]
+            if x.strip() and "LS 6858" not in x
+        ]
+
     assert cut(before, IN._in_digest_bounds(before)) == cut(
         after, IN._in_digest_bounds(after)
     )
@@ -200,3 +205,26 @@ def test_a_document_of_footers_only_is_left_alone():
     text = "HB 1231—LS 6858/DI 153\nHB 1231—LS 6858/DI 153"
     out, removed, reason = guarded_clean(text, noise_shapes("in", PDF))
     assert reason == "would_empty_document" and out == text
+
+
+def test_a_digest_on_the_last_page_with_no_page_break_after_it_is_not_cut():
+    # pm-review question: with no later page break the end is not found, so nothing is cut (as the old rule when no footer
+    # was found). The saved texts have none: presence of a Digest was identical on all 1,775 documents, before and after.
+    lines = ["DIGEST OF HB 1", "Synopsis: a summary", "HB 1—LS 1/DI 1"]
+    assert IN._in_digest_bounds(lines) is None
+    assert IN._in_digest_bounds([x for x in lines if "LS 1" not in x]) is None
+
+
+def test_blank_lines_between_the_footer_and_the_page_break_change_nothing():
+    base = [
+        "DIGEST OF HB 1",
+        "Synopsis: a summary",
+        "HB 1—LS 1/DI 1",
+        "\fSecond Regular Session",
+        "bill text",
+    ]
+    spaced = base[:3] + ["", "   "] + base[3:]
+    stored = [x for x in spaced if "LS 1" not in x]
+    texts = ["\n".join(x) for x in (base, spaced, stored)]
+    assert len({IN._clean_in_text(t) for t in texts}) == 1
+    assert IN._clean_in_text(texts[0]) == "Second Regular Session\nbill text"

@@ -26,6 +26,14 @@ def real_lines(lines):
     )
 
 
+def body(ls, b):
+    return real_lines(ls[: b[0]] + ls[b[1] + 1 :])
+
+
+def digest(ls, b):
+    return real_lines(ls[b[0] : b[1] + 1])
+
+
 def main(path):
     shapes = noise_shapes("in", "application/pdf")
     n = dict(
@@ -49,10 +57,6 @@ def main(path):
             if (bo is None) != (bs is None):
                 n["presence_differs"] += 1
             elif bo is not None:
-                body = lambda ls, b: real_lines(
-                    ls[: b[0]] + ls[b[1] + 1 :]
-                )  # noqa: E731
-                digest = lambda ls, b: real_lines(ls[b[0] : b[1] + 1])  # noqa: E731
                 if body(before, bo) != body(after, bs) or digest(before, bo) != digest(
                     after, bs
                 ):
