@@ -3292,6 +3292,11 @@ COMPUTED_BILL_FIELDS = (
     "latest_action_date",
     "latest_action_description",
     "latest_passage_date",
+    # BROKER-539: the bill's stage, from `utils/bill_stage.py`
+    "stage",
+    "stage_number",
+    "stage_group",
+    "stopped_in",
 )
 
 
@@ -3303,6 +3308,9 @@ class _BillPreview:
         self.__dict__.update(fields)
         self.actions = self
         self._actions = actions
+
+    def select_related(self, *_: str) -> "_BillPreview":
+        return self
 
     def order_by(self, *_: str) -> list:
         return self._actions
@@ -3334,7 +3342,7 @@ def _computed_field_preview(changes: list) -> dict:
     for row in (
         BillAction.objects.filter(bill_id__in=bill_ids)
         .order_by("bill_id", "order", "id")
-        .values("id", "bill_id", "date", "description", "classification")
+        .values("id", "bill_id", "date", "description", "classification", "organization__classification")
         .iterator()
     ):
         actions.setdefault(row["bill_id"], []).append(
@@ -3342,11 +3350,16 @@ def _computed_field_preview(changes: list) -> dict:
                 date=row["date"],
                 description=row["description"],
                 classification=new_labels.get(row["id"], row["classification"]),
+                organization=SimpleNamespace(classification=row["organization__classification"]),
             )
         )
     counts = dict.fromkeys(COMPUTED_BILL_FIELDS, 0)
-    for stored in Bill.objects.filter(id__in=bill_ids).values("id", *COMPUTED_BILL_FIELDS):
-        preview = _BillPreview(actions.get(stored["id"], []), **{f: stored[f] for f in COMPUTED_BILL_FIELDS})
+    for stored in Bill.objects.filter(id__in=bill_ids).values("id", "from_organization__classification", *COMPUTED_BILL_FIELDS):
+        preview = _BillPreview(
+            actions.get(stored["id"], []),
+            from_organization=SimpleNamespace(classification=stored["from_organization__classification"]),
+            **{f: stored[f] for f in COMPUTED_BILL_FIELDS},
+        )
         update_bill_fields(preview)
         _changed_fields(stored, preview, counts)
     return counts

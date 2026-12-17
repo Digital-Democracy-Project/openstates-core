@@ -46,6 +46,11 @@ class Bill(OCDBase):
     latest_action_date = models.CharField(max_length=25, default=None, null=True)
     latest_action_description = models.TextField(default="")
     latest_passage_date = models.CharField(max_length=25, default=None, null=True)
+    # BROKER-539: the bill's stage, from its actions (utils/bill_stage.py has the contract); NULL until computed
+    stage = models.CharField(max_length=20, default=None, null=True)
+    stage_number = models.SmallIntegerField(default=None, null=True)
+    stage_group = models.CharField(max_length=20, default=None, null=True)
+    stopped_in = models.CharField(max_length=20, default=None, null=True)
 
     def __str__(self):
         return "{} in {}".format(self.identifier, self.legislative_session)
