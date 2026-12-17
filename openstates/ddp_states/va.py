@@ -46,6 +46,7 @@ import re
 import typing
 import textwrap
 from openstates.ddp_states._text import _PAGE_FOOTER_TAIL_RE
+from openstates.ddp_states._stored_text import StoredTextShape
 
 _TYPE_BY_PREFIX = {
     "HR": "resolution",
@@ -424,3 +425,20 @@ def readers():
         # cleaning, so no new VA-specific cleanup was needed here.
         "application/pdf": extract_sometimes_numbered_pdf,
     }
+
+
+# ── Stored-text noise (rule C6; openstates/ddp_states/_stored_text.py) ─────────────────────────────────────────────────
+# Whole lines of exact debris the PDF reader leaves in the STORED text (offline proof: scripts/stored_text_noise_proof.py;
+# Mac replica 2026-12-17: 11,586 of 11,943 PDF documents carry at least one). The patron line, the stage word and the year are
+# NOT debris and stay (they are real printed words; the numbered-layout reader losing them is a reader matter, not this step).
+#   lone_plus: the margin rule of the unnumbered "Acts of Assembly" template (142,093 lines);
+#   bare_session: "2026 SESSION" read as a margin number plus "SESSION": the word alone on its line (7,688 documents);
+#   page_footer_tail: "of 12", the tail of "Page 3 of 12" (OPEN-399; same shape as the diff cleaner's).
+# The bare "SESSION" line is removed only when it stands alone; a "2026 SESSION" line is a real header and stays.
+STORED_TEXT_NOISE = {
+    "application/pdf": (
+        StoredTextShape("lone_plus", re.compile(r"\+"), ()),
+        StoredTextShape("bare_session", re.compile(r"SESSION"), ("session",)),
+        StoredTextShape("page_footer_tail", re.compile(r"of \d{1,3}"), ("of",)),
+    ),
+}

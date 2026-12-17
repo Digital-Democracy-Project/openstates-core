@@ -18,6 +18,7 @@ set by `os-text-extract relabel-non-bills` (`non_bill_kind`, OPEN-517), a separa
 import re
 import typing
 from openstates.ddp_states._text import _PAGE_FOOTER_TAIL_RE, _drop_page_footer_lines
+from openstates.ddp_states._stored_text import StoredTextShape
 
 from openstates.ddp_states import NON_BILL_AMENDMENT
 
@@ -222,3 +223,15 @@ def readers():
             "//div[h2[contains(@class, 'chapterTitle')]]/following-sibling::div[1]"
         ),
     }
+
+
+# ── Stored-text noise (rule C6; openstates/ddp_states/_stored_text.py) ─────────────────────────────────────────────────
+# Whole lines of exact debris the PDF reader leaves in the STORED text (offline proof: scripts/stored_text_noise_proof.py).
+# The printed page footer comes out as "Page 3 of 25" or, more often, as its tail "of 25" alone (the same shape as the
+# diff cleaner's _PAGE_FOOTER_TAIL_RE above, kept exact and case-sensitive here).
+STORED_TEXT_NOISE = {
+    "application/pdf": (
+        StoredTextShape("page_footer", re.compile(r"Page \d{1,4} of \d{1,4}"), ("page", "of")),
+        StoredTextShape("page_footer_tail", re.compile(r"of \d{1,3}"), ("of",)),
+    ),
+}
