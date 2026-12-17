@@ -62,6 +62,7 @@ from ..utils.version_ordering import (  # noqa: F401 (OPEN-1519: _STAGE_UNKNOWN,
 )
 from openstates.exceptions import ScrapeError
 from openstates.ddp_states import apply_action_rules, state_rule, state_rule_for_name, state_values_by_name
+from openstates.ddp_states._stored_text import clean_stored_text
 from openstates.ddp_states.ca import stored_text_key, stored_text_version_id
 
 # OPEN-554: the per-state cleaners moved to openstates/ddp_states/<st>.py; their old names stay importable from here.
@@ -431,6 +432,22 @@ def _has_text(text: typing.Optional[str]) -> bool:
 
 
 def _extract_text(
+    func: typing.Callable, data: bytes, metadata: Metadata
+) -> tuple[str, typing.Optional[str]]:
+    """The text to store for a document, and the OCR version when it was read off page pictures (see `_read_text`), then
+    the state's stored-text clean step (`ddp_states/_stored_text.py`, rule C6): only a state that defines
+    `STORED_TEXT_NOISE` for this media type is touched, only whole lines of its exact debris shapes are removed, and a
+    write-time guard stores the original instead if any check fails. A state without a noise list gets the very same
+    text back. Every path that writes `raw_text` (archiver, `reextract`, `refresh-extraction`) calls this."""
+    text, ocr_version_used = _read_text(func, data, metadata)
+    try:
+        state: typing.Optional[str] = jid_to_abbr(metadata["jurisdiction_id"])
+    except (KeyError, ValueError):  # not a state (a test jurisdiction): no noise list, text unchanged
+        state = None
+    return clean_stored_text(text, state, metadata.get("media_type", ""), metadata.get("url", "")), ocr_version_used
+
+
+def _read_text(
     func: typing.Callable, data: bytes, metadata: Metadata
 ) -> tuple[str, typing.Optional[str]]:
     """OPEN-1642: the document's text and, when it was read off page pictures, the OCR engine's `ocr_version` (else

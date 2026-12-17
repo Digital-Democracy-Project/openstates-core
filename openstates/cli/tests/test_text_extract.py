@@ -2445,8 +2445,11 @@ class TestArchiveBillVersionsVirginiaCleaningGateOPEN9:
         doc = self._run_archive(bill)
         assert "INTRODUCED" not in doc.diff_from_previous_version
         assert "+Section 2. New text." in doc.diff_from_previous_version
-        # cleaning only affects what's fed into the diff -- stored raw_text is untouched
-        assert doc.raw_text == self.NOISY_TEXT_V2
+        # the diff cleaner (OPEN-9) works on local copies and drops real front matter such as "INTRODUCED" from the
+        # comparison only. OPEN-1742: the stored text now loses the lone "+" margin-rule line (Virginia PDF noise
+        # list) and keeps "INTRODUCED"
+        assert doc.raw_text == self.NOISY_TEXT_V2.replace("+\n", "", 1)
+        assert "INTRODUCED" in doc.raw_text
 
 
 class TestCleanVirginiaTextDegenerateExtractionGuardOPEN9:

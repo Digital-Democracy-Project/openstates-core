@@ -5,6 +5,8 @@ Vermont's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+from openstates.ddp_states._stored_text import StoredTextShape
+
 # ── Not a bill version (OPEN-1491) ────────────────────────────────────────────────────────────────────────────────────
 
 # "Act Summary" (ACT<N> Act Summary.pdf, one beside each "As Enacted"; 191 on the Mac replica, 2026-12-10): the Office
@@ -97,3 +99,12 @@ def readers():
     # such page is fetched whatever this says. The entry is there so gate C sees the media type as decided (as
     # Colorado's, South Dakota's and Ohio's are). The PDF entry is upstream's, unchanged.
     return {"application/pdf": extract_sometimes_numbered_pdf, "text/html": DoNotDownload}
+
+
+# ── Stored-text noise (rule C6; openstates/ddp_states/_stored_text.py) ─────────────────────────────────────────────────
+# Whole lines of exact debris the PDF reader leaves in the STORED text (the offline proof on the Mac replica, 2026-12-17:
+# scripts/stored_text_noise_proof.py). Vermont's PDF is its only text copy (the HTML is DoNotDownload). The page footer
+# "Page 3 of 25" is a line of its own, 37,362 lines in 2,329 of 4,094 PDF documents, one total per document.
+STORED_TEXT_NOISE = {
+    "application/pdf": (StoredTextShape("page_footer", re.compile(r"Page \d{1,4} of \d{1,4}"), ("page", "of")),),
+}
