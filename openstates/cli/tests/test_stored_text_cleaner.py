@@ -185,3 +185,28 @@ def test_extract_text_unknown_jurisdiction_is_unchanged():
     func = lambda data, meta: "of 12\nx"  # noqa: E731
     text, _ = text_extract._extract_text(func, b"x", _meta("ocd-jurisdiction/country:us/state:zz/government"))
     assert text == "of 12\nx"
+
+
+def test_a_shape_may_only_lose_its_own_words():
+    # the second shape is broken (it also matches "SESSION"), and "session" is allowed only by the first shape:
+    # a union of allowed words would let it through; the matched shape's own words refuse it
+    shapes = (
+        StoredTextShape("bare_session", re.compile(r"SESSION \d+"), ("session",)),
+        StoredTextShape("broken_tail", re.compile(r"SESSION"), ("of",)),
+    )
+    out, removed, reason = guarded_clean("SESSION\nreal words\nSESSION 5\n", shapes)
+    assert reason == "word_lost" and out == "SESSION\nreal words\nSESSION 5\n"
+
+
+def test_line_separators_are_kept_exactly():
+    # only the matched line (and its own newline) goes: start, middle and end of a document, CRLF lines untouched
+    assert clean_stored_text("of 2\nA\nof 3\nB\nof 4", "ma", PDF) == "A\nB"
+    assert clean_stored_text("A\n\nof 3\n\nB\n", "ma", PDF) == "A\n\n\nB\n"
+    assert clean_stored_text("A\r\nof 3\r\nB\r\n", "ma", PDF) == "A\r\nof 3\r\nB\r\n"  # a CR line is not the shape
+    assert clean_stored_text("A\nof 3\n", "ma", PDF) == "A\n"
+
+
+def test_extract_text_needs_no_url_for_an_unconfigured_state():
+    func = lambda data, meta: "x\nof 3"  # noqa: E731
+    meta = {"media_type": PDF, "title": "t", "jurisdiction_id": WA_JID}
+    assert text_extract._extract_text(func, b"%PDF-1.4", meta)[0] == "x\nof 3"

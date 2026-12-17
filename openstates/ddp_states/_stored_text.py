@@ -21,8 +21,8 @@ THE WRITE-TIME GUARD. The cleaner only deletes whole lines. Before a cleaned tex
 original, and if ANY check fails the ORIGINAL text is returned (and counted and logged), never a half-cleaned one:
   (a) the cleaned lines are a subsequence of the original lines (so lines were only removed, in order);
   (b) every removed line matches a shape of the state AND has no letter or digit left once the shape is taken out;
-  (c) no word of 2+ letters is lost except the shapes' own `words` (compared as multisets: the words of the original minus
-      the words of the cleaned text must be a sub-multiset of the noise words);
+  (c) no word of 2+ letters is lost except the `words` of the shape that matched the removed line (so the words of the
+      original minus the words of the cleaned text are all noise words; the proof script also counts this as multisets);
   (d) idempotent: cleaning the cleaned text changes nothing;
   (e) a document in which EVERY line is debris is left as it is (cleaning would store an empty text).
 """
@@ -72,16 +72,14 @@ def _refusal(
     """Why the cleaned lines `kept` may not replace `original` (None when every guard check holds). Checks (a) to (c)."""
     if not _is_subsequence(kept, original):
         return "not_subsequence"
-    noise_words = {w for shape in shapes for w in shape.words}
     for line in removed:
         shape = _shape_of(line, shapes)
         if shape is None:
             return "removed_line_not_in_noise_list"
         if re.search(r"[^\W_]", shape.pattern.sub("", line.strip(" \t"), count=1)):
             return "removed_line_has_letter_or_digit_left"
-    lost = _words("\n".join(original)) - _words("\n".join(kept))
-    if any(w not in noise_words for w in lost):
-        return "word_lost"
+        if any(w not in shape.words for w in _words(line)):  # the words of THIS shape only, not the state's union
+            return "word_lost"
     return None
 
 

@@ -444,7 +444,7 @@ def _extract_text(
         state: typing.Optional[str] = jid_to_abbr(metadata["jurisdiction_id"])
     except (KeyError, ValueError):  # not a state (a test jurisdiction): no noise list, text unchanged
         state = None
-    return clean_stored_text(text, state, metadata["media_type"], metadata["url"]), ocr_version_used
+    return clean_stored_text(text, state, metadata.get("media_type", ""), metadata.get("url", "")), ocr_version_used
 
 
 def _read_text(
