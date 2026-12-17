@@ -4051,7 +4051,9 @@ def fill_bill_stage(state: str, commit: bool = False, expect: int = None, batch_
     run changes 0. The commit re-reads the plan inside its transaction and rolls back unless every bill then matches
     ("after: 0 bills still differ").
 
-    A state's stage is right only after its action labels are right (`relabel`): run this after that state's relabel.
+    A state's stage is right only after its action labels are right (`relabel`): run this after that state's relabel,
+    and not while a scrape, an import or a relabel is writing that state's actions (the bills are locked, their actions
+    are not).
     """
     if state.lower() == "all":
         raise click.ClickException("one state per run: name the state (not 'all')")
@@ -4059,7 +4061,7 @@ def fill_bill_stage(state: str, commit: bool = False, expect: int = None, batch_
         raise click.ClickException("--batch-size must be at least 1")
     try:
         jid = abbr_to_jid(state)
-    except Exception:
+    except KeyError:
         raise click.ClickException(f"{state!r} is not a state abbreviation")
 
     init_django()
@@ -4089,10 +4091,10 @@ def fill_bill_stage(state: str, commit: bool = False, expect: int = None, batch_
         with transaction.atomic():
             list(bills.select_for_update().values_list("pk", flat=True))
             _, changes_now = _stage_fill_plan(bills, batch_size)
-            if expect is not None and expect != len(changes_now):
+            if changes_now != changes:
                 raise click.ClickException(
-                    f"{state}: the bills changed since they were read ({len(changes_now)} would change, not "
-                    f"{expect}); rolled back, nothing written"
+                    f"{state}: the bills changed since they were read ({len(changes_now)} would change, "
+                    f"{len(changes)} were shown); rolled back, nothing written"
                 )
             for i in range(0, len(changes_now), batch_size):
                 batch = []

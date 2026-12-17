@@ -15,7 +15,8 @@ from django.db import connection
 from django.db.models.signals import post_save, pre_save
 from django.utils import timezone
 
-from openstates.cli.text_extract import _stage_columns_present, fill_bill_stage
+from openstates.cli import text_extract
+from openstates.cli.text_extract import _stage_columns_present, fill_bill_stage, main
 from openstates.data.models import Bill, BillAction, Division, Jurisdiction, Organization
 
 AK = "ocd-jurisdiction/country:us/state:ak/government"
@@ -241,3 +242,29 @@ def test_fill_agrees_with_update_bill_fields(ak):
         b = Bill.objects.get(pk=b.pk)
         update_bill_fields(b)
         assert tuple(getattr(Bill.objects.get(pk=b.pk), f) for f in STAGE_FIELDS) == stored == expected
+
+
+def test_it_is_registered_on_the_os_text_extract_group():
+    result = CliRunner().invoke(main, ["fill-bill-stage", "--help"])
+    assert result.exit_code == 0 and "--expect" in result.output and "--batch-size" in result.output
+
+
+@pytest.mark.django_db
+def test_a_plan_that_changed_since_the_dry_run_rolls_back_even_with_the_same_count(ak):
+    # still 8 bills to change, but HB 1 now computes Failed: an action lands between the first read and the locked re-read
+    real = text_extract._stage_fill_plan
+    calls = []
+
+    def plan(bills, batch_size):
+        calls.append(1)
+        if len(calls) == 2:
+            org = _org(Jurisdiction.objects.get(id=AK), "upper")
+            BillAction.objects.create(
+                bill=_ak("HB 1"), organization=org, description="Failed", date="2026-03-01", classification=["failure"], order=0
+            )
+        return real(bills, batch_size)
+
+    with mock.patch.object(text_extract, "_stage_fill_plan", plan):
+        result = _run("ak", "--commit", "--expect", "8")
+    assert result.exit_code != 0 and "rolled back, nothing written" in result.output
+    assert Bill.objects.filter(stage__isnull=False).count() == 0
