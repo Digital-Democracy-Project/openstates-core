@@ -69,7 +69,11 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 #   * the leaked tail of the bill title: 118 of the 8,336 compared documents begin in the middle of the title ("of the
 #     laws of 2006 amending the education law and the public") or with the history phrase "-- committee discharged,
 #     bill amended, ordered reprinted as amended", because the reader's title cut left it in. Whatever stands before the
-#     first "Section 1." line (within the first eight lines) is the title's tail, not the bill;
+#     first "Section 1." line (within the first eight lines) is the title's tail, not the bill. Follow-up (2026-12-18):
+#     when BOTH versions begin with such a tail, the two tails are compared (a changed list of the laws a bill amends is
+#     a changed title), with the history phrase ("-- ...") left out; a tail on one version only is the reader's cut
+#     (of the 19 one-sided cases among the comparisons that lost a line, 5 had the same words further down the other
+#     version) and stays out;
 #   * eight Senate and Assembly documents were read in the older whole-page layout (the header "STATE OF NEW YORK ...
 #     IN SENATE / March 27, 2025 / Introduced by ... AN ACT to ... do enact as follows:", a margin line number on every
 #     line, "S. 6956--B   2" at the top of every page, the "EXPLANATION--" legend) against a plain version without it:
@@ -93,8 +97,9 @@ _NY_LEGEND_START = "EXPLANATION--Matter in italics"
 _NY_LEGEND_TAIL = "[ ] is old law to be omitted."
 
 
-def _clean_ny_side(text: str) -> typing.List[str]:
-    """One side's lines, cleaned as the block comment above says."""
+def _clean_ny_parts(text: str) -> typing.Tuple[typing.List[str], typing.List[str]]:
+    """One side's (title tail, lines), cleaned as the block comment above says; the tail is empty when the text does
+    not begin in the middle of the title."""
     raw_lines = text.split("\n")
     first_line = next((" ".join(x.split()) for x in raw_lines if x.strip()), "")
     old_layout = first_line.startswith(_NY_OLD_LAYOUT_START)
@@ -130,14 +135,20 @@ def _clean_ny_side(text: str) -> typing.List[str]:
             continue
         after_legend = False
         kept.append(line)
+    tail: typing.List[str] = []
     if not old_layout:
         first = next(
             (i for i, line in enumerate(kept[:_NY_LEAK_REGION_LINES]) if _NY_SECTION_ONE_RE.match(line)),
             None,
         )
         if first:
-            kept = kept[first:]
-    return kept
+            tail, kept = kept[:first], kept[first:]
+    return tail, kept
+
+
+def _clean_ny_side(text: str) -> typing.List[str]:
+    """One side's lines, cleaned as the block comment above says (the title tail is cut)."""
+    return _clean_ny_parts(text)[1]
 
 
 def _case_key(line: str) -> str:
@@ -150,8 +161,14 @@ def _case_key(line: str) -> str:
 def _clean_ny_text(prior_text: str, raw_text: str) -> typing.Tuple[str, str]:
     """Both sides of New York's comparison, cleaned (block comment above); a line of the new text that is the prior
     text's line apart from capital letters is made that line."""
-    prior = _clean_ny_side(prior_text)
-    raw = _clean_ny_side(raw_text)
+    prior_tail, prior = _clean_ny_parts(prior_text)
+    raw_tail, raw = _clean_ny_parts(raw_text)
+    if prior_tail and raw_tail:
+        # both prints begin in the middle of the title: the two tails are the same part of the title, so a change in
+        # it is a change of the bill's title (OPEN-1643 follow-up); the history phrase ("-- committee discharged,
+        # bill amended, ordered reprinted as amended") is dropped. A tail on one side only is the reader's cut.
+        prior = [x for x in prior_tail if not x.startswith("--")] + prior
+        raw = [x for x in raw_tail if not x.startswith("--")] + raw
     exact = set(prior)
     by_case: typing.Dict[str, str] = {}
     for line in prior:
