@@ -3,6 +3,7 @@ New York's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
 import collections
+import difflib
 import re
 import typing
 
@@ -73,7 +74,9 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 #     when BOTH versions begin with such a tail, the two tails are compared (a changed list of the laws a bill amends is
 #     a changed title), with the history phrase ("-- ...") left out; a tail on one version only is the reader's cut
 #     (of the 19 one-sided cases among the comparisons that lost a line, 5 had the same words further down the other
-#     version) and stays out;
+#     version) and stays out, unless `_keep_one_sided_tail` finds it is real (Ramon, 2026-12-18: a one-sided tail that
+#     names a repeal or amendment the body really makes is signal and stays in; 4 of the 19: A 1590 A, S 2392 A,
+#     A 3665 A, S 590 A);
 #   * eight Senate and Assembly documents were read in the older whole-page layout (the header "STATE OF NEW YORK ...
 #     IN SENATE / March 27, 2025 / Introduced by ... AN ACT to ... do enact as follows:", a margin line number on every
 #     line, "S. 6956--B   2" at the top of every page, the "EXPLANATION--" legend) against a plain version without it:
@@ -158,6 +161,41 @@ def _case_key(line: str) -> str:
     return lowered if len(lowered) == len(line) else line
 
 
+_NY_LAW_NAME_RE = re.compile(r"\b((?:[a-z]+ ){1,5}?law)\b")
+_NY_LAW_NAME_LEAD = ("the ", "of ", "and ", "to ", "amending ", "amend ")
+
+
+def _ny_flat(lines: typing.Iterable[str]) -> str:
+    """Lines joined on one line, lower case, a word the PDF broke across two lines ("ceil-" / "ings") mended."""
+    return re.sub(r"-\s+(?=[a-z])", "", " ".join(lines).lower())
+
+
+def _keep_one_sided_tail(tail: typing.List[str], tail_body: typing.List[str], other_body: typing.List[str]) -> bool:
+    """Is a title tail on ONE version only real? Yes when all of: (1) it is more than the history phrase ("-- ...");
+    (2) no tail line is in the other version's body (a line that is, is the title the other print also has: the reader's
+    cut; a leading "of the laws of YYYY," is not counted); (3) it names a "... law" whose name is in the lines added or
+    removed between the two bodies (the body really changed what that law does). A judgement rule fitted on the 19
+    one-sided cases that lost a line (OPEN-1643); decided from the two texts alone."""
+    lines = [x for x in tail if not x.startswith("--")]
+    other = _ny_flat(other_body)
+    for line in lines:
+        key = re.sub(r"^of the laws of \d{4},? ", "", _ny_flat([line.rstrip("-")]))
+        if key and key in other:
+            return False
+    names = set()
+    for found in _NY_LAW_NAME_RE.findall(_ny_flat(lines)):
+        while found.startswith(_NY_LAW_NAME_LEAD):
+            found = found.split(" ", 1)[1]
+        if found != "law":  # "the law" names no law
+            names.add(found)
+    changed = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, other_body, tail_body, autojunk=False).get_opcodes():
+        if op != "equal":
+            changed += other_body[i1:i2] + tail_body[j1:j2]
+    flat = _ny_flat(changed)
+    return any(name in flat for name in names)
+
+
 def _clean_ny_text(prior_text: str, raw_text: str) -> typing.Tuple[str, str]:
     """Both sides of New York's comparison, cleaned (block comment above); a line of the new text that is the prior
     text's line apart from capital letters is made that line."""
@@ -166,8 +204,13 @@ def _clean_ny_text(prior_text: str, raw_text: str) -> typing.Tuple[str, str]:
     if prior_tail and raw_tail:
         # both prints begin in the middle of the title: the two tails are the same part of the title, so a change in
         # it is a change of the bill's title (OPEN-1643 follow-up); the history phrase ("-- committee discharged,
-        # bill amended, ordered reprinted as amended") is dropped. A tail on one side only is the reader's cut.
+        # bill amended, ordered reprinted as amended") is dropped. A tail on one side only is the reader's cut, unless
+        # `_keep_one_sided_tail` finds it real.
         prior = [x for x in prior_tail if not x.startswith("--")] + prior
+        raw = [x for x in raw_tail if not x.startswith("--")] + raw
+    elif prior_tail and _keep_one_sided_tail(prior_tail, prior, raw):
+        prior = [x for x in prior_tail if not x.startswith("--")] + prior
+    elif raw_tail and _keep_one_sided_tail(raw_tail, raw, prior):
         raw = [x for x in raw_tail if not x.startswith("--")] + raw
     exact = set(prior)
     by_case: typing.Dict[str, str] = {}
