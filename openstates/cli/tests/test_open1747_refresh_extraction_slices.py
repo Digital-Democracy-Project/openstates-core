@@ -8,6 +8,7 @@ from unittest import mock
 import pytest  # type: ignore
 from click.testing import CliRunner
 
+from openstates.cli import text_extract as text_extract_module
 from openstates.cli.text_extract import _DocTimeout, _time_limit, refresh_extraction
 from openstates.data.models import Bill, BillVersionDocument, Division, Jurisdiction, Organization
 
@@ -168,6 +169,7 @@ class TestDocTimeout:
         with mock.patch("openstates.cli.text_extract.recomputed_diffs_for_documents", side_effect=slow):
             result = _run(jid, ["ma", "--dry-run", "--doc-timeout", "0.3"], _new_text)
         assert f"timed out, bill ids: {bill.id}" in result.output
+        assert "bills_with_stale_docs=0 stale_docs=0 " in result.output  # not counted, as in the commit path
 
     def test_zero_means_no_limit_as_before(self):
         jid, session, org = _jurisdiction("ma")
@@ -249,3 +251,39 @@ def test_massachusetts_shaped_bill_two_documents_one_very_long_completes_with_a_
     assert "bills=2/2" in result.output
     assert "bills_with_stale_docs=1 stale_docs=2 " in result.output
     assert "docs_error_skipped=1" in result.output and "timeout_bills=0" in result.output
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_timeout_during_a_real_postgres_query_rolls_the_bill_back_and_the_next_bill_still_saves():
+    """pm-review round 1: the time limit must hold when the slow step is a genuinely blocking PostgreSQL query
+    (`pg_sleep`), not only slow Python: _DocTimeout (not a database error) comes out, the transaction rolls back,
+    and the same connection saves the next bill."""
+    from django.db import connection
+
+    jid, session, org = _jurisdiction("ma")
+    slow_bill, (slow_doc,) = _bill(session, org, 1)
+    ok_bill, (ok_doc,) = _bill(session, org, 2)
+    real = text_extract_module.recompute_bill_diff_order
+
+    def blocking(bill):
+        if bill.pk == slow_bill.pk:
+            with connection.cursor() as cur:
+                cur.execute("select pg_sleep(4)")
+        return real(bill)
+
+    started = time.monotonic()
+    with mock.patch("openstates.cli.text_extract.recompute_bill_diff_order", side_effect=blocking):
+        result = _run(jid, ["ma", "--commit", "--doc-timeout", "0.5"], _new_text)
+    assert result.exit_code == 0, result.output
+    assert f"timed out, bill ids: {slow_bill.id}" in result.output
+    slow_doc.refresh_from_db()
+    ok_doc.refresh_from_db()
+    assert slow_doc.raw_text == "old\n"  # rolled back
+    assert ok_doc.raw_text == "new\n"  # the next bill saved on the same connection
+    print("elapsed", time.monotonic() - started)
+
+
+def test_negative_option_values_are_refused_by_the_command_line():
+    for args in (["ma", "--doc-timeout", "-1"], ["ma", "--progress-every", "-5"]):
+        result = CliRunner().invoke(refresh_extraction, args)
+        assert result.exit_code == 2 and "Invalid value" in result.output

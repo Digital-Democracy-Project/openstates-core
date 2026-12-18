@@ -4483,7 +4483,9 @@ def _time_limit(seconds: float):
 
     A SIGALRM timer, so it needs the main thread of a Unix process (the CLI's own). It interrupts pure
     Python (the diff and the line regexes) and a blocking read of `pdftotext`'s pipe; it cannot interrupt
-    one long call inside C (a single regex match, lxml), which runs on and is stopped only when it returns."""
+    one long call inside C (a single regex match, lxml, a blocking database query), which runs on and is stopped
+    only when it returns: the limit then fires at once, with the connection and the transaction intact (measured
+    on PostgreSQL with `pg_sleep`, test_a_timeout_during_a_real_postgres_query...)."""
     if not seconds or seconds <= 0:
         yield
         return
@@ -4522,7 +4524,7 @@ def _time_limit(seconds: float):
 @click.option(
     "--doc-timeout",
     default=0.0,
-    type=float,
+    type=click.FloatRange(min=0),
     help="OPEN-1747: seconds one document's extraction, or one bill's comparison, may take before it is "
     "skipped and listed by id (0 = no limit, as before)",
 )
@@ -4536,7 +4538,7 @@ def _time_limit(seconds: float):
 @click.option(
     "--progress-every",
     default=100,
-    type=int,
+    type=click.IntRange(min=0),
     help="OPEN-1747: print a progress line every this many bills (0 = none)",
 )
 def refresh_extraction(
@@ -4748,6 +4750,8 @@ def refresh_extraction(
                     )
             except _DocTimeout:
                 timeout_bills.append(str(bill.id))
+                bills_touched -= 1
+                docs_stale -= len(stale_docs)
             continue
 
         # One transaction per bill. The ordering below -- every version brought current before
