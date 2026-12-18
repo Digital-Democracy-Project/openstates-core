@@ -11,19 +11,28 @@ def pdfdata_to_text(data: bytes) -> str:
         tmpf.write(data)
         tmpf.flush()
         try:
-            pipe = subprocess.Popen(
+            proc = subprocess.Popen(
                 ["pdftotext", "-layout", tmpf.name, "-"],
                 stdout=subprocess.PIPE,
                 close_fds=True,
-            ).stdout
+            )
         except OSError as e:
             raise EnvironmentError(
                 f"error running pdftotext, missing executable? [{e}]"
             )
+        pipe = proc.stdout
         if not pipe:
             raise EnvironmentError("could not open pipe")
-        data = pipe.read()
-        pipe.close()
+        try:
+            data = pipe.read()
+        finally:
+            # OPEN-1747: an interrupted read (the per-document time limit of `refresh-extraction`
+            # raises out of it) must not leave pdftotext running; a normal read has already
+            # reached the end of the pipe, so the process is finished and this only reaps it.
+            pipe.close()
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
         return data.decode("utf8", "ignore")
 
 
