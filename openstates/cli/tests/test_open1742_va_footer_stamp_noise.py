@@ -3,8 +3,8 @@ reader keeps are dropped by the pre-diff cleaner and removed from the stored tex
 
 Every line below is a real line (padding as printed) from the 11,943 Virginia PDFs in the local archive re-read with the
 new reader (2026-12-18); only the bill text around them is made generic. Real counts: 9,473 footer lines (21 tag shapes; 8
-of them start with a page break and are kept in the stored text), 5,818 "HOUSE/SENATE SUBSTIT UTE", 9,215 "DRAFT OFFERED
-FOR CONSIDERATION m/dd/yyyy" (real stamp, printed padding varies).
+of them start with a page break and are kept in the stored text), 5,818 "HOUSE/SENATE SUBSTIT UTE"; 9,215 "DRAFT OFFERED
+FOR CONSIDERATION m/dd/yyyy" stay in the stored text (Ramon 2026-12-18).
 """
 import pytest
 
@@ -35,8 +35,12 @@ FOOTERS = [
 STAMPS = [
     "HOUSE SUBSTIT UTE",
     "SENATE SUBSTIT UTE",
+]
+# Ramon, 2026-12-18 (/ask-me): the dated stamp stays in the STORED text and is dropped only from the comparisons
+DRAFT_STAMPS = [
     "DRAFT                      OFFERED FOR CONSIDERATION                                  1/29/2026",
     "DRAFT    OFFERED FOR CONSIDERATION   2/08/2026",
+    "OFFERED FOR CONSIDERATION 1/29/2026",  # the unbroken form: never removed from the stored text
 ]
 # real body lines (or the lines that look most like the above) that must stay
 KEPT = [
@@ -77,6 +81,22 @@ def _doc(*middle):
 def _compare_clean(text, media=PDF):
     prior, cur = va.clean_text(text, text, is_bill=True, prior_media_type=media, cur_media_type=media)
     return cur
+
+
+@pytest.mark.parametrize("line", DRAFT_STAMPS)
+def test_comparison_cleaner_still_drops_the_dated_draft_stamp(line):
+    assert _compare_clean(_doc(line)) == _compare_clean(_doc())
+
+
+@pytest.mark.parametrize("line", DRAFT_STAMPS)
+def test_stored_text_keeps_the_dated_draft_stamp(line):
+    for text in ("before\n%s\nafter\n" % line, "before\n  %s  \nafter\n" % line):
+        assert clean_stored_text(text, "va", PDF) == text
+
+
+def test_no_stored_shape_targets_the_dated_draft_stamp():
+    # mutant guard: re-adding a draft-stamp shape makes this (and the keeps test above) fail
+    assert not [s for s in noise_shapes("va", PDF) if "draft" in s.name or "offered" in s.name]
 
 
 @pytest.mark.parametrize("line", FOOTERS + STAMPS)
@@ -129,17 +149,16 @@ def test_the_guard_declares_every_word_a_new_shape_removes():
     for name, line in (
         ("page_footer_bill_tag", FOOTERS[8]),
         ("broken_substitute_stamp", STAMPS[1]),
-        ("draft_offered_stamp", STAMPS[2]),
     ):
         cleaned, removed, reason = guarded_clean("a\n%s\nb" % line, [shapes[name]])
         assert (cleaned, reason, dict(removed)) == ("a\nb", None, {name: 1})
 
 
 def test_a_whole_document_of_real_shapes_loses_only_those_lines_and_a_second_clean_changes_nothing():
-    lines = ["the sentence continues here"] + FOOTERS[:3] + ["HOUSE SUBSTIT UTE", "§ 2.2-2378. Generic.", STAMPS[2], "end"]
+    lines = ["the sentence continues here"] + FOOTERS[:3] + ["HOUSE SUBSTIT UTE", "§ 2.2-2378. Generic.", DRAFT_STAMPS[0], "end"]
     text = "\n".join(lines) + "\n"
     once = clean_stored_text(text, "va", PDF)
-    assert once == "the sentence continues here\n§ 2.2-2378. Generic.\nend\n"
+    assert once == "the sentence continues here\n§ 2.2-2378. Generic.\n%s\nend\n" % DRAFT_STAMPS[0]
     assert clean_stored_text(once, "va", PDF) == once
 
 
