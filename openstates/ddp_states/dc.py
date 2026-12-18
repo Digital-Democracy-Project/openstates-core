@@ -2,6 +2,7 @@
 The District of Columbia's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
 import typing
 
 # ── Action labels (OPEN-1590) ─────────────────────────────────────────────────────────────────────────────────────────
@@ -14,6 +15,15 @@ import typing
 # one (all stored D.C. sessions: 1,354 exact lines, none with other spacing). Exact description only; "First Reading", retained, transmitted, signed and approved lines keep their labels.
 _FINAL_READING = frozenset({"Final Reading", "Final Reading, CC"})
 
+# An emergency declaration is a separate vote on whether a bill is taken up as an emergency measure. When it fails the
+# bill is not considered that day and stays with the Council. Read on the Mac replica (2026-12-18, all 14,066 stored
+# D.C. actions, 2,080 bills): 4 lines carry `failure`, and every one says an emergency declaration failed ("Not
+# Considered; Emergency Declaration Failed", "Agendized; not considered at the request of CM ... EME Declaration
+# Failed."); each of their 4 bills has "Retained by the Council" and no other failure line, so DDP's stage reader
+# (ddp-broker-py `bill_stage`, core `utils.bill_stage`) read them as Failed. No other stored line says "failed".
+# The fix is the line's shape: it reports a failed declaration, so it is not a failure of the bill.
+_FAILED_DECLARATION_RE = re.compile(r"\b(?:Emergency|EME)\s+Declaration\s+Failed\b", re.IGNORECASE)
+
 
 def classify_action(
     *,
@@ -22,11 +32,13 @@ def classify_action(
     chamber: typing.Optional[str],
     date: typing.Optional[str],
 ) -> typing.List[str]:
-    """An action's labels: `passage` added to "Final Reading" and "Final Reading, CC" (`reading-3` stays), every other
-    label as given."""
+    """An action's labels: `passage` added to "Final Reading" and "Final Reading, CC" (`reading-3` stays); `failure`
+    dropped from a line that reports a failed emergency declaration; every other label as given."""
     labels = list(classification)
     if description in _FINAL_READING and "passage" not in labels:
         labels.append("passage")
+    if _FAILED_DECLARATION_RE.search(description or ""):
+        labels = [c for c in labels if c != "failure"]
     return labels
 
 
