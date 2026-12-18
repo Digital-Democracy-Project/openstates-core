@@ -118,7 +118,8 @@ _VA_LINE_PATTERNS = [
     re.compile(r"^\s*(INTRODUCED|ENROLLED|REPRINT)\s*$", re.IGNORECASE),
     # "SENATE SUBSTITUTE"/"HOUSE SUBSTITUTE" -- the same bare stage-marker line as
     # INTRODUCED/ENROLLED above, just for the substitute stage (confirmed real, e.g. SB622).
-    re.compile(r"^\s*(SENATE|HOUSE)\s+SUBSTITUTE\s*$", re.IGNORECASE),
+    # OPEN-1742 follow-up: the PDF also breaks that stamp in two, "HOUSE SUBSTIT UTE" (5,818 lines in the 11,943 re-read PDFs).
+    re.compile(r"^\s*(SENATE|HOUSE)\s+SUBSTIT ?UTE\s*$", re.IGNORECASE),
     re.compile(r"^\s*AMENDMENT IN THE NATURE OF A SUBSTITUTE\s*$", re.IGNORECASE),
     # Committee-routing line -- confirmed real and near-exclusively Introduced-stage (4,909
     # rows), essentially never carried forward to a Substitute/Enrolled version, so it always
@@ -128,7 +129,8 @@ _VA_LINE_PATTERNS = [
     # Ticket's original guess for the offer-date line -- never observed in real 2026/2026S1
     # archived VA text (checked directly against the full archive), kept as a harmless no-op
     # safety net in case an older session used this phrasing.
-    re.compile(r"^\s*OFFERED FOR CONSIDERATION\s+\d{1,2}/\d{1,2}/\d{4}\s*$", re.IGNORECASE),
+    # OPEN-1742 follow-up: the stamp the new PDF reader keeps is "DRAFT    OFFERED FOR CONSIDERATION   2/08/2026" (9,215 real lines).
+    re.compile(r"^\s*(DRAFT\s+)?OFFERED FOR CONSIDERATION\s+\d{1,2}/\d{1,2}/\d{4}\s*$", re.IGNORECASE),
     # Real shape confirmed against archived text: "Offered January 14, 2026" / "Prefiled
     # January 14, 2026" -- the ticket's guess above never actually appears.
     re.compile(r"^\s*(Offered|Prefiled)\s+\w+ \d{1,2},\s*\d{4}\s*$", re.IGNORECASE),
@@ -230,6 +232,12 @@ _VA_MONTH = (
 )
 
 
+# OPEN-1742 follow-up: the page footer the new PDF reader keeps, "SB295S1 12 of 15": the bill's own tag, then "page of pages". The
+# tag shapes are the ones in 9,473 real footer lines (11,943 re-read PDFs): HB617, SJ60, HR191, HB1084E, HB1244H1, SB225S1,
+# HB650HC2, SB122SC1, HB122EH1, SB225ES1, SB583E2.
+_VA_PAGE_FOOTER_ID = r"[HS][BJR]\d+(?:(?:HC|SC|EH|ES|[HS])\d+|E\d*)?"
+
+
 _VA_NOISE_LINE_RE = re.compile(
     r"Approved(?: " + _VA_MONTH + r" \d{1,2}, \d{4})?"
     r"|Agreed to by the (?:House of Delegates|Senate), " + _VA_MONTH + r" \d{1,2}, \d{4}"
@@ -237,6 +245,7 @@ _VA_NOISE_LINE_RE = re.compile(
     r"|[HS][BJR] ?\d+(?:ER|[HS]\d+)?"
     r"|(?:\d{4} )?(?:RECONVENED SESSION|SPECIAL SESSION [IVX]+)"
     r"|(?:Page )?\d+ of \d+"
+    r"|" + _VA_PAGE_FOOTER_ID + r" \d+ of \d+"
     r"|(?:House|Senate) Amendments in \[ \] [-\u2014] " + _VA_MONTH + r" \d{1,2}, \d{4}"
     r"|Referred to Committee for .+",
     re.IGNORECASE,
@@ -489,5 +498,25 @@ STORED_TEXT_NOISE = {
         StoredTextShape("lone_plus", re.compile(r"\+"), ()),
         StoredTextShape("bare_session", re.compile(r"SESSION"), ("session",)),
         StoredTextShape("page_footer_tail", re.compile(r"of \d{1,3}"), ("of",)),
+        # OPEN-1742 follow-up: the new reader keeps these whole-line stamps and footers (offline proof, 11,943 PDFs re-read from the archive: 9,465
+        # footer lines, 5,818 broken stamps, 9,215 draft stamps, 4,911 documents). Each shape declares the words it may lose.
+        #   page_footer_bill_tag: "SB295S1    12 of 15" (the tag's letters are declared too: hb sb hj sj hr sr hc sc eh es).
+        #   broken_substitute_stamp: "HOUSE SUBSTIT UTE" (a word the PDF split in two; the whole-word "HOUSE SUBSTITUTE" stays).
+        #   draft_offered_stamp: "DRAFT    OFFERED FOR CONSIDERATION   2/08/2026".
+        StoredTextShape(
+            "page_footer_bill_tag",
+            re.compile(_VA_PAGE_FOOTER_ID + r"[ \t]+\d{1,3} of \d{1,3}"),
+            ("hb", "sb", "hj", "sj", "hr", "sr", "hc", "sc", "eh", "es", "of"),
+        ),
+        StoredTextShape(
+            "broken_substitute_stamp",
+            re.compile(r"(?:HOUSE|SENATE)[ \t]+SUBSTIT UTE"),
+            ("house", "senate", "substit", "ute"),
+        ),
+        StoredTextShape(
+            "draft_offered_stamp",
+            re.compile(r"DRAFT[ \t]+OFFERED FOR CONSIDERATION[ \t]+\d{1,2}/\d{1,2}/\d{4}"),
+            ("draft", "offered", "for", "consideration"),
+        ),
     ),
 }
