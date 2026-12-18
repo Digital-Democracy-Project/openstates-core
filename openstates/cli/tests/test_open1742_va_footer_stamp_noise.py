@@ -141,3 +141,27 @@ def test_a_whole_document_of_real_shapes_loses_only_those_lines_and_a_second_cle
     once = clean_stored_text(text, "va", PDF)
     assert once == "the sentence continues here\n§ 2.2-2378. Generic.\nend\n"
     assert clean_stored_text(once, "va", PDF) == once
+
+
+# Ramon, 2026-12-18 (/ask-me): the dated approval and agreement stamp lines stay OUT of the comparison text, as before this
+# change. Real lines (padding as printed) from the Mac copy's stored Virginia PDF text; "Approved" alone is the HTML copy's.
+APPROVAL_LINES = [
+    "                                          Approved April 13, 2026",
+    "                                            Approved April 6, 2026",
+    "                           Agreed to by the House of Delegates, March 14, 2026",
+    "                                 Agreed to by the Senate, March 13, 2026",
+    "                          Agreed to by the House of Delegates, February 11, 2026",
+    "Approved",
+]
+
+
+@pytest.mark.parametrize("line", APPROVAL_LINES)
+def test_dated_approval_and_agreement_lines_are_still_left_out_of_the_comparison(line):
+    assert _compare_clean(_doc(line)) == _compare_clean(_doc())
+    assert _compare_clean(_doc(line, FOOTERS[3], STAMPS[0])) == _compare_clean(_doc())
+
+
+@pytest.mark.parametrize("line", APPROVAL_LINES[:5])
+def test_approval_lines_are_not_touched_by_the_stored_text_cleaner(line):
+    text = "before\n%s\nafter\n" % line
+    assert clean_stored_text(text, "va", PDF) == text
