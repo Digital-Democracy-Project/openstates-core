@@ -7,6 +7,7 @@ import functools
 import collections
 import typing
 import contextlib
+import signal
 import sys
 import csv
 import datetime
@@ -4472,6 +4473,33 @@ if __name__ == "__main__":
     main()
 
 
+class _DocTimeout(Exception):
+    """OPEN-1747: raised out of a step of `refresh-extraction` that ran past `--doc-timeout`."""
+
+
+@contextlib.contextmanager
+def _time_limit(seconds: float):
+    """OPEN-1747: raise `_DocTimeout` if the block runs longer than `seconds` (0 or less = no limit).
+
+    A SIGALRM timer, so it needs the main thread of a Unix process (the CLI's own). It interrupts pure
+    Python (the diff and the line regexes) and a blocking read of `pdftotext`'s pipe; it cannot interrupt
+    one long call inside C (a single regex match, lxml), which runs on and is stopped only when it returns."""
+    if not seconds or seconds <= 0:
+        yield
+        return
+
+    def _fire(signum, frame):
+        raise _DocTimeout(f"over {seconds:g} s")
+
+    previous = signal.signal(signal.SIGALRM, _fire)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 @main.command(
     name="refresh-extraction",
     help="OPEN-211: re-extract already-archived documents whose stored raw_text no longer "
@@ -4485,8 +4513,41 @@ if __name__ == "__main__":
     help="apply changes to the DB; default is a dry run that only reports counts",
 )
 @click.option("-n", default=None, help="limit number of bills processed, for testing")
+@click.option(
+    "--after-id",
+    default=None,
+    help="OPEN-1747: start after this bill id (bills are walked in id order; the last line prints the "
+    "next value), to run a state in slices or to resume",
+)
+@click.option(
+    "--doc-timeout",
+    default=0.0,
+    type=float,
+    help="OPEN-1747: seconds one document's extraction, or one bill's comparison, may take before it is "
+    "skipped and listed by id (0 = no limit, as before)",
+)
+@click.option(
+    "--skip-error-docs",
+    is_flag=True,
+    default=False,
+    help="OPEN-1747: leave documents already stored as errors (scans) alone and count them, "
+    "instead of reading them again",
+)
+@click.option(
+    "--progress-every",
+    default=100,
+    type=int,
+    help="OPEN-1747: print a progress line every this many bills (0 = none)",
+)
 def refresh_extraction(
-    state: str, session: str = None, commit: bool = False, n: int = None
+    state: str,
+    session: str = None,
+    commit: bool = False,
+    n: int = None,
+    after_id: str = None,
+    doc_timeout: float = 0.0,
+    skip_error_docs: bool = False,
+    progress_every: int = 100,
 ) -> None:
     """
     Makes an extractor fix retroactive.
@@ -4532,9 +4593,24 @@ def refresh_extraction(
             legislative_session__jurisdiction_id=abbr_to_jid(state)
         )
     bills = bills.filter(version_documents__isnull=False).distinct()
+    # OPEN-1747: a stable order, so a slice (`--after-id`, `-n`) can be repeated or resumed. Bill ids sort the
+    # same on every machine; without an ORDER BY the unordered DISTINCT gave `-n` no reliable prefix.
+    bills = bills.order_by("id")
+    if after_id:
+        bills = bills.filter(id__gt=after_id)
     if n:
         bills = bills[: int(n)]
+    bills_total = bills.count()
 
+    started = time.monotonic()
+    bills_seen = 0
+    docs_seen = 0
+    docs_error_skipped = 0
+    timeout_docs: list[str] = []
+    timeout_bills: list[str] = []
+    slowest = (0.0, "")  # (seconds, document id) over the whole run
+    window_slowest = (0.0, "")  # the same, since the last progress line
+    last_bill_id = ""
     bills_touched = 0
     docs_stale = 0
     docs_skipped = 0
@@ -4567,10 +4643,33 @@ def refresh_extraction(
     for bill in bills:
         proposed = []
         stale_docs = []
+        bill_timed_out = False
+        last_bill_id = bill.id
+        bills_seen += 1
         # OPEN-1557: id order, as `recompute_bill_diff_order` reads the documents on --commit. Unordered, the
         # database's own row order decided how version-name ties were walked, so the dry run's count moved with it.
         for doc in bill.version_documents.order_by("id"):
-            result = _reextract_document(doc)
+            docs_seen += 1
+            if skip_error_docs and doc.is_error:
+                # OPEN-1747: stored as an error (a scan): `reextract` owns it. It still takes part in the
+                # bill's comparisons as stored, exactly as a document that came back unchanged does.
+                docs_error_skipped += 1
+                proposed.append(_Proposed(doc, doc.raw_text, doc.is_error, doc.ocr_applied))
+                continue
+            doc_started = time.monotonic()
+            try:
+                with _time_limit(doc_timeout):
+                    result = _reextract_document(doc)
+            except _DocTimeout:
+                timeout_docs.append(str(doc.pk))
+                bill_timed_out = True
+                break  # the bill is skipped whole below, never half refreshed
+            finally:
+                took = time.monotonic() - doc_started
+                if took > window_slowest[0]:
+                    window_slowest = (took, str(doc.pk))
+                if took > slowest[0]:
+                    slowest = (took, str(doc.pk))
             if not result["attempted"]:
                 docs_skipped += 1
                 reason = result["reason"]
@@ -4616,6 +4715,19 @@ def refresh_extraction(
             stale_docs.append((doc, new_raw_text, new_is_error, new_ocr_version))
             proposed.append(_Proposed(doc, new_raw_text, new_is_error, bool(new_ocr_version)))
 
+        if bill_timed_out:
+            timeout_bills.append(str(bill.id))
+            docs_stale -= len(stale_docs)  # nothing of this bill is counted or saved
+            stale_docs = []
+        if progress_every and bills_seen % progress_every == 0:
+            click.secho(
+                f"{state}: progress bills={bills_seen}/{bills_total} docs={docs_seen} stale_docs={docs_stale} "
+                f"elapsed_s={time.monotonic() - started:.0f} "
+                f"slowest_doc={window_slowest[1] or '-'}:{window_slowest[0]:.1f}s "
+                f"timeouts={len(timeout_docs) + len(timeout_bills)} last_bill={last_bill_id}",
+                fg="cyan",
+            )
+            window_slowest = (0.0, "")
         if not stale_docs:
             continue
         bills_touched += 1
@@ -4623,38 +4735,52 @@ def refresh_extraction(
         if not commit:
             # Simulate the recompute against the PROPOSED text, so a dry run reports the thing
             # this migration is actually for rather than only how many documents would change.
-            diffs_would_change += len(
-                recomputed_diffs_for_documents(
-                    proposed,
-                    jurisdiction_name=bill.legislative_session.jurisdiction.name,
-                    is_bill=bill.classification == ["bill"],
-                    bill_identifier=bill.identifier,
-                    current_versions=_current_version_keys(bill),
-                )["changed"]
-            )
+            try:
+                with _time_limit(doc_timeout):
+                    diffs_would_change += len(
+                        recomputed_diffs_for_documents(
+                            proposed,
+                            jurisdiction_name=bill.legislative_session.jurisdiction.name,
+                            is_bill=bill.classification == ["bill"],
+                            bill_identifier=bill.identifier,
+                            current_versions=_current_version_keys(bill),
+                        )["changed"]
+                    )
+            except _DocTimeout:
+                timeout_bills.append(str(bill.id))
             continue
 
         # One transaction per bill. The ordering below -- every version brought current before
         # any diff is recomputed -- is only an invariant if it cannot be interrupted halfway,
         # which would leave refreshed text paired with diffs computed from the old text.
-        with transaction.atomic():
-            for doc, new_raw_text, new_is_error, new_ocr_version in stale_docs:
-                doc.raw_text = new_raw_text
-                doc.is_error = new_is_error
-                doc.ocr_version = new_ocr_version  # OPEN-1642
-                doc.ocr_applied = bool(new_ocr_version)
-                doc.save(update_fields=["raw_text", "is_error", "ocr_applied", "ocr_version", "updated_at"])
+        try:
+            with transaction.atomic():
+                for doc, new_raw_text, new_is_error, new_ocr_version in stale_docs:
+                    doc.raw_text = new_raw_text
+                    doc.is_error = new_is_error
+                    doc.ocr_version = new_ocr_version  # OPEN-1642
+                    doc.ocr_applied = bool(new_ocr_version)
+                    doc.save(update_fields=["raw_text", "is_error", "ocr_applied", "ocr_version", "updated_at"])
 
-            result = recompute_bill_diff_order(bill)
-            for doc, new_diff in result["changed"]:
-                doc.diff_from_previous_version = new_diff
-                doc.save(update_fields=["diff_from_previous_version", "updated_at"])
-                diffs_corrected += 1
-            # OPEN-539: each stored comparison names the document it was taken against. Only the id
-            # is written here, so a document whose comparison did not change keeps its updated_at.
-            for doc, _, new_id, _ in _baseline_changes(result, diffs_written=True)[0]:
-                doc.diff_baseline_id = new_id
-                doc.save(update_fields=["diff_baseline_id"])
+                # OPEN-1747: a comparison over the time limit rolls this bill back whole (the saves above
+                # included) and lists it; the run goes on with the next bill.
+                with _time_limit(doc_timeout):
+                    result = recompute_bill_diff_order(bill)
+                bill_diffs = 0
+                for doc, new_diff in result["changed"]:
+                    doc.diff_from_previous_version = new_diff
+                    doc.save(update_fields=["diff_from_previous_version", "updated_at"])
+                    bill_diffs += 1
+                # OPEN-539: each stored comparison names the document it was taken against. Only the id
+                # is written here, so a document whose comparison did not change keeps its updated_at.
+                for doc, _, new_id, _ in _baseline_changes(result, diffs_written=True)[0]:
+                    doc.diff_baseline_id = new_id
+                    doc.save(update_fields=["diff_baseline_id"])
+            diffs_corrected += bill_diffs
+        except _DocTimeout:
+            timeout_bills.append(str(bill.id))
+            bills_touched -= 1
+            docs_stale -= len(stale_docs)
 
     mode = "COMMITTED" if commit else "DRY RUN"
     click.secho(
@@ -4662,9 +4788,20 @@ def refresh_extraction(
         f"stale_docs={docs_stale} "
         f"{'diffs_corrected' if commit else 'diffs_would_change'}="
         f"{diffs_corrected if commit else diffs_would_change} "
-        f"docs_skipped={docs_skipped} docs_refused={docs_refused}",
+        f"docs_skipped={docs_skipped} docs_refused={docs_refused} "
+        # OPEN-1747: appended, so a reader of the older line still finds every older field in place.
+        f"bills_seen={bills_seen} docs_error_skipped={docs_error_skipped} "
+        f"timeout_docs={len(timeout_docs)} timeout_bills={len(timeout_bills)} "
+        f"elapsed_s={time.monotonic() - started:.0f} "
+        f"slowest_doc={slowest[1] or '-'}:{slowest[0]:.1f}s last_bill={last_bill_id or '-'}",
         fg="green" if commit else "yellow",
     )
+    if timeout_docs:
+        click.secho(f"  timed out, document ids: {', '.join(timeout_docs)}", fg="red")
+    if timeout_bills:
+        click.secho(f"  timed out, bill ids: {', '.join(timeout_bills)}", fg="red")
+    if last_bill_id:
+        click.secho(f"  next slice: --after-id {last_bill_id}", fg="cyan")
     if docs_refused:
         click.secho(
             f"  refused {docs_refused} document(s): stored text is good but the current "
