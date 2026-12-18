@@ -195,3 +195,79 @@ def test_title_tails_do_not_come_back_for_the_older_whole_page_layout():
     raw = "STATE OF NEW YORK\nAN ACT to amend the x law\ndo enact as follows:\n1    Section 1. a\n2    b"
     p, r = ny.clean_text(prior, raw, **KW)
     assert p == "Section 1. a\nb" and r == "Section 1. a\nb"
+
+
+# ── Follow-up 2 (2026-12-18, Ramon): a one-sided tail that names a repeal or amendment the body really makes stays in ──
+# Fixtures: whole real stored texts of A 1590 and A 1590 A (the amendment's new section 2 amends a 2022 chapter law, and
+# its tail names the public officers law) and S 590 and S 590 A (the amendment only repeals; its tail names the
+# municipal home rule law, and the section that amended it is gone); the first 60 and 540 lines of S 9006 A and B (the
+# tail "of the laws of 2006 amending the education law and the public" is a title line the other print also has, in
+# its section 19); A 3675 and A 3675 A, A 1755 and A 1755 A as above.
+
+
+def _one_sided(name):
+    """(tail, tail side's lines, other side's lines) of a pair where only one version has a tail."""
+    prior, raw = _pair(name)
+    (ptail, pbody), (rtail, rbody) = ny._clean_ny_parts(prior), ny._clean_ny_parts(raw)
+    assert bool(ptail) != bool(rtail)
+    return (ptail, pbody, rbody) if ptail else (rtail, rbody, pbody)
+
+
+def test_a_one_sided_tail_the_body_really_changed_is_kept():
+    for name, words in (
+        ("a1590", "of the laws of 2022 amending the public officers law relating to"),
+        ("s590", "of the municipal home rule law, relating to limitations on the"),
+        ("a3665", "of the municipal home rule law, relating to limitations on the"),
+        ("s2392", "of the laws of 2022 amending the public officers law relating to"),
+    ):
+        assert ny._keep_one_sided_tail(*_one_sided(name)), name
+        assert "\n+" + words + "\n" in "\n" + "\n".join(_changed(_compare(name))) + "\n", name  # a changed line now
+
+
+def test_a_one_sided_tail_that_is_the_other_prints_own_title_line_stays_hidden():
+    tail, tail_body, other = _one_sided("s9006")
+    assert tail == ["of the laws of 2006 amending the education law and the public"]
+    assert not ny._keep_one_sided_tail(tail, tail_body, other)
+    assert not any(x.startswith("+of the laws of 2006 amending the education law and the public") for x in _changed(_compare("s9006")))
+    prior, raw = _pair("s9006")
+    assert ny.clean_text(prior, raw, **KW)[0].split("\n")[0].startswith("Section 1.")
+
+
+def test_a_one_sided_tail_whose_bodies_are_the_same_stays_hidden():
+    tail, tail_body, other = _one_sided("a3675")
+    assert "tax law" in " ".join(tail) and not ny._keep_one_sided_tail(tail, tail_body, other)
+    assert not ny._keep_one_sided_tail(["of the tax law relating to"], ["Section 1. a"], ["Section 1. a"])
+
+
+def test_a_one_sided_history_phrase_alone_is_never_kept():
+    tail, tail_body, other = _one_sided("a1755")
+    assert tail == ["-- reported and referred to the Committee on Ways and Means --"]
+    assert not ny._keep_one_sided_tail(tail, tail_body, other)
+    # even with a law named in a changed line
+    assert not ny._keep_one_sided_tail(["-- the public officers law --"], ["Section 1. the public officers law"], ["Section 1. x"])
+
+
+def test_the_three_conditions_each_decide():
+    law = ["of the laws of 2022 amending the public officers law relating to"]
+    body_old, body_new = ["Section 1. a"], ["Section 1. a", "Section 2. the public officers law is amended"]
+    assert ny._keep_one_sided_tail(law, body_new, body_old)
+    assert not ny._keep_one_sided_tail(law, body_new, body_old + ["amending the public officers law relating to"])  # 2
+    assert not ny._keep_one_sided_tail(["of the laws of 2022 amending the public officers law relating to", "limitations on the"], body_new, body_old + ["limitations on the"])  # any one line
+    assert not ny._keep_one_sided_tail(["relating to limitations on the"], body_new, body_old)  # 3: names no law
+    assert not ny._keep_one_sided_tail(law, body_old, body_old)  # 3: the body did not change
+    assert not ny._keep_one_sided_tail(["amending the tax law relating to"], body_new, body_old)  # 3: another law changed
+    assert not ny._keep_one_sided_tail(["amending the law relating to"], ["Section 1. a", "Section 2. the law is amended"], body_old)  # 3: "the law" names none
+    # a tail line that ends in a hyphen is a word cut by the PDF: its first half is found in the other body
+    assert not ny._keep_one_sided_tail(["the public officers law relating to", "estab-"], body_new, ["Section 1. x estab-", "lished"])
+    # a word the PDF broke across two lines is the same word: "ceil-" / "ings" is "ceilings"
+    wrapped = ["Section 1. the public officers law relating to assessment ceil-", "ings"]
+    assert not ny._keep_one_sided_tail(["the public officers law relating to assessment ceilings"], body_new, wrapped)
+    assert ny._keep_one_sided_tail(["the public officers law relating to assessment ceilings"], body_new, ["Section 1. a"])
+
+
+def test_a_kept_one_sided_tail_is_the_same_on_either_side_and_clean_text_only_adds_it_to_its_own_side():
+    prior, raw = _pair("a1590")
+    p, r = ny.clean_text(prior, raw, **KW)
+    assert r.split("\n")[0] == "of the laws of 2022 amending the public officers law relating to" and p.startswith("Section 1.")
+    p2, r2 = ny.clean_text(raw, prior, **KW)  # the tail on the prior side
+    assert p2 == r and r2 == p
