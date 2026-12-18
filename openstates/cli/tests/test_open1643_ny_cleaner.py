@@ -152,3 +152,46 @@ def test_older_layout_page_number_lines_and_legend_go_but_the_same_shapes_in_a_p
     assert ny._clean_ny_side(old) == ["Section 1. First.", "second line;", "tail of the bill"]
     plain = "Section 1. First.\nS. 6956--B 2\nEXPLANATION--Matter in italics (underscored) is new; matter in brackets\n"
     assert ny._clean_ny_side(plain) == plain.split("\n")[:-1]
+
+
+# ── Follow-up (2026-12-18): a title tail on BOTH versions is compared ─────────────────────────────────────────────────
+# Fixtures: the first 45 lines of the real stored texts of S 3006 B and C (both begin with a tail of the title that
+# differs between the two), A 3675 and A 3675 A (a tail on the amendment's side only: the introduced print has none) and
+# A 1755 and A 1755 A (a one-sided tail that is the history phrase "-- reported and referred to the Committee ...").
+
+
+def test_two_title_tails_that_differ_are_a_changed_title():
+    diff = "\n".join(_changed(_compare("s3006_bc")))
+    assert "-relating to funding a program for work force education conducted" in diff
+    assert "-relating to paid, free and reduced price breakfast for eligible" in diff
+    assert "+of the laws of 2016 amending the social services law relating to" in diff
+    assert "+of the laws of 2020 authorizing the commissioner of education to" in diff
+    assert "Section 1. This act enacts" not in diff and "Parts A through" in diff  # the rest is the bill, as before
+
+
+def test_a_title_tail_on_one_version_only_is_still_the_readers_cut_not_a_change():
+    for name in ("a3675", "a1755"):
+        diff = "\n".join(_changed(_compare(name)))
+        assert "of subdivision (c) of section 1105" not in diff, name
+        assert "reported and referred" not in diff, name
+    prior, raw = _pair("a3675")
+    assert "of subdivision (c) of section 1105 of the tax law relating to" in prior.split("\n")[0]
+    cleaned_prior, _ = ny.clean_text(prior, raw, **KW)
+    assert not cleaned_prior.startswith("of subdivision")
+
+
+def test_the_history_phrase_in_two_title_tails_stays_out():
+    prior = "of the laws of 2020, amending the x law relating to\n-- committee discharged, bill amended, ordered reprinted as amended\nSection 1. a\nb"
+    raw = "of the laws of 2021, amending the y law relating to\n-- committee discharged, bill amended, ordered reprinted as amended\nSection 1. a\nb"
+    p, r = ny.clean_text(prior, raw, **KW)
+    assert p == "of the laws of 2020, amending the x law relating to\nSection 1. a\nb"
+    assert r == "of the laws of 2021, amending the y law relating to\nSection 1. a\nb"
+    # a tail on both sides that is the same changes nothing
+    assert _changed(_compare_texts(prior, prior, jurisdiction_name="New York", **KW)) == []
+
+
+def test_title_tails_do_not_come_back_for_the_older_whole_page_layout():
+    prior = "of the laws of 2020, amending the x law relating to\nSection 1. a\nb"
+    raw = "STATE OF NEW YORK\nAN ACT to amend the x law\ndo enact as follows:\n1    Section 1. a\n2    b"
+    p, r = ny.clean_text(prior, raw, **KW)
+    assert p == "Section 1. a\nb" and r == "Section 1. a\nb"
