@@ -131,6 +131,13 @@ def clean_text(
 # named in it is this bill's.
 _SUBSTITUTED_LINE_RE = re.compile(r"\s*Substituted\b")
 
+# A bill the governor lets lapse into law gets "Allowed to become Law without Governor's Signature" (then "Chapter No."),
+# stored with no label, so the stage rule stopped at Sent to governor (HB 1219, HB 6503, HB 677 of 2025: 3 stored lines,
+# all 3 with no label, Mac replica 2026-12-18). Florida's signed bills carry `executive-signature` on "Approved by
+# Governor"; this line takes `became-law`, the label the stage rule reads as Signed into law and Montana, Kansas and
+# Oklahoma already use for a law without the governor's signature.
+_ALLOWED_TO_BECOME_LAW_RE = re.compile(r"\s*Allowed to become Law without Governor['\u2019]s Signature\b", re.I)
+
 
 def classify_action(
     *,
@@ -140,8 +147,11 @@ def classify_action(
     date: typing.Optional[str],
 ) -> typing.List[str]:
     """An action's labels: a line that starts "Substituted" drops the `executive-*` labels (the governor action in its
-    parenthesis is the companion bill's); every other line keeps its labels as given."""
+    parenthesis is the companion bill's); "Allowed to become Law without Governor's Signature" gains `became-law`;
+    every other line keeps its labels as given."""
     labels = list(classification)
     if _SUBSTITUTED_LINE_RE.match(description or ""):
         labels = [c for c in labels if not c.startswith("executive-")]
+    elif _ALLOWED_TO_BECOME_LAW_RE.match(description or "") and "became-law" not in labels:
+        labels.append("became-law")
     return labels
