@@ -184,3 +184,48 @@ def test_dated_approval_and_agreement_lines_are_still_left_out_of_the_comparison
 def test_approval_lines_are_not_touched_by_the_stored_text_cleaner(line):
     text = "before\n%s\nafter\n" % line
     assert clean_stored_text(text, "va", PDF) == text
+
+
+# OPEN-1742 follow-up: the margin line-number column that the PDF reader leaves as its own row ("14 15 ... 26"; 324 rows in 10
+# real PDFs of HB 1319, HB 1320, SB 759, SB 760, padding 9-13 spaces). Comparison only: the stored text keeps the row.
+def _tidy(*lines):
+    return va._tidy_virginia_lines("\n".join(lines)).split("\n")
+
+
+def test_margin_row_of_wide_padded_numbers_is_dropped():
+    row = "          ".join(str(n) for n in range(12, 27))
+    assert _tidy("Real sentence one.", row, "Real sentence two.") == ["Real sentence one.", "Real sentence two."]
+
+
+def test_margin_row_starting_anywhere_is_dropped():
+    for start in (1, 14, 98):
+        row = " ".join(str(n) for n in range(start, start + 3))
+        assert _tidy("Text.", row) == ["Text."]
+
+
+def test_margin_row_comparison_cleaner_drops_it_end_to_end():
+    row = "12         13         14         15         16"
+    assert _compare_clean(_doc(row)) == _compare_clean(_doc())
+    assert _compare_clean(_doc("5 6")) != _compare_clean(_doc())
+
+
+def test_two_number_row_is_kept():
+    assert _tidy("Text.", "5 6") == ["Text.", "5 6"]
+
+
+def test_non_consecutive_numbers_are_kept():
+    assert _tidy("10 20 30", "1 2 4", "3 2 1", "5 5 5") == ["10 20 30", "1 2 4", "3 2 1", "5 5 5"]
+
+
+def test_four_digit_numbers_are_kept():
+    assert _tidy("2026 2027 2028", "998 999 1000") == ["2026 2027 2028", "998 999 1000"]
+
+
+def test_row_with_text_or_punctuation_is_kept():
+    kept = ["1 2 3 and", "1 2 3.", "$1 2 3", "1, 2, 3", "1 2 3 a"]
+    assert _tidy(*kept) == kept
+
+
+def test_stored_text_keeps_the_margin_row():
+    text = "Real sentence one.\n" + "12          13          14          15" + "\nReal sentence two."
+    assert clean_stored_text(text, "va", PDF) == text

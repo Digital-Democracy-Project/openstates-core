@@ -255,12 +255,22 @@ _VA_NOISE_LINE_RE = re.compile(
 _VA_INNER_SPACES_RE = re.compile(r"[ \t]{2,}")
 
 
+def _is_margin_number_run(line: str) -> bool:
+    """A line-number column the PDF reader left as its own row: only whole numbers of 1-3 digits, three or more of them,
+    each one more than the one before ("14 15 16 ... 26"). Two numbers, a gap, a longer number or any other character is
+    not this row (OPEN-1742: 324 such rows in 10 real PDFs, 0 other lines of that shape)."""
+    parts = line.split(" ")
+    if len(parts) < 3 or not all(p.isascii() and p.isdigit() and len(p) <= 3 for p in parts):
+        return False
+    return all(int(b) == int(a) + 1 for a, b in zip(parts, parts[1:]))
+
+
 def _tidy_virginia_lines(text: str) -> str:
     """Virginia's whole-line noise (see the OPEN-1376 note above): blank lines and the signature, stage, session, page and
-    amendment-stamp lines are dropped, every other line loses its padding and keeps its words."""
+    amendment-stamp lines and a margin-number row are dropped, every other line loses its padding and keeps its words."""
     lines = (_VA_INNER_SPACES_RE.sub(" ", line.strip()) for line in text.split("\n"))
     return "\n".join(
-        line for line in lines if line and not _VA_NOISE_LINE_RE.fullmatch(line)
+        line for line in lines if line and not _VA_NOISE_LINE_RE.fullmatch(line) and not _is_margin_number_run(line)
     )
 
 
