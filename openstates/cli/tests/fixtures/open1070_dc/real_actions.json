@@ -1,0 +1,665 @@
+{
+ "failed_declaration_bills": [
+  {
+   "session": "26",
+   "bill": "B 26-0355",
+   "origin": "legislature",
+   "actions": [
+    {
+     "date": "2025-09-16",
+     "chamber": "legislature",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "B26-0355 Introduced by Councilmember Pinto at Office of the Secretary"
+    },
+    {
+     "date": "2025-09-17",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Retained by the Council"
+    },
+    {
+     "date": "2025-09-17",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Agendized; not considered at the request of  (Pinto)"
+    },
+    {
+     "date": "2025-10-07",
+     "chamber": "legislature",
+     "cls": [
+      "failure"
+     ],
+     "desc": "Not Considered; Emergency Declaration Failed"
+    }
+   ]
+  },
+  {
+   "session": "26",
+   "bill": "B 26-0520",
+   "origin": "legislature",
+   "actions": [
+    {
+     "date": "2025-12-01",
+     "chamber": "legislature",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "B26-0520 Introduced by Councilmember T. White at Office of the Secretary"
+    },
+    {
+     "date": "2025-12-02",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Retained by the Council"
+    },
+    {
+     "date": "2025-12-02",
+     "chamber": "legislature",
+     "cls": [
+      "failure"
+     ],
+     "desc": "Agendized; not considered at the request of  CM T. White. EME Declaration Failed."
+    },
+    {
+     "date": "2025-12-02",
+     "chamber": "legislature",
+     "cls": [
+      "amendment-introduction"
+     ],
+     "desc": "Amendment (TWhite)"
+    }
+   ]
+  },
+  {
+   "session": "26",
+   "bill": "B 26-0539",
+   "origin": "legislature",
+   "actions": [
+    {
+     "date": "2025-12-15",
+     "chamber": "legislature",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "B26-0539 Introduced by Councilmember Bonds at Office of the Secretary"
+    },
+    {
+     "date": "2025-12-15",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Retained by the Council"
+    },
+    {
+     "date": "2025-12-16",
+     "chamber": "legislature",
+     "cls": [
+      "failure"
+     ],
+     "desc": "Agendized; not considered at the request of  CM Bonds. EME Declaration Failed."
+    }
+   ]
+  },
+  {
+   "session": "26",
+   "bill": "B 26-0540",
+   "origin": "legislature",
+   "actions": [
+    {
+     "date": "2025-12-15",
+     "chamber": "legislature",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "B26-0540 Introduced by Councilmember Bonds at Office of the Secretary"
+    },
+    {
+     "date": "2025-12-16",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Retained by the Council"
+    },
+    {
+     "date": "2025-12-16",
+     "chamber": "legislature",
+     "cls": [
+      "failure"
+     ],
+     "desc": "Agendized; not considered at the request of  CM Bonds. EME Declaration Failed."
+    }
+   ]
+  }
+ ],
+ "related_lines": [
+  {
+   "date": "2025-06-13",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0060 by the Executive Administration and Labor Committee - Not Considered"
+  },
+  {
+   "date": "2026-03-03",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Mendelson"
+  },
+  {
+   "date": "2025-02-18",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  CM Pinto"
+  },
+  {
+   "date": "2025-02-18",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  CM PINTO"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Nadeau and LGeorge"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Bonds"
+  },
+  {
+   "date": "2025-09-17",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  L. George Amendment #2"
+  },
+  {
+   "date": "2025-07-03",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Public Hearing Meeting - B26-0166 was not considered"
+  },
+  {
+   "date": "2025-06-17",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  L.George"
+  },
+  {
+   "date": "2025-07-01",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  L. George"
+  },
+  {
+   "date": "2025-04-01",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  McDuffie"
+  },
+  {
+   "date": "2025-04-01",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Not Considered (McDuffie)"
+  },
+  {
+   "date": "2025-04-30",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Public Hearing Meeting - B26-0221 was not considered"
+  },
+  {
+   "date": "2026-11-17",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Not considered at COW"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Parker"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Pinto and Parker"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Nadeau"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Felder and Bonds"
+  },
+  {
+   "date": "2025-07-28",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Pinto"
+  },
+  {
+   "date": "2025-07-01",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  Parker (Amendment #1)"
+  },
+  {
+   "date": "2025-07-01",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  Parker (Amendment #2)"
+  },
+  {
+   "date": "2025-08-01",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  RWhite"
+  },
+  {
+   "date": "2026-11-10",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Not Considered at COW"
+  },
+  {
+   "date": "2026-05-05",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0330 by the Committee of the Whole - Not Considered"
+  },
+  {
+   "date": "2026-05-05",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0331 by the Committee of the Whole - Not Considered"
+  },
+  {
+   "date": "2025-10-22",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Public Hearing Meeting - B26-0332 was not considered"
+  },
+  {
+   "date": "2025-09-17",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  (CM Pinto)"
+  },
+  {
+   "date": "2025-12-02",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  ( CM Pinto)"
+  },
+  {
+   "date": "2025-09-17",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  (Pinto)"
+  },
+  {
+   "date": "2025-10-07",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  R. White"
+  },
+  {
+   "date": "2025-10-07",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "NOT CONSIDERED (R. White)"
+  },
+  {
+   "date": "2025-10-07",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Not Considered"
+  },
+  {
+   "date": "2026-01-27",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0406 by the Youth Affairs Committee - Not Considered"
+  },
+  {
+   "date": "2026-01-27",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0412 by the Youth Affairs Committee - Not Considered"
+  },
+  {
+   "date": "2026-03-25",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0428 by the Executive Administration and Labor Committee - Not Considered"
+  },
+  {
+   "date": "2026-05-05",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0431 by the Committee of the Whole - Not Considered"
+  },
+  {
+   "date": "2026-03-17",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0432 by the Committee of the Whole - Not Considered"
+  },
+  {
+   "date": "2025-10-21",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "NOT CONSIDERED (Chairman Mendelson)"
+  },
+  {
+   "date": "2026-07-14",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  CM Bonds"
+  },
+  {
+   "date": "2026-04-21",
+   "chamber": "legislature",
+   "cls": [
+    "substitution"
+   ],
+   "desc": "Agendized; not considered at the request of  Pinto (Amendment in the Nature of a Substitute)"
+  },
+  {
+   "date": "2026-05-05",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  Parker (Amendment)"
+  },
+  {
+   "date": "2026-03-09",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0462 by the Health Committee - Not Considered"
+  },
+  {
+   "date": "2026-09-16",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0466 by the Human Services Committee - Not Considered"
+  },
+  {
+   "date": "2025-12-02",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  CM Felder"
+  },
+  {
+   "date": "2025-12-02",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  (T. WHITE)"
+  },
+  {
+   "date": "2026-03-26",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of B26-0526 by the Judiciary and Public Safety Committee - Not Considered"
+  },
+  {
+   "date": "2025-12-16",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  (CM T. White)"
+  },
+  {
+   "date": "2026-11-10",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Not Considered - Amendment (Frumin)"
+  },
+  {
+   "date": "2026-11-10",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Felder"
+  },
+  {
+   "date": "2026-12-01",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Allen-Pinto"
+  },
+  {
+   "date": "2026-03-03",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of   Mendelson"
+  },
+  {
+   "date": "2026-03-31",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Not Considered. Motion to Postpone to Next Legislative Meeting"
+  },
+  {
+   "date": "2026-03-31",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Not Considered. Postpone to Next Legislative Meeting"
+  },
+  {
+   "date": "2026-06-09",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  Amendment (Nadeau)"
+  },
+  {
+   "date": "2026-06-09",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  Oral Amendment (Nadeau)"
+  },
+  {
+   "date": "2026-06-30",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction",
+    "amendment-withdrawal",
+    "withdrawal"
+   ],
+   "desc": "Agendized; not considered at the request of  Bonds (Amendment  Withdrawn)"
+  },
+  {
+   "date": "2026-09-22",
+   "chamber": "legislature",
+   "cls": [
+    "amendment-introduction"
+   ],
+   "desc": "Agendized; not considered at the request of  Amendment (Henderson)"
+  },
+  {
+   "date": "2026-12-01",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Not considered at Committee of the Whole"
+  },
+  {
+   "date": "2026-11-10",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "NOT CONSIDERED"
+  },
+  {
+   "date": "2026-10-20",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "NOT CONSIDERED (CM T. White)"
+  },
+  {
+   "date": "2025-05-23",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0080 was not considered"
+  },
+  {
+   "date": "2025-11-25",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Committee Mark-up of PR26-0304 by the Executive Administration and Labor Committee - Not Considered"
+  },
+  {
+   "date": "2025-12-02",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  CM T.White"
+  },
+  {
+   "date": "2025-12-02",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  CM T. White"
+  },
+  {
+   "date": "2026-03-19",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0524 was not considered"
+  },
+  {
+   "date": "2026-03-19",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0526 was not considered"
+  },
+  {
+   "date": "2026-03-19",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0530 was not considered"
+  },
+  {
+   "date": "2026-03-24",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0537 was not considered"
+  },
+  {
+   "date": "2026-03-24",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0539 was not considered"
+  },
+  {
+   "date": "2026-03-24",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Roundtable Meeting - PR26-0541 was not considered"
+  },
+  {
+   "date": "2026-06-09",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Agendized; not considered at the request of  Henderson"
+  }
+ ],
+ "retained_only_bill": {
+  "session": "26",
+  "bill": "B 26-0666",
+  "origin": "legislature",
+  "actions": [
+   {
+    "date": "2026-04-20",
+    "chamber": "legislature",
+    "cls": [
+     "introduction"
+    ],
+    "desc": "B26-0666 Introduced by Councilmember T. White at Office of the Secretary"
+   },
+   {
+    "date": "2026-04-21",
+    "chamber": "legislature",
+    "cls": [],
+    "desc": "Retained by the Council"
+   }
+  ]
+ },
+ "enacted_bill": {
+  "session": "26",
+  "bill": "B 26-0002",
+  "origin": "legislature",
+  "actions": [
+   {
+    "date": "2025-01-06",
+    "chamber": "legislature",
+    "cls": [
+     "introduction"
+    ],
+    "desc": "B26-0002 Introduced by Chairman Mendelson at Office of the Secretary"
+   },
+   {
+    "date": "2025-01-07",
+    "chamber": "legislature",
+    "cls": [],
+    "desc": "Retained by the Council"
+   },
+   {
+    "date": "2025-01-07",
+    "chamber": "legislature",
+    "cls": [
+     "reading-3",
+     "passage"
+    ],
+    "desc": "Final Reading, CC"
+   },
+   {
+    "date": "2025-02-24",
+    "chamber": "executive",
+    "cls": [
+     "executive-receipt",
+     "receipt"
+    ],
+    "desc": "Transmitted to Mayor, Response Due on Mar 10, 2025"
+   },
+   {
+    "date": "2025-02-27",
+    "chamber": "executive",
+    "cls": [
+     "became-law",
+     "executive-signature"
+    ],
+    "desc": "Signed by the Mayor and Enacted with Act Number A26-0020, Expires on May 28, 2025"
+   },
+   {
+    "date": "2025-03-03",
+    "chamber": "executive",
+    "cls": [],
+    "desc": "Returned from Mayor"
+   },
+   {
+    "date": "2025-03-07",
+    "chamber": "legislature",
+    "cls": [],
+    "desc": "Act A26-0020 Published in DC Register Vol 72 and Page 002252, Expires on May 28, 2025"
+   }
+  ]
+ }
+}
