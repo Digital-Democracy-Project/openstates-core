@@ -312,3 +312,32 @@ def test_escaped_entities_stay_as_typed_and_the_parsers_own_entities_are_unchang
     assert handle_south_carolina_html(data, META) == (
         'a "b" & c &quot;d&amp; e &unknownname; f &QUOT;g&QUOT; &leq; "h" \u2329x\u232a'
     )
+
+
+# OPEN-1742: the newer page carries Word's `<meta>` and `<style>` (CSS text) inside `<div class="document">`.
+# The fixture is a trimmed excerpt of the real H 3584 (2027-2028) current page (archived 2026-12-18): its style block
+# (cut short) and the start of the bill.
+STYLE_DEBRIS = ("Font Definitions", "@font-face", "panose-1", "Wingdings", "Cambria Math", "margin-bottom")
+
+
+def test_the_style_block_inside_the_bill_div_is_not_read():
+    data = _read("sc_h3584_prefiled_style_block_2026.html")
+    # the block is in the page, so a plain text read of the div (what the reader did before) has it
+    assert all(d in data.decode() for d in STYLE_DEBRIS)
+    new = _flat(handle_south_carolina_html(data, META))
+    assert not any(d in new for d in STYLE_DEBRIS)
+    assert "<!--" not in new and "-->" not in new
+    assert new.startswith("A joint Resolution TO PROVIDE THAT A STATEWIDE ADVISORY REFERENDUM")
+    assert new.endswith("General Assembly of the State of South Carolina:")
+
+
+def test_style_and_script_are_dropped_wherever_they_sit_in_the_div_and_the_rest_is_kept():
+    data = _page(
+        "<style>p {color:red}</style>"
+        '<div class="WordSection1"><p>Finance <s>and</s> <style>b {x:1}</style>Judiciary'
+        "<script>var gone = 1;</script> of <span>the</span> House</p>"
+        "\n<p>Second line</p></div>"
+    )
+    text = handle_south_carolina_html(data, META)
+    assert _flat(text) == "Finance Judiciary of the House Second line"
+    assert "color" not in text and "gone" not in text and "x:1" not in text

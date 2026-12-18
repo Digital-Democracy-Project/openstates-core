@@ -43,6 +43,8 @@ _IS_STRUCK = (
     'self::s or self::strike or self::del or self::span[@class="scstrike" or @class="sc_strike"]'
 )
 _STRUCK = f".//*[{_IS_STRUCK}]"
+# The newer page carries Word's `<meta>` and a `<style>` block (CSS text) inside the bill's div (OPEN-1742).
+_NOT_TEXT = ".//style | .//script"
 # The act page of an enacted bill (OPEN-1497): the marker line before the act, and where the act ends.
 _ACT_START = (
     '//body/center[starts-with(normalize-space(.), "(Text matches printed bills")]'
@@ -93,4 +95,6 @@ def handle_south_carolina_html(data: bytes, metadata: Metadata) -> str:
     for el in matching_elements:
         for struck in el.xpath(_STRUCK):
             struck.drop_tree()  # keeps the tail; one nested in another goes with it
+        for not_text in el.xpath(_NOT_TEXT):
+            not_text.drop_tree()  # CSS or script is not the bill's words (OPEN-1742)
     return clean("\n".join(el.text_content() for el in matching_elements))
