@@ -1,0 +1,2088 @@
+{
+ "substituted_veto_bills": [
+  {
+   "session": "2023",
+   "bill": "SB 140",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2023-01-09",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2023-01-19",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Health Policy; Appropriations Committee on Health and Human Services; Fiscal Policy"
+    },
+    {
+     "date": "2023-03-07",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2023-03-27",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Health Policy; YEAS 12 NAYS 0"
+    },
+    {
+     "date": "2023-04-12",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Health and Human Services; YEAS 16 NAYS 0"
+    },
+    {
+     "date": "2023-04-20",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 19 NAYS 0"
+    },
+    {
+     "date": "2023-04-27",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2023-04-27",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/HB 385 (Vetoed by Governor)"
+    },
+    {
+     "date": "2023-04-27",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2023",
+   "bill": "SB 504",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2023-02-03",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2023-02-16",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Criminal Justice; Appropriations Committee on Criminal and Civil Justice; Fiscal Policy"
+    },
+    {
+     "date": "2023-03-07",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2023-04-25",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 20 NAYS 0"
+    },
+    {
+     "date": "2023-05-02",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2023-05-02",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/HB 605 (Vetoed by Governor)"
+    },
+    {
+     "date": "2023-05-02",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2023",
+   "bill": "SB 580",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2023-02-08",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2023-02-16",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Banking and Insurance; Appropriations Committee on Agriculture, Environment, and General Government; Fiscal Policy"
+    },
+    {
+     "date": "2023-03-07",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2023-04-18",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Agriculture, Environment, and General Government; YEAS 10 NAYS 3"
+    },
+    {
+     "date": "2023-04-25",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 15 NAYS 4"
+    },
+    {
+     "date": "2023-05-01",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2023-05-01",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/HB 1267 (Vetoed by Governor)"
+    },
+    {
+     "date": "2023-05-01",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2024",
+   "bill": "SB 1154",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2024-01-02",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2024-01-08",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Criminal Justice; Appropriations Committee on Criminal and Civil Justice; Fiscal Policy"
+    },
+    {
+     "date": "2024-01-09",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2024-02-13",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Criminal and Civil Justice; YEAS 9 NAYS 0"
+    },
+    {
+     "date": "2024-02-22",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 17 NAYS 0"
+    },
+    {
+     "date": "2024-03-06",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2024-03-06",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/HB 1241 (Vetoed by Governor)"
+    },
+    {
+     "date": "2024-03-06",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2024",
+   "bill": "SB 258",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2023-10-23",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2023-11-07",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Transportation; Criminal Justice; Rules"
+    },
+    {
+     "date": "2024-01-09",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2024-01-10",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Transportation; YEAS 5 NAYS 0"
+    },
+    {
+     "date": "2024-01-23",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Criminal Justice; YEAS 8 NAYS 0"
+    },
+    {
+     "date": "2024-02-08",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 20 NAYS 0"
+    },
+    {
+     "date": "2024-02-22",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2024-02-22",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 317 (Vetoed by Governor)"
+    },
+    {
+     "date": "2024-02-22",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2024",
+   "bill": "SB 42",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2023-09-18",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2023-10-10",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Regulated Industries; Criminal Justice; Rules"
+    },
+    {
+     "date": "2023-12-06",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Regulated Industries; YEAS 7 NAYS 0"
+    },
+    {
+     "date": "2024-01-09",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2024-02-06",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Criminal Justice; YEAS 8 NAYS 0"
+    },
+    {
+     "date": "2024-02-14",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 18 NAYS 0"
+    },
+    {
+     "date": "2024-03-01",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2024-03-01",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/HB 133 (Vetoed by Governor)"
+    },
+    {
+     "date": "2024-03-01",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2024",
+   "bill": "SB 658",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2023-11-30",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2023-12-13",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary; Governmental Oversight and Accountability; Rules"
+    },
+    {
+     "date": "2024-01-09",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2024-01-29",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Judiciary; YEAS 7 NAYS 2"
+    },
+    {
+     "date": "2024-02-14",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 11 NAYS 5"
+    },
+    {
+     "date": "2024-03-05",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2024-03-05",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/HB 473 (Vetoed by Governor)"
+    },
+    {
+     "date": "2024-03-05",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 1140",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-02-25",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-03-03",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Criminal Justice; Appropriations Committee on Criminal and Civil Justice; Fiscal Policy"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-04-17",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 17 NAYS 0"
+    },
+    {
+     "date": "2025-04-28",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-28",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/CS/HB 1095 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-28",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 1568",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-02-27",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-03-06",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Health Policy; Appropriations Committee on Health and Human Services; Rules"
+    },
+    {
+     "date": "2025-03-10",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-03-25",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Health Policy; YEAS 7 NAYS 3"
+    },
+    {
+     "date": "2025-04-21",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 22 NAYS 1"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/HB 1427 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 1760",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-02-28",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-03-07",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Governmental Oversight and Accountability; Appropriations Committee on Agriculture, Environment, and General Government; Rules"
+    },
+    {
+     "date": "2025-03-10",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-03-25",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Governmental Oversight and Accountability; YEAS 7 NAYS 0"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/HB 1445 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 200",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-01-13",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-01-24",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Environment and Natural Resources; Appropriations Committee on Agriculture, Environment, and General Government; Fiscal Policy"
+    },
+    {
+     "date": "2025-02-11",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Environment and Natural Resources; YEAS 9 NAYS 0"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-04-15",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Agriculture, Environment, and General Government; YEAS 12 NAYS 0"
+    },
+    {
+     "date": "2025-04-22",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 18 NAYS 0"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 295 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 202",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-01-13",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-01-29",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Regulated Industries; Community Affairs; Rules"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-03-12",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Regulated Industries; YEAS 7 NAYS 1"
+    },
+    {
+     "date": "2025-03-31",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Community Affairs; YEAS 6 NAYS 2"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 11 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 734",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-02-13",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-02-25",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary; Appropriations Committee on Health and Human Services; Rules"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Judiciary; YEAS 9 NAYS 2"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-03-18",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Health and Human Services; YEAS 8 NAYS 2"
+    },
+    {
+     "date": "2025-03-26",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 23 NAYS 1"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 6017 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-30",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 936",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-02-20",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-02-28",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Commerce and Tourism; Appropriations Committee on Transportation, Tourism, and Economic Development; Fiscal Policy"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-03-31",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Commerce and Tourism; YEAS 9 NAYS 0"
+    },
+    {
+     "date": "2025-04-15",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Transportation, Tourism, and Economic Development; YEAS 15 NAYS 0"
+    },
+    {
+     "date": "2025-04-22",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 18 NAYS 0"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 827 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "SB 964",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-02-21",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-02-28",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Criminal Justice; Appropriations Committee on Criminal and Civil Justice; Fiscal Policy"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2025-03-25",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Criminal Justice; YEAS 9 NAYS 0"
+    },
+    {
+     "date": "2025-04-22",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 18 NAYS 0"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/HB 181 (Vetoed by Governor)"
+    },
+    {
+     "date": "2025-04-29",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2026",
+   "bill": "SB 1000",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-12-23",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2026-01-07",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary; Banking and Insurance; Rules"
+    },
+    {
+     "date": "2026-01-13",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2026-01-27",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Judiciary; YEAS 10 NAYS 0"
+    },
+    {
+     "date": "2026-02-04",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Banking and Insurance; YEAS 9 NAYS 0"
+    },
+    {
+     "date": "2026-02-17",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 24 NAYS 0"
+    },
+    {
+     "date": "2026-02-19",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2026-02-19",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 893 (Vetoed by Governor)"
+    },
+    {
+     "date": "2026-02-19",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2026",
+   "bill": "SB 1294",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2026-01-07",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2026-01-12",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Environment and Natural Resources; Appropriations Committee on Agriculture, Environment, and General Government; Rules"
+    },
+    {
+     "date": "2026-01-13",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2026-03-10",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2026-03-10",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/HB 1245 (Vetoed by Governor)"
+    },
+    {
+     "date": "2026-03-10",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2026",
+   "bill": "SB 1300",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2026-01-07",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2026-01-12",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Criminal Justice; Appropriations Committee on Agriculture, Environment, and General Government; Fiscal Policy"
+    },
+    {
+     "date": "2026-01-13",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2026-02-11",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Criminal Justice; YEAS 8 NAYS 0"
+    },
+    {
+     "date": "2026-02-25",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations Committee on Agriculture, Environment, and General Government; YEAS 9 NAYS 0"
+    },
+    {
+     "date": "2026-03-02",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Fiscal Policy; YEAS 16 NAYS 0"
+    },
+    {
+     "date": "2026-03-09",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2026-03-09",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/CS/HB 325 (Vetoed by Governor)"
+    },
+    {
+     "date": "2026-03-09",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2026",
+   "bill": "SB 1366",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2026-01-07",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2026-01-16",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary; Appropriations; Rules"
+    },
+    {
+     "date": "2026-01-22",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2026-02-03",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Judiciary; YEAS 11 NAYS 0"
+    },
+    {
+     "date": "2026-02-12",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Appropriations; YEAS 16 NAYS 2"
+    },
+    {
+     "date": "2026-03-10",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2026-03-10",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted HB 145 (Vetoed by Governor)"
+    },
+    {
+     "date": "2026-03-10",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  },
+  {
+   "session": "2026",
+   "bill": "SB 564",
+   "origin": "upper",
+   "actions": [
+    {
+     "date": "2025-11-18",
+     "chamber": "upper",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-12-09",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Ethics and Elections; Education Pre-K - 12; Rules"
+    },
+    {
+     "date": "2026-01-13",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Ethics and Elections; YEAS 8 NAYS 0"
+    },
+    {
+     "date": "2026-01-13",
+     "chamber": "upper",
+     "cls": [
+      "introduction"
+     ],
+     "desc": "Introduced"
+    },
+    {
+     "date": "2026-02-03",
+     "chamber": "upper",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by- Rules; YEAS 24 NAYS 0"
+    },
+    {
+     "date": "2026-02-26",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2026-02-26",
+     "chamber": "upper",
+     "cls": [
+      "executive-veto"
+     ],
+     "desc": "Substituted CS/HB 461 (Vetoed by Governor)"
+    },
+    {
+     "date": "2026-02-26",
+     "chamber": "upper",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table"
+    }
+   ]
+  }
+ ],
+ "real_veto_lines": [
+  {
+   "date": "2023-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2023-06-02",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2023-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2023-06-30",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2023-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2023-06-02",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2023-06-28",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-03-01",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor; companion bill(s) passed, see CS/CS/HB 3 (Ch. 2024-42); companion bill(s) passed, see CS/CS/HB 1491 (Ch. 2024-2024-54)"
+  },
+  {
+   "date": "2024-06-24",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-03-01",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor; companion bill(s) passed, see CS/CS/HB 1491 (Ch. 2024-54), CS/CS/HB 3 (Ch. 2024-42)"
+  },
+  {
+   "date": "2024-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-21",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-21",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-28",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-07",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-21",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2024-06-25",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-18",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-07-02",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-18",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-07-02",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-18",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-30",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor, companion bill(s) passed, see  SB 2500 (Ch. 2025-198)"
+  },
+  {
+   "date": "2025-05-29",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-06-27",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2025-02-20",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-30",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-30",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-25",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-25",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-30",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-25",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-26",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor"
+  },
+  {
+   "date": "2026-06-29",
+   "chamber": "legislature",
+   "cls": [
+    "executive-veto"
+   ],
+   "desc": "Vetoed by Governor; Companion bill(s) passed, see HB 5001E (Ch. 2026-232)"
+  }
+ ],
+ "plain_substituted_lines": [
+  {
+   "date": "2023-05-02",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted for SB 568"
+  },
+  {
+   "date": "2025-04-24",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted CS/CS/HB 969"
+  },
+  {
+   "date": "2023-04-18",
+   "chamber": "lower",
+   "cls": [],
+   "desc": "Substituted SB 1438"
+  },
+  {
+   "date": "2024-03-04",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted HB 7071"
+  },
+  {
+   "date": "2025-04-30",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted for CS/SB 80"
+  },
+  {
+   "date": "2026-03-10",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted CS/CS/HB 1285"
+  },
+  {
+   "date": "2023-05-02",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted for CS/SB 1320"
+  },
+  {
+   "date": "2025-04-24",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted for CS/SB 1224"
+  },
+  {
+   "date": "2024-03-01",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted for CS/CS/SB 288"
+  },
+  {
+   "date": "2024-03-06",
+   "chamber": "upper",
+   "cls": [],
+   "desc": "Substituted for CS/SB 1528"
+  }
+ ],
+ "own_veto_bill": {
+  "session": "2023",
+  "bill": "HB 1267",
+  "origin": "lower",
+  "actions": [
+   {
+    "date": "2023-02-28",
+    "chamber": "lower",
+    "cls": [
+     "filing"
+    ],
+    "desc": "Filed"
+   },
+   {
+    "date": "2023-03-06",
+    "chamber": "lower",
+    "cls": [
+     "referral-committee"
+    ],
+    "desc": "Referred to Insurance & Banking Subcommittee"
+   },
+   {
+    "date": "2023-03-06",
+    "chamber": "lower",
+    "cls": [
+     "referral-committee"
+    ],
+    "desc": "Referred to State Administration & Technology Appropriations Subcommittee"
+   },
+   {
+    "date": "2023-03-06",
+    "chamber": "lower",
+    "cls": [
+     "referral-committee"
+    ],
+    "desc": "Referred to Commerce Committee"
+   },
+   {
+    "date": "2023-03-07",
+    "chamber": "lower",
+    "cls": [
+     "filing",
+     "reading-1"
+    ],
+    "desc": "1st Reading (Original Filed Version)"
+   },
+   {
+    "date": "2023-03-27",
+    "chamber": "lower",
+    "cls": [
+     "committee-passage-favorable"
+    ],
+    "desc": "Favorable with CS by Insurance & Banking Subcommittee"
+   },
+   {
+    "date": "2023-03-27",
+    "chamber": "lower",
+    "cls": [
+     "deferral"
+    ],
+    "desc": "Laid on Table under Rule 7.18(a)"
+   },
+   {
+    "date": "2023-03-27",
+    "chamber": "lower",
+    "cls": [
+     "filing"
+    ],
+    "desc": "CS Filed"
+   },
+   {
+    "date": "2023-03-28",
+    "chamber": "lower",
+    "cls": [
+     "reading-1"
+    ],
+    "desc": "1st Reading (Committee Substitute 1)"
+   },
+   {
+    "date": "2023-03-28",
+    "chamber": "lower",
+    "cls": [
+     "referral-committee"
+    ],
+    "desc": "Referred to State Administration & Technology Appropriations Subcommittee"
+   },
+   {
+    "date": "2023-03-28",
+    "chamber": "lower",
+    "cls": [
+     "referral-committee"
+    ],
+    "desc": "Referred to Commerce Committee"
+   },
+   {
+    "date": "2023-04-12",
+    "chamber": "lower",
+    "cls": [
+     "committee-passage-favorable"
+    ],
+    "desc": "Favorable by State Administration & Technology Appropriations Subcommittee"
+   },
+   {
+    "date": "2023-04-18",
+    "chamber": "lower",
+    "cls": [
+     "committee-passage-favorable"
+    ],
+    "desc": "Favorable with CS by Commerce Committee"
+   },
+   {
+    "date": "2023-04-20",
+    "chamber": "lower",
+    "cls": [
+     "deferral"
+    ],
+    "desc": "Laid on Table under Rule 7.18(a)"
+   },
+   {
+    "date": "2023-04-20",
+    "chamber": "lower",
+    "cls": [
+     "filing"
+    ],
+    "desc": "CS Filed"
+   },
+   {
+    "date": "2023-04-20",
+    "chamber": "lower",
+    "cls": [
+     "reading-1"
+    ],
+    "desc": "1st Reading (Committee Substitute 2)"
+   },
+   {
+    "date": "2023-04-27",
+    "chamber": "lower",
+    "cls": [
+     "reading-2"
+    ],
+    "desc": "Read 2nd time"
+   },
+   {
+    "date": "2023-04-27",
+    "chamber": "lower",
+    "cls": [
+     "reading-3"
+    ],
+    "desc": "Read 3rd time"
+   },
+   {
+    "date": "2023-04-27",
+    "chamber": "lower",
+    "cls": [
+     "passage"
+    ],
+    "desc": "CS passed; YEAS 96, NAYS 18"
+   },
+   {
+    "date": "2023-04-27",
+    "chamber": "upper",
+    "cls": [
+     "referral-committee"
+    ],
+    "desc": "Referred to Fiscal Policy"
+   },
+   {
+    "date": "2023-04-27",
+    "chamber": "upper",
+    "cls": [
+     "enrolled"
+    ],
+    "desc": "Received"
+   },
+   {
+    "date": "2023-05-01",
+    "chamber": "upper",
+    "cls": [
+     "withdrawal"
+    ],
+    "desc": "Withdrawn from Fiscal Policy"
+   },
+   {
+    "date": "2023-05-01",
+    "chamber": "upper",
+    "cls": [
+     "reading-2"
+    ],
+    "desc": "Read 2nd time"
+   },
+   {
+    "date": "2023-05-01",
+    "chamber": "upper",
+    "cls": [
+     "reading-3"
+    ],
+    "desc": "Read 3rd time"
+   },
+   {
+    "date": "2023-05-01",
+    "chamber": "upper",
+    "cls": [
+     "passage"
+    ],
+    "desc": "CS passed; YEAS 22 NAYS 9"
+   },
+   {
+    "date": "2023-05-01",
+    "chamber": "lower",
+    "cls": [
+     "enrolled"
+    ],
+    "desc": "Ordered enrolled"
+   },
+   {
+    "date": "2023-06-26",
+    "chamber": "legislature",
+    "cls": [
+     "executive-receipt"
+    ],
+    "desc": "Signed by Officers and presented to Governor"
+   },
+   {
+    "date": "2023-06-26",
+    "chamber": "legislature",
+    "cls": [
+     "executive-veto"
+    ],
+    "desc": "Vetoed by Governor"
+   },
+   {
+    "date": "2023-10-26",
+    "chamber": "lower",
+    "cls": [
+     "enrolled"
+    ],
+    "desc": "Veto Message Received (Special Session 2023C)"
+   }
+  ]
+ }
+}
