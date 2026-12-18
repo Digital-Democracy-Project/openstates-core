@@ -502,7 +502,8 @@ STORED_TEXT_NOISE = {
         # footer lines, 5,818 broken stamps, 9,215 draft stamps, 4,911 documents). Each shape declares the words it may lose.
         #   page_footer_bill_tag: "SB295S1    12 of 15" (the tag's letters are declared too: hb sb hj sj hr sr hc sc eh es).
         #   broken_substitute_stamp: "HOUSE SUBSTIT UTE" (a word the PDF split in two; the whole-word "HOUSE SUBSTITUTE" stays).
-        #   draft_offered_stamp: "DRAFT    OFFERED FOR CONSIDERATION   2/08/2026".
+        # The dated stamp "DRAFT    OFFERED FOR CONSIDERATION   2/08/2026" is NOT removed here (Ramon, 2026-12-18): it stays in the stored
+        # text and is dropped only from the comparisons (_VA_LINE_PATTERNS above).
         StoredTextShape(
             "page_footer_bill_tag",
             re.compile(_VA_PAGE_FOOTER_ID + r"[ \t]+\d{1,3} of \d{1,3}"),
@@ -512,11 +513,6 @@ STORED_TEXT_NOISE = {
             "broken_substitute_stamp",
             re.compile(r"(?:HOUSE|SENATE)[ \t]+SUBSTIT UTE"),
             ("house", "senate", "substit", "ute"),
-        ),
-        StoredTextShape(
-            "draft_offered_stamp",
-            re.compile(r"DRAFT[ \t]+OFFERED FOR CONSIDERATION[ \t]+\d{1,2}/\d{1,2}/\d{4}"),
-            ("draft", "offered", "for", "consideration"),
         ),
     ),
 }
