@@ -1,0 +1,792 @@
+{
+ "allowed_bills": [
+  {
+   "session": "2025",
+   "bill": "HB 1219",
+   "origin": "lower",
+   "actions": [
+    {
+     "date": "2025-02-26",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "lower",
+     "cls": [
+      "filing",
+      "reading-1"
+     ],
+     "desc": "1st Reading (Original Filed Version)"
+    },
+    {
+     "date": "2025-03-05",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Industries & Professional Activities Subcommittee"
+    },
+    {
+     "date": "2025-03-05",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary Committee"
+    },
+    {
+     "date": "2025-03-05",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Commerce Committee"
+    },
+    {
+     "date": "2025-03-19",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable with CS by Industries & Professional Activities Subcommittee"
+    },
+    {
+     "date": "2025-03-20",
+     "chamber": "lower",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table under Rule 7.18(a)"
+    },
+    {
+     "date": "2025-03-20",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "CS Filed"
+    },
+    {
+     "date": "2025-03-20",
+     "chamber": "lower",
+     "cls": [
+      "reading-1"
+     ],
+     "desc": "1st Reading (Committee Substitute 1)"
+    },
+    {
+     "date": "2025-03-21",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary Committee"
+    },
+    {
+     "date": "2025-03-21",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Commerce Committee"
+    },
+    {
+     "date": "2025-04-02",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable with CS by Judiciary Committee"
+    },
+    {
+     "date": "2025-04-02",
+     "chamber": "lower",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table under Rule 7.18(a)"
+    },
+    {
+     "date": "2025-04-02",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "CS Filed"
+    },
+    {
+     "date": "2025-04-03",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Commerce Committee"
+    },
+    {
+     "date": "2025-04-03",
+     "chamber": "lower",
+     "cls": [
+      "reading-1"
+     ],
+     "desc": "1st Reading (Committee Substitute 2)"
+    },
+    {
+     "date": "2025-04-15",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable with CS by Commerce Committee"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "lower",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table under Rule 7.18(a)"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "CS Filed"
+    },
+    {
+     "date": "2025-04-17",
+     "chamber": "lower",
+     "cls": [
+      "reading-1"
+     ],
+     "desc": "1st Reading (Committee Substitute 3)"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "lower",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "lower",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Placed on 3rd reading"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "lower",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Read 3rd time"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "lower",
+     "cls": [
+      "passage"
+     ],
+     "desc": "CS passed; YEAS 91, NAYS 21"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Rules"
+    },
+    {
+     "date": "2025-04-23",
+     "chamber": "upper",
+     "cls": [
+      "enrolled"
+     ],
+     "desc": "Received"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "withdrawal"
+     ],
+     "desc": "Withdrawn from Rules"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Read 3rd time"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "passage"
+     ],
+     "desc": "CS passed; YEAS 28 NAYS 9"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "lower",
+     "cls": [
+      "enrolled"
+     ],
+     "desc": "Ordered enrolled"
+    },
+    {
+     "date": "2025-06-18",
+     "chamber": "legislature",
+     "cls": [
+      "executive-receipt"
+     ],
+     "desc": "Signed by Officers and presented to Governor"
+    },
+    {
+     "date": "2025-07-03",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Allowed to become Law without Governor's Signature"
+    },
+    {
+     "date": "2025-07-08",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Chapter No. 2025-213"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "HB 6503",
+   "origin": "lower",
+   "actions": [
+    {
+     "date": "2025-01-09",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-01-22",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Civil Justice & Claims Subcommittee"
+    },
+    {
+     "date": "2025-01-22",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Judiciary Committee"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "lower",
+     "cls": [
+      "filing",
+      "reading-1"
+     ],
+     "desc": "1st Reading (Original Filed Version)"
+    },
+    {
+     "date": "2025-04-03",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Civil Justice & Claims Subcommittee"
+    },
+    {
+     "date": "2025-04-08",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Judiciary Committee"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "lower",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "lower",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Placed on 3rd reading"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "lower",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Read 3rd time"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "lower",
+     "cls": [
+      "passage"
+     ],
+     "desc": "Passed; YEAS 116, NAYS 0"
+    },
+    {
+     "date": "2025-04-25",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Rules"
+    },
+    {
+     "date": "2025-04-25",
+     "chamber": "upper",
+     "cls": [
+      "enrolled"
+     ],
+     "desc": "Received"
+    },
+    {
+     "date": "2025-05-01",
+     "chamber": "upper",
+     "cls": [
+      "withdrawal"
+     ],
+     "desc": "Withdrawn from Rules"
+    },
+    {
+     "date": "2025-05-02",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-05-02",
+     "chamber": "upper",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Read 3rd time"
+    },
+    {
+     "date": "2025-05-02",
+     "chamber": "upper",
+     "cls": [
+      "passage"
+     ],
+     "desc": "Passed; YEAS 35 NAYS 0"
+    },
+    {
+     "date": "2025-05-02",
+     "chamber": "lower",
+     "cls": [
+      "enrolled"
+     ],
+     "desc": "Ordered enrolled"
+    },
+    {
+     "date": "2025-06-18",
+     "chamber": "legislature",
+     "cls": [
+      "executive-receipt"
+     ],
+     "desc": "Signed by Officers and presented to Governor"
+    },
+    {
+     "date": "2025-07-03",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Allowed to become Law without Governor's Signature"
+    },
+    {
+     "date": "2025-07-08",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Chapter No. 2025-252"
+    }
+   ]
+  },
+  {
+   "session": "2025",
+   "bill": "HB 677",
+   "origin": "lower",
+   "actions": [
+    {
+     "date": "2025-02-17",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "Filed"
+    },
+    {
+     "date": "2025-02-26",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Health Care Facilities & Systems Subcommittee"
+    },
+    {
+     "date": "2025-02-26",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Budget Committee"
+    },
+    {
+     "date": "2025-02-26",
+     "chamber": "lower",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Health & Human Services Committee"
+    },
+    {
+     "date": "2025-03-04",
+     "chamber": "lower",
+     "cls": [
+      "filing",
+      "reading-1"
+     ],
+     "desc": "1st Reading (Original Filed Version)"
+    },
+    {
+     "date": "2025-03-11",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Health Care Facilities & Systems Subcommittee"
+    },
+    {
+     "date": "2025-03-20",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable by Budget Committee"
+    },
+    {
+     "date": "2025-03-31",
+     "chamber": "lower",
+     "cls": [
+      "committee-passage-favorable"
+     ],
+     "desc": "Favorable with CS by Health & Human Services Committee"
+    },
+    {
+     "date": "2025-04-01",
+     "chamber": "lower",
+     "cls": [
+      "deferral"
+     ],
+     "desc": "Laid on Table under Rule 7.18(a)"
+    },
+    {
+     "date": "2025-04-01",
+     "chamber": "lower",
+     "cls": [
+      "filing"
+     ],
+     "desc": "CS Filed"
+    },
+    {
+     "date": "2025-04-02",
+     "chamber": "lower",
+     "cls": [
+      "reading-1"
+     ],
+     "desc": "1st Reading (Committee Substitute 1)"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "lower",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "lower",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Placed on 3rd reading"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "lower",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Read 3rd time"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "lower",
+     "cls": [
+      "passage"
+     ],
+     "desc": "CS passed; YEAS 115, NAYS 0"
+    },
+    {
+     "date": "2025-04-16",
+     "chamber": "upper",
+     "cls": [
+      "referral-committee"
+     ],
+     "desc": "Referred to Appropriations"
+    },
+    {
+     "date": "2025-04-22",
+     "chamber": "upper",
+     "cls": [
+      "enrolled"
+     ],
+     "desc": "Received"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "withdrawal"
+     ],
+     "desc": "Withdrawn from Appropriations"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "reading-2"
+     ],
+     "desc": "Read 2nd time"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "reading-3"
+     ],
+     "desc": "Read 3rd time"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "upper",
+     "cls": [
+      "passage"
+     ],
+     "desc": "CS passed; YEAS 32 NAYS 4"
+    },
+    {
+     "date": "2025-04-24",
+     "chamber": "lower",
+     "cls": [
+      "enrolled"
+     ],
+     "desc": "Ordered enrolled"
+    },
+    {
+     "date": "2025-06-18",
+     "chamber": "legislature",
+     "cls": [
+      "executive-receipt"
+     ],
+     "desc": "Signed by Officers and presented to Governor"
+    },
+    {
+     "date": "2025-07-03",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Allowed to become Law without Governor's Signature"
+    },
+    {
+     "date": "2025-07-08",
+     "chamber": "legislature",
+     "cls": [],
+     "desc": "Chapter No. 2025-212"
+    }
+   ]
+  }
+ ],
+ "approved_lines": [
+  {
+   "date": "2023-06-12",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2023-06-02",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2023-05-25",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2025-04-18",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2023-02-15",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2024-06-28",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2024-06-13",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2024-06-21",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2023-06-20",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  },
+  {
+   "date": "2023-06-12",
+   "chamber": "legislature",
+   "cls": [
+    "executive-signature"
+   ],
+   "desc": "Approved by Governor"
+  }
+ ],
+ "chapter_lines": [
+  {
+   "date": "2025-05-20",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2025-22"
+  },
+  {
+   "date": "2025-06-23",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2025-146"
+  },
+  {
+   "date": "2026-04-02",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2026-25; Companion bill(s) passed, see CS/CS/HB 991 (Ch. 2026-26)"
+  },
+  {
+   "date": "2025-04-22",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2025-11"
+  },
+  {
+   "date": "2026-04-21",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2026-34"
+  },
+  {
+   "date": "2026-05-12",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2026-73"
+  },
+  {
+   "date": "2026-03-30",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2026-11"
+  },
+  {
+   "date": "2024-06-17",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2024-239"
+  },
+  {
+   "date": "2023-05-26",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2023-143"
+  },
+  {
+   "date": "2023-06-21",
+   "chamber": "legislature",
+   "cls": [],
+   "desc": "Chapter No. 2023-271"
+  }
+ ]
+}
