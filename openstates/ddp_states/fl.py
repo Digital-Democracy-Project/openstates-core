@@ -118,3 +118,30 @@ def clean_text(
 ) -> typing.Tuple[str, str]:
     """Florida's pre-diff cleaning of both sides (`text_extract.apply_prediff_cleaning`)."""
     return _clean_fl_text(prior_text), _clean_fl_text(raw_text)
+
+
+# ── Action labels (OPEN-1076) ────────────────────────────────────────────────────────────────────────────────────────
+# A Senate bill the House companion replaces gets one action line "Substituted HB 385 (Vetoed by Governor)": the House
+# bill's own fate copied onto the Senate bill's line. The scraper tags it `executive-veto`, so the Senate bill, which
+# was laid on the table and never reached the governor, read as Vetoed (stage Vetoed, stopped_in executive).
+# Read on the Mac replica (2026-12-18, all 117,046 stored Florida actions): 20 Senate bills (2023 to 2026) carry the
+# label only through such a line; every one of the 62 `executive-veto` lines is either one of these 20 or starts
+# "Vetoed by Governor" (42, the bill's own veto). Of the 1,374 lines that start "Substituted", the other 1,354 carry no
+# label. The fix is the line's shape: a line that starts "Substituted" reports a substitution, so no governor action
+# named in it is this bill's.
+_SUBSTITUTED_LINE_RE = re.compile(r"\s*Substituted\b")
+
+
+def classify_action(
+    *,
+    description: typing.Optional[str],
+    classification: typing.Sequence[str],
+    chamber: typing.Optional[str],
+    date: typing.Optional[str],
+) -> typing.List[str]:
+    """An action's labels: a line that starts "Substituted" drops the `executive-*` labels (the governor action in its
+    parenthesis is the companion bill's); every other line keeps its labels as given."""
+    labels = list(classification)
+    if _SUBSTITUTED_LINE_RE.match(description or ""):
+        labels = [c for c in labels if not c.startswith("executive-")]
+    return labels
