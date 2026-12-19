@@ -197,6 +197,11 @@ NON_BILL_OTHER_ORDER = re.compile(
 # ── Reader choice (moved unchanged from openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS, OPEN-554) ────────────
 
 
+# OPEN-68: the numbered reader must keep at least this share of the PDF's text layer (non-blank characters), else the
+# whole layer is read. Measured over the 194th's 11,939 PDFs; see `read_pdf`.
+MA_NUMBERED_MIN_SHARE = 0.10
+
+
 def read_pdf(data: bytes, metadata: typing.Any) -> str:
     """A Massachusetts PDF's text. A filed bill prints a line number on every line, and the line-numbered reader keeps
     only the lines that start with one. A paper with no line numbers (a docket paper such as HD 6593, a report, a
@@ -205,15 +210,28 @@ def read_pdf(data: bytes, metadata: typing.Any) -> str:
     line-numbered reader returns no text, and also when it returns only a few stray fragments: under
     `ocr.MIN_TEXT_CHARS_PER_PAGE` non-blank characters per page, the same test `ocr.is_image_only` applies (OPEN-68:
     1,099 of the 194th's text-layer PDFs, such as SD 3881, 25 pages and 88 characters, were stored as a fragment and
-    then taken for scans). Every PDF that reads at 25 or more characters per page reads exactly as before."""
+    then taken for scans). It is also used when the numbered text is under `MA_NUMBERED_MIN_SHARE` (10%) of the PDF's
+    whole text layer: the share is the non-blank characters of the numbered text over the non-blank characters of the
+    plain text `extract_simple_pdf` reads, for the whole document (every character of whitespace dropped, the line
+    numbers, page footers and a committee cover page counted in the plain text only). A numbered bill keeps about 30
+    to 90% (the cover page and line numbers are left out by design); under 10% are the docket papers and short
+    papers whose few numbered lines are all that was kept, and a budget whose tables carry no line number (OPEN-68:
+    693 of the 194th's PDFs, among them H 4001's Senate substituted text, 403 pages, 8%). Every other PDF reads
+    exactly as before."""
     # imported at call time: openstates.fulltext builds its reader table from readers()
-    from openstates.fulltext.common import extract_line_numbered_pdf, extract_simple_pdf
+    from openstates.fulltext.common import extract_simple_pdf
     from openstates.fulltext.ocr import is_image_only
+    from openstates.fulltext.utils import text_after_line_numbers
 
-    text = extract_line_numbered_pdf(data, metadata)
-    if text.strip() and not is_image_only(text, data):
+    plain = extract_simple_pdf(data, metadata)
+    text = text_after_line_numbers(plain)  # what upstream's extract_line_numbered_pdf returns
+    if text.strip() and not is_image_only(text, data) and _non_blank(text) >= MA_NUMBERED_MIN_SHARE * _non_blank(plain):
         return text
-    return extract_simple_pdf(data, metadata)
+    return plain
+
+
+def _non_blank(text: str) -> int:
+    return len(re.sub(r"\s", "", text))
 
 
 def readers():

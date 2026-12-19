@@ -223,3 +223,130 @@ def test_ma_pdf_with_nothing_numbered_still_falls_back_to_the_plain_text():
     data = _pdf([SD3920_LETTER_OTHER_PAGE])
     assert not extract_line_numbered_pdf(data, MA_PDF_METADATA).strip()
     assert _read(data) == extract_simple_pdf(data, MA_PDF_METADATA)
+
+
+# OPEN-68 (second change): the numbered reader can keep more than 25 characters a page and still be a fragment of the
+# PDF: about 700 of the 194th's PDFs (590 docket papers, 103 short numbered papers and budget texts, 36,236 pages; H 4001's
+# Senate substituted text keeps 8% of 403 pages) hold a few numbered lines among pages of unnumbered text. `read_pdf`
+# reads the whole text layer when the numbered text is under 10% of it (non-blank characters, whole document). A numbered
+# bill whose committee cover page is left out by design keeps 30 to 90% and stays numbered (3,569 of the 194th's).
+# The lines are the real text of the papers named, in a plain Helvetica PDF as above.
+DOCKET_LETTER_PAGE_1 = SD3920_LETTER_PAGE_1 + SD3920_LETTER_OTHER_PAGE * 4  # the real letter body, unnumbered
+STRAY_NUMBERED_LINE = "250   Washington Street, Boston, MA 02108-4619, attention of the Commissioner"
+H2877_BILL_PAGES = [
+    [
+        "1   SECTION 1. Chapter 32 of the General Laws is hereby amended by striking out section 6, as appearing in the 2022",
+        "2   Official Edition, and inserting in place thereof the following section:-",
+        "3          Section 6. Any member in service classified in Group 1 to whom the provisions of this section apply",
+        "4   shall be allowed an ordinary disability retirement allowance if the member is unable to perform the duties.",
+    ]
+]
+COMMITTEE_COVER_PAGE = [
+    "The committee on Public Service to which was referred the petition of the member for legislation relating to",
+    "retirement benefits for members of the contributory retirement system, reports recommending that the accompanying",
+    "bill ought to pass. For the committee. Notice of the hearing and the committee's rules are printed with the report.",
+    "Chairs of the committee on Public Service: the House Chair and the Senate Chair, State House, Boston, MA 02133.",
+]
+
+
+def _share(data):
+    """(numbered non-blank characters, plain non-blank characters, share) as the rule counts them."""
+    from openstates.fulltext.utils import text_after_line_numbers
+
+    plain = extract_simple_pdf(data, MA_PDF_METADATA)
+    numbered = text_after_line_numbers(plain)
+    return _nonblank(numbered), _nonblank(plain), _nonblank(numbered) / max(_nonblank(plain), 1)
+
+
+def _sized_pdf(numbered_chars, plain_chars):
+    """One page whose numbered text is `numbered_chars` non-blank characters and whose whole layer (the line number
+    counted) is `plain_chars`; the rest is unnumbered lines of 80 letters."""
+    filler = plain_chars - numbered_chars - 1  # the "1" of the line number
+    lines = ["1   " + "a" * numbered_chars]
+    while filler > 0:
+        lines.append("b" * min(80, filler))
+        filler -= 80
+    return _pdf([lines])
+
+
+def test_ma_docket_with_a_numbered_address_on_each_page_reads_the_whole_layer():
+    pages = [[STRAY_NUMBERED_LINE] + DOCKET_LETTER_PAGE_1 for _ in range(4)]
+    data = _pdf(pages)
+    numbered, plain, share = _share(data)
+    # the situation: above the 25-a-page rule of the first change, yet a few percent of the layer
+    assert numbered >= 25 * 4 and share < 0.10, (numbered, plain, share)
+    assert not ocr.is_image_only(extract_line_numbered_pdf(data, MA_PDF_METADATA), data)
+
+    text = _read(data)
+
+    assert text == extract_simple_pdf(data, MA_PDF_METADATA)
+    assert "Pursuant to Section 2UUUU of Chapter 29" in text
+    assert "enclosed a report from the Department of Public Health" in text
+
+
+def test_ma_short_numbered_paper_with_an_unnumbered_body_reads_the_whole_layer():
+    # a 2-page paper (the shape of H 1508, S 2137, S 2784): a numbered line or two, a letter's worth of other text
+    pages = [[STRAY_NUMBERED_LINE] + SD3920_LETTER_PAGE_1 * 2, SD3920_LETTER_OTHER_PAGE * 6]
+    data = _pdf(pages)
+    assert _share(data)[2] < 0.10
+    assert _read(data) == extract_simple_pdf(data, MA_PDF_METADATA)
+
+
+def test_ma_numbered_bill_with_its_cover_page_left_out_stays_numbered():
+    # the 3,569 numbered bills: an unnumbered committee cover page is left out by design, the bill text is numbered
+    data = _pdf([COMMITTEE_COVER_PAGE] * 2 + H2877_BILL_PAGES * 2)
+    numbered, plain, share = _share(data)
+    assert 0.10 < share < 0.60, (numbered, plain, share)
+
+    text = _read(data)
+
+    assert text == extract_line_numbered_pdf(data, MA_PDF_METADATA)
+    assert "ordinary disability retirement allowance" in text
+    assert "The committee on Public Service" not in text
+
+
+def test_ma_senate_substituted_text_with_8_percent_numbered_reads_the_whole_layer():
+    # H 4001 v2 (403 pages, 8% numbered, 173 characters a page): a few numbered lines on pages of tables
+    table_row = "Line item appropriation 1599-0026 Reserve for the Operational Services Division 12,500,000 4,200,000"
+    page = ["1   " + "Provided, that the amounts shall be expended for the purposes of this item and for no other"] + [
+        table_row
+    ] * 10
+    data = _pdf([page] * 6)
+    numbered, plain, share = _share(data)
+    assert 0.06 < share < 0.10 and numbered >= 25 * 6, (numbered, plain, share)
+
+    assert _read(data) == extract_simple_pdf(data, MA_PDF_METADATA)
+
+
+def test_ma_threshold_is_10_percent_of_the_text_layer():
+    # 100 numbered characters of a 1,011 / 1,001 / 1,000 / 990 character layer: 9.9%, 9.99%, exactly 10%, 10.1%
+    for numbered, plain, expect_numbered in (
+        (100, 1011, False),
+        (100, 1001, False),
+        (100, 1000, True),
+        (100, 990, True),
+    ):
+        data = _sized_pdf(numbered, plain)
+        got_numbered, got_plain, _ = _share(data)
+        assert (got_numbered, got_plain) == (numbered, plain)
+        assert (_read(data) == extract_line_numbered_pdf(data, MA_PDF_METADATA)) is expect_numbered, (numbered, plain)
+        if not expect_numbered:
+            assert _read(data) == extract_simple_pdf(data, MA_PDF_METADATA)
+
+
+def test_ma_share_is_one_figure_for_the_whole_document_not_per_page():
+    # a page with no numbered line at all (a cover) does not send the document to plain: 0% on that page, about 54% overall
+    cover_first = _pdf([COMMITTEE_COVER_PAGE] + H2877_BILL_PAGES * 3)
+    assert _share(cover_first)[2] > 0.30
+    assert _read(cover_first) == extract_line_numbered_pdf(cover_first, MA_PDF_METADATA)
+    # and one dense numbered page among many unnumbered ones does not keep the document numbered: 100% on that page
+    one_dense = _pdf(H2877_BILL_PAGES + [SD3920_LETTER_OTHER_PAGE * 6] * 8)
+    assert _share(one_dense)[2] < 0.10
+    assert _read(one_dense) == extract_simple_pdf(one_dense, MA_PDF_METADATA)
+
+
+def test_ma_pdf_with_no_text_layer_at_all_reads_empty_and_does_not_divide():
+    data = _pdf([[]])
+    assert _share(data)[1] == 0
+    assert _read(data) == extract_simple_pdf(data, MA_PDF_METADATA)
+    assert not _read(data).strip()
