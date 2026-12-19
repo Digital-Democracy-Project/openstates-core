@@ -270,3 +270,49 @@ def xml_tree_to_lines(
     walk(root)
     flush()
     return "\n".join(lines)
+
+
+# OPEN-1765: block-level elements whose boundary must not glue the words on each side together.
+_BLOCK_TAGS = frozenset(
+    "address article aside blockquote br dd div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header "
+    "hr li main nav ol p pre section table tbody td tfoot th thead tr ul".split()
+)
+
+
+def text_content_with_block_breaks(element: typing.Any) -> str:
+    """`element.text_content()`, with a newline wherever a block-level element starts or ends between two pieces of text
+    that have no whitespace between them.
+
+    lxml's `text_content()` joins every text node with no separator, so `<p><span>legislature</span></p><p><span>2026
+    regular session</span></p>` read "legislature2026 regular session". Here a boundary that already has whitespace in
+    the source is left exactly as it is, so only the glued ones change, and only by one added newline each: the text
+    without its whitespace is identical to `text_content()`'s. HTML only: tag names are compared in lower case without a
+    namespace, so a namespace-qualified tag is not a block."""
+    pieces: typing.List[typing.Optional[str]] = []  # None marks a block boundary
+
+    def walk(el: typing.Any) -> None:
+        block = isinstance(el.tag, str) and el.tag.lower() in _BLOCK_TAGS
+        if block:
+            pieces.append(None)
+        # comments and processing instructions have a non-string tag and no text content of their own
+        if isinstance(el.tag, str) and el.text:
+            pieces.append(el.text)
+        for child in el:
+            walk(child)
+            if child.tail:
+                pieces.append(child.tail)
+        if block:
+            pieces.append(None)
+
+    walk(element)
+    out: typing.List[str] = []
+    pending_break = False
+    for piece in pieces:
+        if piece is None:
+            pending_break = True
+            continue
+        if pending_break and out and not out[-1][-1:].isspace() and not piece[:1].isspace():
+            out.append("\n")
+        pending_break = False
+        out.append(piece)
+    return "".join(out)
