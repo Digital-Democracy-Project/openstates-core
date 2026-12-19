@@ -61,7 +61,12 @@ NOT_A_VERSION_WHEN_SIBLING = {"Signed Enrolled Bill (PDF)": "Enrolled with Gover
 # 2.9% of its lines starting with a number, against 23% or more for every Introduced, Prefiled, Reprinted and
 # Enrolled-with-Governor's-Action paper bar one tiny bill (SF 162, 6.7%). 393 of the 427 are read in full by
 # `pdftotext`; the other 34 (26 signed enrolled, 8 marked up) are image-only scans with no text layer and no fonts, which
-# read empty before and after (OCR is out of scope).
+# read empty before and after.
+# OPEN-1759: those 34 are now read with Tesseract: `OCR_IMAGE_ONLY_PDF` (below) sends a PDF to the generic OCR step
+# (`text_extract._read_text`, OPEN-1642) only when this reader's text is next to nothing for its page count
+# (`fulltext.ocr.is_image_only`), which none of the other 6,617 saved Iowa PDFs is (replay over the Mac archive copy, 6,651 PDFs, 2026-12-19: 34 go to OCR, 1,124 pages). The row is stored `ocr_applied`.
+OCR_IMAGE_ONLY_PDF = True
+
 # The signature is two conditions together: the text opens with a governor / Secretary of the Senate letter, and at
 # most 10% of its lines start with a number (upstream's own line-numbered test in `extract_sometimes_numbered_pdf`).
 # Neither alone does: 67 numbered papers have "GOVERNOR" in their first 400 characters ("BY (PROPOSED GOVERNOR
