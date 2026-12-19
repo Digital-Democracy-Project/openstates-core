@@ -96,7 +96,8 @@ def test_only_lines_between_the_first_and_the_last_numbered_line_are_added(monke
         " 2   second numbered line",
         " 2",
         " 3   third numbered line",
-        "Reading Clerk",  # after the last numbered line
+        "",
+        "Reading Clerk",  # after the last numbered line, past a blank line
     ]
     _fake(monkeypatch, "\n".join(body))
     assert READ(b"", META).split("\n") == [
@@ -105,6 +106,35 @@ def test_only_lines_between_the_first_and_the_last_numbered_line_are_added(monke
         "second numbered line",
         "third numbered line",
     ]
+
+
+def test_the_unnumbered_line_right_under_the_last_numbered_line_is_kept(monkeypatch):
+    body = [
+        " 1   first numbered line",
+        " 2   COMMITTEE REPORT BY: COMMITTEE ON ENERGY",
+        "     OVERSIGHT, dated 04/23/2025 - DO PASS, As Amended.",
+        " 3",
+        "",
+        "     SB1 HFLR   Page 1",
+    ]
+    _fake(monkeypatch, "\n".join(body))
+    assert READ(b"", META).split("\n") == [
+        "first numbered line",
+        "COMMITTEE REPORT BY: COMMITTEE ON ENERGY",
+        "OVERSIGHT, dated 04/23/2025 - DO PASS, As Amended.",
+    ]
+
+
+def test_sb713_house_floor_keeps_the_committee_outcome_line():
+    """OPEN-1766: the legislature's PDF (SB 713, 2025, House floor version, 5 pages) ends with the committee report
+    and, under it, the outcome line; the reader dropped it. Page footers stay out."""
+    data = _read("ok_sb713_house_floor.pdf")
+    text = READ(data, META)
+    lines = text.splitlines()
+    assert lines[-2] == "COMMITTEE REPORT BY: COMMITTEE ON ENERGY AND NATURAL RESOURCES"
+    assert lines[-1] == "OVERSIGHT, dated 04/23/2025 - DO PASS, As Amended."
+    assert "SB713 HFLR" not in text and "BOLD FACE denotes" not in text
+    assert "SECTION 2.        This act shall become effective January 1, 2026." in lines
 
 
 def test_a_two_page_paper_loses_its_page_footers(monkeypatch):
