@@ -102,3 +102,18 @@ def test_minnesota_zero_or_several_matching_containers_still_fail_loudly():
     two_xtend = b"<html><body><div class='xtend'>a</div><div class='xtend'>b</div></body></html>"
     with pytest.raises(ValueError):
         handle_minnesota_html(two_xtend, META)
+
+
+def test_minnesota_screen_reader_markers_are_not_glued_to_neighbouring_words():
+    # real shape from SF 2298: `<span class="sr-only">new text begin </span>` right against a word
+    bill = (
+        b"<html><body><div id='document'><p>the area<span class='sr-only'>deleted text begin </span><del>x</del>"
+        b"<span class='sr-only'>deleted text end </span>a<span class='sr-only'>new text begin </span>"
+        b"<ins>new</ins><span class='sr-only'>new text end </span>city</p></div></body></html>"
+    )
+    text = handle_minnesota_html(bill, META)
+    assert "areadeleted" not in text and "anew" not in text
+    assert text.split() == "the area deleted text begin x deleted text end a new text begin new new text end city".split()
+    # and the same markers already separated by the page's own whitespace are left exactly as before
+    spaced = b"<html><body><div id='document'><p>a <span class='sr-only'>new text begin </span>b</p></div></body></html>"
+    assert handle_minnesota_html(spaced, META) == "a new text begin b"

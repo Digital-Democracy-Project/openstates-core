@@ -12,12 +12,15 @@ from lxml import html
 from .common import Metadata
 from .utils import clean, text_content_with_block_breaks
 
+# the screen-reader markers `<span class="sr-only">new text begin </span>` that surround inserted and deleted text
+_MARKER_CLASSES = frozenset({"sr-only"})
+
 
 def _read_document_div(data: bytes, metadata: Metadata) -> str:
     """The same one-match check and `clean` as upstream's by-id extractor, with block boundaries kept (OPEN-1765)."""
     matching = html.fromstring(data).findall(".//div[@id='document']")
     assert len(matching) == 1, f"{len(matching)} matches for .//div[@id='document']"
-    return clean(text_content_with_block_breaks(matching[0]))
+    return clean(text_content_with_block_breaks(matching[0], _MARKER_CLASSES))
 
 
 def handle_minnesota_html(data: bytes, metadata: Metadata) -> str:
@@ -30,4 +33,4 @@ def handle_minnesota_html(data: bytes, metadata: Metadata) -> str:
         raise ValueError(f"{len(found)} matches for .//div[@class='xtend'] and no div#document")
     for number in found[0].xpath(".//var"):
         number.drop_tree()
-    return clean(text_content_with_block_breaks(found[0]))
+    return clean(text_content_with_block_breaks(found[0], _MARKER_CLASSES))
