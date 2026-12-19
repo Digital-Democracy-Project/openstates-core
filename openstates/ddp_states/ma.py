@@ -151,8 +151,9 @@ def clean_text(
 # ── Scanned PDFs (OPEN-68, OPEN-1642) ──────────────────────────────────────────────────────────────────────────────
 # 97 of the 194th's PDFs are pictures of paper with no text layer (pdftotext gives 0 characters on every one): 95 HD/SD
 # docket papers and 2 numbered House bills (H 18, H 5608). Switching the flag on makes the text step read a PDF with
-# Tesseract (`fulltext/ocr.py`) only when `read_pdf` (above) found under 25 characters per page; a PDF with a text layer,
-# line-numbered or not, never reaches OCR. The row is stored with `ocr_applied` set and takes no comparison.
+# Tesseract (`fulltext/ocr.py`) only when `read_pdf` (above) found under 25 characters per page, even after falling back
+# to the plain text layer; a PDF with a text layer, line-numbered or not, never reaches OCR. The row is stored with
+# `ocr_applied` set and takes no comparison.
 OCR_IMAGE_ONLY_PDF = True
 
 
@@ -200,13 +201,17 @@ def read_pdf(data: bytes, metadata: typing.Any) -> str:
     """A Massachusetts PDF's text. A filed bill prints a line number on every line, and the line-numbered reader keeps
     only the lines that start with one. A paper with no line numbers (a docket paper such as HD 6593, a report, a
     letter of transmittal, a veto message such as H 5401) has none of those lines, so that reader returned nothing and
-    the document was stored as a failed extraction (786 of the 194th's PDFs). Only when it returns no text, the PDF's
-    plain text is used instead; every PDF that already reads as before reads exactly as before."""
+    the document was stored as a failed extraction (786 of the 194th's PDFs). The plain text is used instead when the
+    line-numbered reader returns no text, and also when it returns only a few stray fragments: under
+    `ocr.MIN_TEXT_CHARS_PER_PAGE` non-blank characters per page, the same test `ocr.is_image_only` applies (OPEN-68:
+    1,099 of the 194th's text-layer PDFs, such as SD 3881, 25 pages and 88 characters, were stored as a fragment and
+    then taken for scans). Every PDF that reads at 25 or more characters per page reads exactly as before."""
     # imported at call time: openstates.fulltext builds its reader table from readers()
     from openstates.fulltext.common import extract_line_numbered_pdf, extract_simple_pdf
+    from openstates.fulltext.ocr import is_image_only
 
     text = extract_line_numbered_pdf(data, metadata)
-    if text.strip():
+    if text.strip() and not is_image_only(text, data):
         return text
     return extract_simple_pdf(data, metadata)
 
