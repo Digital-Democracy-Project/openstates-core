@@ -61,3 +61,57 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
     from openstates.utils.version_ordering import STAGE_ENACTED
 
     return (STAGE_ENACTED, 0.0) if note == "Signed Act" else None
+
+
+# ── PDF reader: keep the tables of a line-numbered print (OPEN-1761) ──────────────────────────────────────────────────
+# An Introduction or Engrossment prints a margin number on each line of the bill's own text, and upstream's
+# `text_after_line_numbers` keeps only the lines that start with a number. The tables a budget bill prints between its
+# numbered lines (fund and capital-project lists with a code, a name and an amount) carry no margin number, so they were
+# thrown away: B 26-0663's Engrossment stored 1,720 words of the 4,157 its PDF prints (the legislature's own file, read
+# with `pdftotext -layout`, 2026-12-19; the stored copy had 1,907 against 5,501 on the site, OPEN-1761). The Mayor's
+# transmittal letter and the memos bound into an Introduction are not tables, and stay out as before (Ramon accepted that
+# on 2026-12-19). Here an unnumbered block of lines (consecutive lines, none blank, none a stamp or a page number) that
+# has a column gap on any line (a run of three or more spaces between two words) is a table and is kept whole, so a
+# project name wrapped onto a second line stays with its row. A margin number is one to three digits: a table row that
+# starts with a code ("1010191 Audit Engagement Fund") is a row, not a numbered line.
+_DC_MARGIN_NUMBERED_LINE = re.compile(r"\s*\d{1,3}\s+(\S.*)")
+_DC_PAGE_FURNITURE = re.compile(r"\d+|(?:INTRODUCED|ENGROSSED|ENROLLED)(?: ORIGINAL)?")
+_DC_COLUMN_GAP = re.compile(r"\S {3,}\S")
+
+
+def _text_after_line_numbers_keeping_tables(pdf_text: str) -> str:
+    out: typing.List[str] = []
+    block: typing.List[str] = []
+
+    def end_block() -> None:
+        if any(_DC_COLUMN_GAP.search(line) for line in block):
+            out.extend(line.strip() for line in block)
+        block.clear()
+
+    for line in pdf_text.splitlines():
+        text = line.strip()
+        if not text or _DC_PAGE_FURNITURE.fullmatch(text):
+            end_block()
+            continue
+        match = _DC_MARGIN_NUMBERED_LINE.match(line)
+        if match:
+            end_block()
+            out.append(match.group(1))
+        else:
+            block.append(line)
+    end_block()
+    return "\n".join(out)
+
+
+def read_dc_pdf(data: bytes, metadata: typing.Any) -> str:
+    """Upstream's `extract_sometimes_numbered_pdf`, reading a numbered print with its tables kept."""
+    from openstates.fulltext.common import extract_sometimes_numbered_pdf
+
+    return extract_sometimes_numbered_pdf(
+        data, metadata, numbered_reader=_text_after_line_numbers_keeping_tables
+    )
+
+
+def readers():
+    """The District of Columbia's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
+    return {"application/pdf": read_dc_pdf}

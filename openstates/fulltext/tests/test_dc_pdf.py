@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from openstates.cli.text_extract import _has_text
+from openstates.ddp_states import dc
 from openstates.fulltext import CONVERSION_FUNCTIONS
 from openstates.fulltext.common import extract_sometimes_numbered_pdf
 
@@ -36,8 +37,10 @@ def _read(name: str) -> str:
 
 
 def test_dc_uses_the_plain_pdf_reader_not_ocr():
-    # the shared plain pdftotext reader ; not the textract/tesseract closure
-    assert READ is extract_sometimes_numbered_pdf
+    # the plain pdftotext reader (OPEN-1761: D.C.'s own `read_dc_pdf`, which is upstream's
+    # `extract_sometimes_numbered_pdf` with a numbered-print reader that keeps the tables); not the textract/tesseract closure
+    assert READ is dc.read_dc_pdf
+    assert READ is not extract_sometimes_numbered_pdf
     assert set(CONVERSION_FUNCTIONS["dc"]) == {"application/pdf"}
 
 
