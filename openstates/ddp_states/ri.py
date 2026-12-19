@@ -16,6 +16,8 @@ label and line is left as given; "Committee recommended Substitute A be held for
 import re
 import typing
 
+from openstates.ddp_states._stored_text import StoredTextShape
+
 # Searched, not anchored: the stored text starts with the date the site prints ("04/28/2026 ").
 _HELD_FOR_FURTHER_STUDY = re.compile(r"\bheld for further study\b", re.I)
 
@@ -44,3 +46,22 @@ def readers():
 
     # OPEN-1173: struck-out words removed by Alabama's reader, see fulltext/al.py.
     return {"application/pdf": read_without_struck_text(extract_sometimes_numbered_pdf)}
+
+
+# ── Stored-text noise (rule C6; OPEN-1757) ────────────────────────────────────────────────────────────────────────────
+# Every Rhode Island bill PDF opens with the page header "2026 -- H 8588" (the year, "--", the bill number, then " SUBSTITUTE A"
+# and/or " AS AMENDED" on a later print), over the "LC006514" drafting-file code. Rhode Island's PDFs are numbered, and the
+# numbered reader keeps only a line that starts with a number: the year was taken for a margin number, so what is stored
+# is its tail, "-- H 8588", as the FIRST line of the text and nowhere else (Mac replica, 2026-12-19: all 3,383 stored Rhode
+# Island documents start with it, 3,016 as "-- H 8588" / "-- S 2001" and 367 with a SUBSTITUTE/AS AMENDED suffix; none has
+# it past the first line; none is an OCR text). The tail is not the page's words (the page prints "2026 -- H 8588") and not
+# the bill's text, so it is dropped from the stored text. Only the whole line is dropped, by the write-time guard's rules.
+STORED_TEXT_NOISE = {
+    "application/pdf": (
+        StoredTextShape(
+            "header_tail",
+            re.compile(r"-- [HS] \d{1,5}(?: SUBSTITUTE [A-Z])?(?: AS AMENDED)?"),
+            ("substitute", "as", "amended"),
+        ),
+    ),
+}
