@@ -3,8 +3,10 @@
 The text samples below are short, synthetic, and have the shape `pdftotext -layout` gave on six real PDFs from
 www.cga.ct.gov (a Raised Bill, a Governor's Bill, a House Joint Resolution, a committee's Joint Favorable text, a file
 copy and a Public Act): the words are made up, the layout (margin numbers, "T" table rows, running titles, page footers,
-the effective-date table and the back matter after it) is what was measured. No page of a real PDF is stored here.
+the effective-date table and the back matter after it) is what was measured. No page of a real PDF is stored here; OPEN-1767 stores the `pdftotext` text (not the PDF) of one real bill, SB 87.
 """
+
+from pathlib import Path
 
 import pytest
 
@@ -122,6 +124,10 @@ def test_a_numbered_bill_keeps_its_body_without_margin_numbers():
         "(2) The department may [(A)] (i) act, and [(B)] (ii) report.",
         "Sec. 2. This section is new.",
         "(a) a four digit margin number.",
+        # OPEN-1767: the effective-date table is kept, the committee's vote list after it is not
+        "This act shall take effect as follows and shall amend the following",
+        "sections:",
+        "Section 1     from passage                1-1(2)",
     ]
 
 
@@ -137,8 +143,6 @@ def test_cover_running_titles_footers_and_back_matter_are_not_text():
         "LCO",
         "of 2",
         "AN ACT CONCERNING",
-        "This act shall take effect",
-        "from passage                1-1(2)",
         "Joint Favorable",
     ):
         assert noise not in text, noise
@@ -148,7 +152,8 @@ def test_the_back_matter_is_cut_even_if_the_effective_date_sentence_carries_a_ma
     text = NUMBERED_BILL.replace("      This act shall take effect", "42    This act shall take effect")
     cut = clean_connecticut_pdf_text(text)
     assert cut == clean_connecticut_pdf_text(NUMBERED_BILL)
-    assert "This act shall" not in cut and "Joint Favorable" not in cut
+    assert "Joint Favorable" not in cut
+    assert "This act shall take effect as follows" in cut and "Section 1     from passage" in cut
 
 
 def test_a_governors_bill_table_keeps_its_rows_and_continuation_lines_without_t_numbers():
@@ -301,6 +306,9 @@ def test_a_short_bill_whose_cover_outweighs_its_numbered_lines_is_still_read_as_
     assert clean_connecticut_pdf_text(text).split("\n") == [
         "Section 1. Numbers 278 and 286 of the special acts are repealed.",
         "Section 2. More.",
+        "This act shall take effect as follows and shall amend the following",
+        "sections:",
+        "Section 1           October 1, 2026                         New section",
     ]
 
 
@@ -402,3 +410,181 @@ def test_an_act_whose_first_number_like_line_is_a_year_row_stays_unnumbered_even
     filler = "".join("Words of section %d of the act.\n" % n for n in range(40))
     text = "Cover\nAssembly convened:\n" + filler + "  1996                         $112,500\n  1     first item\n"
     assert clean_connecticut_pdf_text(text).split("\n")[-2:] == ["  1996                         $112,500", "  1     first item"]
+
+
+# ── OPEN-1767: the effective-date table is kept; what the legislature prints after it is not ────────────────────────────
+
+_SB87 = Path(__file__).parent / "testdata" / "ct_sb87_substitute_bill_pdftotext_layout.txt"
+_SB87_TABLE = [
+    "This act shall take effect as follows and shall amend the following",
+    "sections:",
+    "Section 1     from passage                 New section",
+    "Sec. 2        January 1, 2027              New section",
+    "Sec. 3        January 1, 2027              New section",
+    "Sec. 4        January 1, 2027              38a-479b(c)",
+]
+
+
+def test_sb_87_real_pdftotext_keeps_its_table_and_nothing_after_it():
+    # `pdftotext -layout` of the real Substitute Bill No. 87 as www.cga.ct.gov serves it (7 pages, 1,747 words; the same
+    # file as stored document 440496). Before OPEN-1767 the text ended at "(E)..." and Section 4's date was lost.
+    text = clean_connecticut_pdf_text(_SB87.read_text())
+    lines = text.split("\n")
+    assert lines[-6:] == _SB87_TABLE
+    assert len(text.split()) == 1387 + 39  # the 1,387 words stored today, plus the table's 39
+    # everything the old reader dropped after the table is still dropped
+    for dropped in ("Statement of Legislative Commissioners", "The title was changed", "for consistency", "Joint Favorable"):
+        assert dropped not in text, dropped
+    assert not any(line.startswith("LCO") or "Substitute Bill No." in line for line in lines)
+    # the line the old text ended on is still right before the table
+    assert lines[-7] == "timely filing requirements."
+
+
+def test_a_table_that_ends_at_a_statement_of_purpose_then_vote_line_and_fiscal_note():
+    # a file copy: table, the statement of purpose, the committee's vote line, the fiscal note (all after the table)
+    text = (
+        "1        Section 1. Words.\n2      More words.\n"
+        "\n      This act shall take effect as follows and shall amend the following sections:\n\n"
+        "      Section 1     October 1, 2026     New section\n"
+        "      Sec. 2        July 1, 2027        4-1\n"
+        "\n      Statement of Purpose:\n      To do things.\n"
+        "\n      JUD         Joint Favorable Subst.\n"
+        "      The following Fiscal Impact Statement and Bill Analysis are prepared for the benefit of the members of\n"
+        "      Agency Affected            Fund-Effect               FY 27 $\n"
+        "      UConn                    OF - Cost                  3,262,561\n"
+    )
+    assert clean_connecticut_pdf_text(text).split("\n") == [
+        "Section 1. Words.",
+        "More words.",
+        "This act shall take effect as follows and shall amend the following sections:",
+        "Section 1     October 1, 2026     New section",
+        "Sec. 2        July 1, 2027        4-1",
+    ]
+
+
+def test_a_governors_bills_table_is_kept_and_its_numbered_fiscal_tables_after_it_are_not():
+    text = (
+        "1        Section 1. The following sums are appropriated:\n"
+        "T1        GENERAL FUND                                                   2025-2026\n"
+        "T2        Personal Services                                               5,775,000\n"
+        "\n      This act shall take effect as follows and shall amend the following sections:\n\n"
+        "      Section 1     from passage                 New section\n"
+        "T3        OFFICE OF POLICY AND MANAGEMENT                                 300,000\n"
+        "T4        Other Expenses                                                  8,645,124   20,086,113\n"
+    )
+    out = clean_connecticut_pdf_text(text).split("\n")
+    assert out[-2:] == [
+        "This act shall take effect as follows and shall amend the following sections:",
+        "Section 1     from passage                 New section",
+    ]
+    assert "300,000" not in "\n".join(out) and "8,645,124" not in "\n".join(out)
+
+
+def test_a_row_that_wraps_keeps_its_second_line_but_a_paragraph_after_a_blank_line_does_not():
+    text = (
+        "1        Section 1. Words.\n"
+        "\n      This act shall take effect as follows and shall amend the following sections:\n\n"
+        "      Section 1     from passage                 New section\n"
+        "      Sec. 2        October 1, 2026              1-1, 1-2, 1-3, 1-4,\n"
+        "                                                 1-5 and 1-6\n"
+        "      Sec. 3        October 1, 2026              New section\n"
+        "\n      Statement of Legislative Commissioners:\n      The title was changed.\n"
+    )
+    out = clean_connecticut_pdf_text(text).split("\n")
+    assert out[-3:] == [
+        "Sec. 2        October 1, 2026              1-1, 1-2, 1-3, 1-4,",
+        "1-5 and 1-6",
+        "Sec. 3        October 1, 2026              New section",
+    ]
+    assert "The title was changed." not in out and "Statement of Legislative Commissioners:" not in out
+
+
+def test_a_table_split_by_a_page_break_keeps_both_halves_without_the_running_title_and_footer():
+    text = (
+        "1        Section 1. Words.\n"
+        "\n      This act shall take effect as follows and shall amend the following sections:\n\n"
+        "      Section 1     from passage                 New section\n"
+        "\n     LCO                                                                  1 of 2\f"
+        "                               Substitute Bill No. 100\n"
+        "\n      Sec. 2        January 1, 2027              New section\n"
+        "\n      Statement of Legislative Commissioners:\n      The title was changed.\n"
+        "\n     LCO                                                                  2 of 2\f"
+    )
+    out = clean_connecticut_pdf_text(text).split("\n")
+    assert out[-2:] == [
+        "Section 1     from passage                 New section",
+        "Sec. 2        January 1, 2027              New section",
+    ]
+    assert not any("LCO" in line or "Bill No." in line or "Statement" in line for line in out)
+
+
+def test_a_sentence_without_a_colon_gives_no_table_and_the_document_ends_where_it_did():
+    text = (
+        "1        Section 1. Words.\n"
+        "\n      This act shall take effect as follows and shall amend the following\n"
+        "      sections\n"
+        "\n      Section 1     from passage                 New section\n"
+        "      Sec. 2        January 1, 2027              New section\n"
+        "\n      Statement of Purpose:\n      To do things.\n"
+    )
+    assert clean_connecticut_pdf_text(text) == "Section 1. Words."
+
+
+def test_a_table_row_line_with_a_margin_number_keeps_the_row_without_it():
+    text = (
+        "1        Section 1. Words.\n"
+        "5      This act shall take effect as follows and shall amend the following sections:\n"
+        "6      Section 1     from passage                 New section\n"
+        "7      Sec. 2        January 1, 2027              New section\n"
+    )
+    assert clean_connecticut_pdf_text(text).split("\n")[-2:] == [
+        "Section 1     from passage                 New section",
+        "Sec. 2        January 1, 2027              New section",
+    ]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Statement of Purpose:",
+        "Statement of Legislative Commissioners:",
+        "JUD         Joint Favorable Subst.",
+        "The following Fiscal Impact Statement and Bill Analysis are prepared for the benefit of the members of",
+        # a heading or running title this reader has never seen: unknown text under the last row is not kept
+        "Some Heading Nobody Has Seen:",
+        "Raised Bill No. 5001",
+        "Fiscal Note",
+    ],
+)
+def test_the_furniture_right_under_the_last_row_without_a_blank_line_is_not_a_wrapped_row(heading):
+    text = (
+        "1        Section 1. Words.\n"
+        "      This act shall take effect as follows and shall amend the following sections:\n"
+        "      Section 1     from passage                 New section\n"
+        "      " + heading + "\n      More furniture.\n"
+    )
+    assert clean_connecticut_pdf_text(text).split("\n")[-1] == "Section 1     from passage                 New section"
+
+
+def test_a_sentence_that_meets_back_matter_before_its_colon_gives_no_table():
+    text = (
+        "1        Section 1. Words.\n"
+        "      This act shall take effect as follows and shall amend the following\n"
+        "      Statement of Purpose:\n"
+        "      To do things.\n"
+    )
+    assert clean_connecticut_pdf_text(text) == "Section 1. Words."
+
+
+def test_a_row_keeps_one_wrapped_line_and_a_second_deeply_indented_line_is_not_kept():
+    text = (
+        "1        Section 1. Words.\n"
+        "\n      This act shall take effect as follows and shall amend the following sections:\n\n"
+        "      Sec. 2        October 1, 2026              1-1, 1-2, 1-3, 1-4,\n"
+        "                                                 1-5 and 1-6\n"
+        "                                                 unknown deeply indented text\n"
+    )
+    assert clean_connecticut_pdf_text(text).split("\n")[-2:] == [
+        "Sec. 2        October 1, 2026              1-1, 1-2, 1-3, 1-4,",
+        "1-5 and 1-6",
+    ]
