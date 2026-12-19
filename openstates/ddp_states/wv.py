@@ -53,6 +53,9 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
 # ── Reader choice (OPEN-991; adds West Virginia's `application/pdf` and Word entries, which upstream does not have) ───
 
 
+_AMENDMENT_PAGE = re.compile(r"/(?:floor|com)_amends/")
+
+
 def _read_text_container(data: bytes, metadata: typing.Mapping[str, typing.Any]) -> str:
     """The `textcontainer` element's text without the `<style>` and `<script>` elements inside it (OPEN-1729).
 
@@ -66,7 +69,13 @@ def _read_text_container(data: bytes, metadata: typing.Mapping[str, typing.Any])
 
     from openstates.fulltext.utils import clean
 
-    matching = html.fromstring(data).xpath('.//*[@class="textcontainer"]')
+    tree = html.fromstring(data)
+    matching = tree.xpath('.//*[@class="textcontainer"]')
+    if not matching and _AMENDMENT_PAGE.search(str(metadata.get("url", ""))):
+        # OPEN-1752: a floor- or committee-amendment page (".../floor_amends/hb5398 sfa rose 3-12 adopted.htm") is a bare
+        # `<body>` of paragraphs with no `textcontainer` (507 stored 2026 pages read as errors with empty text); the page
+        # itself is the text. Any other page without exactly one container still fails loudly, as before.
+        matching = [tree]
     assert len(matching) == 1, f"{len(matching)} matches for textcontainer"
     container = matching[0]
     for element in container.xpath(".//style | .//script"):
