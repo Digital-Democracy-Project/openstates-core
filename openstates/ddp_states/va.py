@@ -238,12 +238,17 @@ _VA_MONTH = (
 _VA_PAGE_FOOTER_ID = r"[HS][BJR]\d+(?:(?:HC|SC|EH|ES|[HS])\d+|E\d*)?"
 
 
+# OPEN-1742: the tracking code the PDF prints alone on a header line (and in the margin). Every suffix seen as a whole line in the
+# re-read text of the 11,947 Virginia PDFs (17,685 lines): the bare number 7,105, ER 3,836, ER2 272, H1-H5 2,408, S1-S5 2,127, HC1-HC5
+# 1,274, E 564 (E2 3), EH1/EH2 53, ES1/ES2 34, SC1/SC2 9. A line with any other text (a page footer, "Amend HB1152 ...") is not this.
+_VA_TRACKING_CODE = r"[HS][BJR] ?\d+(?:E[RHS]?\d*|[HS]C?\d+)?"
+
+
 _VA_NOISE_LINE_RE = re.compile(
     r"Approved(?: " + _VA_MONTH + r" \d{1,2}, \d{4})?"
     r"|Agreed to by the (?:House of Delegates|Senate), " + _VA_MONTH + r" \d{1,2}, \d{4}"
     r"|ENROLLE ?D|ENGROSSED|REENROLLED"
-    r"|[HS][BJR] ?\d+(?:ER|[HS]\d+)?"
-    r"|(?:\d{4} )?(?:RECONVENED SESSION|SPECIAL SESSION [IVX]+)"
+    r"|" + _VA_TRACKING_CODE + r"|(?:\d{4} )?(?:RECONVENED SESSION|SPECIAL SESSION [IVX]+)"
     r"|(?:Page )?\d+ of \d+"
     r"|" + _VA_PAGE_FOOTER_ID + r" \d+ of \d+"
     r"|(?:House|Senate) Amendments in \[ \] [-\u2014] " + _VA_MONTH + r" \d{1,2}, \d{4}"
@@ -265,12 +270,31 @@ def _is_margin_number_run(line: str) -> bool:
     return all(int(b) == int(a) + 1 for a, b in zip(parts, parts[1:]))
 
 
+# OPEN-1742: the stage words the PDF reader breaks with one stray space on a header line: "ENGROSS ED" 646, "REENROL LED" 272,
+# "INTRODU CED" 6 in the re-read text of 11,947 PDFs ("ENROLLE D", 1,548, is in _VA_NOISE_LINE_RE). Added here: only the BROKEN
+# spelling. The whole-spelled "INTRODUCED" (4,452) and "AMENDMENT IN THE NATURE OF A SUBSTITUTE" (3,154) lines are kept as
+# printed (ENGROSSED, ENROLLED and REENROLLED spelled whole were already dropped above, OPEN-1376).
+_VA_STAGE_WORDS = frozenset({"ENGROSSED", "ENROLLED", "REENROLLED", "INTRODUCED", "SUBSTITUTE", "CHAPTERED"})
+
+
+def _is_split_stage_word(line: str) -> bool:
+    """A whole line that is one UPPERCASE stage word with exactly one space inside it ("ENGROSS ED"; all 924 real ones are
+    uppercase headers); a longer line, the word spelled whole, or lower or mixed case is not this."""
+    return line.count(" ") == 1 and line.replace(" ", "") in _VA_STAGE_WORDS
+
+
 def _tidy_virginia_lines(text: str) -> str:
     """Virginia's whole-line noise (see the OPEN-1376 note above): blank lines and the signature, stage, session, page and
-    amendment-stamp lines and a margin-number row are dropped, every other line loses its padding and keeps its words."""
+    amendment-stamp lines, a margin-number row, a tracking-code-only line and a split stage word are dropped, every other
+    line loses its padding and keeps its words."""
     lines = (_VA_INNER_SPACES_RE.sub(" ", line.strip()) for line in text.split("\n"))
     return "\n".join(
-        line for line in lines if line and not _VA_NOISE_LINE_RE.fullmatch(line) and not _is_margin_number_run(line)
+        line
+        for line in lines
+        if line
+        and not _VA_NOISE_LINE_RE.fullmatch(line)
+        and not _is_margin_number_run(line)
+        and not _is_split_stage_word(line)
     )
 
 
