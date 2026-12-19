@@ -270,3 +270,59 @@ def xml_tree_to_lines(
     walk(root)
     flush()
     return "\n".join(lines)
+
+
+# OPEN-1765: block-level elements whose boundary must not glue the words on each side together.
+_BLOCK_TAGS = frozenset(
+    "address article aside blockquote br dd div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header "
+    "hr li main nav ol p pre section table tbody td tfoot th thead tr ul".split()
+)
+
+
+def text_content_with_block_breaks(element: typing.Any, space_classes: typing.AbstractSet[str] = frozenset()) -> str:
+    """`element.text_content()`, with a newline wherever a block-level element starts or ends between two pieces of text
+    that have no whitespace between them.
+
+    lxml's `text_content()` joins every text node with no separator, so `<p><span>legislature</span></p><p><span>2026
+    regular session</span></p>` read "legislature2026 regular session". Here a boundary that already has whitespace in
+    the source is left exactly as it is, so only the glued ones change, and only by one added newline each: the text
+    without its whitespace is identical to `text_content()`'s. An inline element whose `class` has one of
+    `space_classes` (Minnesota's screen-reader markers `<span class="sr-only">new text begin </span>`) gets one space
+    instead where it is glued to a word. HTML only: tag names are compared in lower case without a namespace, so a
+    namespace-qualified tag is not a block."""
+    newline, space = "\n", " "
+    pieces: typing.List[typing.Optional[str]] = []  # a boundary is the string to insert there if the text is glued
+
+    def walk(el: typing.Any) -> None:
+        tag = el.tag.lower() if isinstance(el.tag, str) else ""
+        boundary = (
+            newline
+            if tag in _BLOCK_TAGS
+            else space
+            if space_classes and tag and set((el.get("class") or "").split()) & space_classes
+            else None
+        )
+        if boundary:
+            pieces.append(("break", boundary))  # type: ignore[arg-type]
+        # comments and processing instructions have a non-string tag and no text content of their own
+        if tag and el.text:
+            pieces.append(("text", el.text))  # type: ignore[arg-type]
+        for child in el:
+            walk(child)
+            if child.tail:
+                pieces.append(("text", child.tail))  # type: ignore[arg-type]
+        if boundary:
+            pieces.append(("break", boundary))  # type: ignore[arg-type]
+
+    walk(element)
+    out: typing.List[str] = []
+    pending = ""
+    for kind, value in pieces:  # type: ignore[misc]
+        if kind == "break":
+            pending = newline if newline in (pending, value) else value
+            continue
+        if pending and out and not out[-1][-1:].isspace() and not value[:1].isspace():
+            out.append(pending)
+        pending = ""
+        out.append(value)
+    return "".join(out)

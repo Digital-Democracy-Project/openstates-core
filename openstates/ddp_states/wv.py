@@ -67,7 +67,7 @@ def _read_text_container(data: bytes, metadata: typing.Mapping[str, typing.Any])
     `text_content()` and the same `fulltext.utils.clean`, so line breaks stay as they were."""
     from lxml import html  # type: ignore
 
-    from openstates.fulltext.utils import clean
+    from openstates.fulltext.utils import clean, text_content_with_block_breaks
 
     tree = html.fromstring(data)
     matching = tree.xpath('.//*[@class="textcontainer"]')
@@ -80,7 +80,7 @@ def _read_text_container(data: bytes, metadata: typing.Mapping[str, typing.Any])
     container = matching[0]
     for element in container.xpath(".//style | .//script"):
         element.drop_tree()  # keeps the element's tail text
-    return clean(container.text_content())
+    return clean(text_content_with_block_breaks(container))
 
 
 def readers():

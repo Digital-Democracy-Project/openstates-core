@@ -26,6 +26,11 @@ _OLD_READER = extractor_for_element_by_xpath('.//*[@class="textcontainer"]')  # 
 _CSS_RULE = re.compile(r"\.cs[0-9A-Fa-f]+\{[^{}]*\}")
 
 
+def _squash(text):
+    """The text without any whitespace (OPEN-1765: only whitespace may differ from the old reader text)."""
+    return re.sub(r"\s", "", text)
+
+
 def _page(name):
     return (FIXTURES / name).read_bytes()
 
@@ -43,8 +48,9 @@ def test_new_text_is_the_old_text_without_the_style_elements_text(name):
     assert len(styles) == 1
     wrapper = clean(styles[0].text_content())
     assert _CSS_RULE.search(old) and old.count(wrapper) == 1
-    # only the style block differs: byte for byte, line breaks and the page's own whitespace included
-    assert new == old.replace(wrapper, "", 1)
+    # only the style block differs, and (OPEN-1765) a newline where block tags met with no space: the text without its
+    # whitespace is the old text without the style block's
+    assert _squash(new) == _squash(old.replace(wrapper, "", 1))
     assert not _CSS_RULE.search(new) and "font-family" not in new and "text-indent" not in new
     # the text after the block is the bill: its first non-blank line is a heading, not a rule
     assert not new.lstrip().startswith(".")
@@ -63,7 +69,8 @@ def test_style_and_script_anywhere_in_the_container_are_dropped_and_the_text_aro
         b'<p>Be it enacted<script>var q = {a: 1};</script> by the\nLegislature</p><style>.cs3{c:d}</style>tail\n'
         b"</div></body></html>"
     )
-    assert _read(page) == "\n\nBe it enacted by the\nLegislaturetail\n"
+    # OPEN-1765: "tail" follows the closing </p> with no space, so it now starts its own line
+    assert _read(page) == "\n\nBe it enacted by the\nLegislature\ntail\n"
     assert _OLD_READER(page, META) != _read(page) and ".cs2{" in _OLD_READER(page, META)
 
 
@@ -88,9 +95,8 @@ def test_comparison_cleaner_is_idempotent_on_the_new_text_and_changes_only_white
     assert once == new
     # on the old text the cleaner dropped the rules and kept the style block's own blank lines: the new text's cleaned
     # form is that with those whitespace-only lines gone and nothing else
-    cleaned_old = wv.clean_text(old, old, **KW)[1].split("\n")
-    extra = [i for i, line in enumerate(cleaned_old) if not line.strip()]
-    assert any(cleaned_old[:i] + cleaned_old[i + 1 :] == new.split("\n") for i in extra)
+    cleaned_old = wv.clean_text(old, old, **KW)[1]
+    assert _squash(cleaned_old) == _squash(new)
 
 
 def test_cleaner_is_unchanged_on_old_text_and_still_drops_the_rules():
