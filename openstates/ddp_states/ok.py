@@ -200,13 +200,19 @@ def extract_ok_pdf(data: bytes, metadata: typing.Any) -> str:
         return ""  # as `extract_line_numbered_pdf` returns
     first, last = at[0], at[-1]
     running = _running_lines(lines)
+    # OPEN-1766: a floor version ends "COMMITTEE REPORT BY: <committee>" (numbered) and, printed right under it with no
+    # margin number, "OVERSIGHT, dated 04/23/2025 - DO PASS, As Amended." (the committee's outcome): the lines that
+    # continue the last numbered line, up to the first blank line, are body text too.
+    end = last
+    while end + 1 < len(lines) and lines[end + 1].strip() and not _NUMBERED.match(lines[end + 1]):
+        end += 1
     kept = []
     for i, line in enumerate(lines):
         match = _NUMBERED.match(line)
         if match:
             kept.append(match.group(1))
         elif (
-            first < i < last
+            first < i <= end
             and line.strip()
             and not _BARE_NUMBER.match(line)
             and i not in running
