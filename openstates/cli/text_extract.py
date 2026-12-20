@@ -4132,6 +4132,213 @@ def remove_stale_documents(
         click.secho(f"  change list: {list_path}", fg=color)
 
 
+_DELETE_DOCUMENTS_MAX_IDS = 50
+_DELETE_DOCUMENT_FIELDS = (
+    "id",
+    "source_url",
+    "version_note",
+    "version_date",
+    "media_type",
+    "is_error",
+    "sha256_hash",
+    "archive_location",
+)
+
+
+def _delete_documents_plan(ids: list, jid: str) -> dict:
+    """Read-only. For the listed document ids: the rows found, the ids missing, the ids whose address resolves to no
+    jurisdiction or to another one, and every row that references a listed row. Rows are read by named fields only
+    (production's table has no `bill` column) and the jurisdiction goes through the version links
+    (`opencivicdata_billversionlink.url = source_url` -> version -> bill -> session -> jurisdiction)."""
+    from openstates.data.models import BillVersionDocument, BillVersionLink
+
+    rows = {
+        r["id"]: r
+        for r in BillVersionDocument.objects.filter(id__in=ids).values(*_DELETE_DOCUMENT_FIELDS, "raw_text")
+    }
+    for r in rows.values():
+        text = r.pop("raw_text") or ""
+        r["raw_text_chars"] = len(text)
+        r["raw_text_md5"] = hashlib.md5(text.encode("utf-8")).hexdigest()
+    missing = sorted(set(ids) - set(rows))
+
+    resolved: dict = collections.defaultdict(set)
+    urls = {r["source_url"] for r in rows.values()}
+    for url, found in BillVersionLink.objects.filter(url__in=urls).values_list(
+        "url", "version__bill__legislative_session__jurisdiction_id"
+    ):
+        resolved[url].add(found)
+    no_jurisdiction = sorted(i for i, r in rows.items() if not resolved[r["source_url"]])
+    other_state = sorted(i for i, r in rows.items() if resolved[r["source_url"]] - {jid})
+
+    # Another document's comparison taken against a listed one (a plain id column, not a foreign key) ...
+    references = [
+        {"table": BillVersionDocument._meta.db_table, "row_id": rid, "column": "diff_baseline_id", "points_at": at}
+        for rid, at in BillVersionDocument.objects.filter(diff_baseline_id__in=ids).values_list(
+            "id", "diff_baseline_id"
+        )
+    ]
+    # ... and every foreign key the schema declares to the table (none today), found from the models, not by hand.
+    for rel in BillVersionDocument._meta.related_objects:
+        if rel.many_to_many:
+            raise click.ClickException(
+                f"{rel.related_model._meta.db_table} references the documents through a many-to-many: "
+                "this command does not know it; nothing written"
+            )
+        for rid, at in rel.related_model.objects.filter(**{f"{rel.field.name}__in": ids}).values_list(
+            "pk", rel.field.name
+        ):
+            references.append(
+                {"table": rel.related_model._meta.db_table, "row_id": rid, "column": rel.field.name, "points_at": at}
+            )
+    return {
+        "rows": [rows[i] for i in sorted(rows)],
+        "missing": missing,
+        "no_jurisdiction": no_jurisdiction,
+        "other_state": other_state,
+        "references": sorted(references, key=lambda r: (r["table"], r["column"], r["row_id"])),
+    }
+
+
+def _delete_documents_problems(plan: dict, expect: int) -> list:
+    problems = []
+    if len(plan["rows"]) != expect:
+        problems.append(f"{len(plan['rows'])} rows found, not the expected {expect}")
+    if plan["missing"]:
+        problems.append(f"ids not found: {plan['missing']}")
+    if plan["no_jurisdiction"]:
+        problems.append(f"ids whose address matches no version link (no jurisdiction): {plan['no_jurisdiction']}")
+    if plan["other_state"]:
+        problems.append(f"ids that belong to another jurisdiction: {plan['other_state']}")
+    if plan["references"]:
+        problems.append(
+            f"{len(plan['references'])} rows reference the listed documents: "
+            + "; ".join(
+                f"{r['table']}.{r['column']} row {r['row_id']} -> {r['points_at']}" for r in plan["references"]
+            )
+        )
+    return problems
+
+
+@main.command(
+    name="delete-documents",
+    help="OPEN-1762: delete an explicit list of saved documents (ddp_bill_version_document ids) of ONE state, after "
+    "checking the count, the state and that no other row refers to them (dry run by default; --commit writes)",
+)
+@click.argument("state")
+@click.option(
+    "--ids",
+    required=True,
+    help=f"comma-separated document ids, at most {_DELETE_DOCUMENTS_MAX_IDS}; nothing else is ever deleted",
+)
+@click.option(
+    "--expect",
+    type=int,
+    required=True,
+    help="the number of documents the list must match exactly; any other number aborts",
+)
+@click.option(
+    "--commit/--dry-run",
+    default=False,
+    help="delete the rows; default is a dry run that prints the rows and what refers to them",
+)
+@click.option(
+    "--record",
+    "record_path",
+    default=None,
+    help="write the JSON copy of the rows to this new file (default: print it); an existing file is never overwritten",
+)
+def delete_documents(
+    state: str, ids: str, expect: int, commit: bool = False, record_path: str = None
+) -> None:
+    """
+    Arkansas, 2026-12-20 (OPEN-1762): the legislature re-issued 7 papers at the same address and the archive skips a
+    document already stored for that (note, date, address), so the 7 rows have to go before the archive can save the
+    new bytes. `remove-stale-documents` only removes rows whose version note no longer exists on the bill; these
+    notes still exist. This removes exactly the listed rows, in one transaction, and nothing else: no bill, no
+    version, no archive object. It re-reads the rows inside the transaction and aborts unless there are exactly
+    --expect, every id is found and resolves (through the version links) to this state alone, and no row refers to
+    any of them.
+    """
+    try:
+        id_list = [int(part) for part in ids.split(",")]
+    except ValueError:
+        raise click.ClickException(f"--ids must be comma-separated integers, got {ids!r}")
+    if len(set(id_list)) != len(id_list):
+        raise click.ClickException("--ids lists an id twice; nothing written")
+    if len(id_list) > _DELETE_DOCUMENTS_MAX_IDS:
+        raise click.ClickException(
+            f"{len(id_list)} ids, the most one call takes is {_DELETE_DOCUMENTS_MAX_IDS}; nothing written"
+        )
+    if record_path and os.path.exists(record_path):
+        raise click.ClickException(
+            f"{record_path} already exists: an earlier record is never overwritten; nothing written"
+        )
+
+    init_django()
+    from openstates.data.models import BillVersionDocument
+
+    jid = abbr_to_jid(state)
+
+    def record(plan: dict) -> None:
+        text = json.dumps(
+            {"state": state, "jurisdiction_id": jid, "expect": expect, "rows": plan["rows"]},
+            indent=2,
+            sort_keys=True,
+            default=str,
+        )
+        if record_path:
+            with open(record_path, "x") as f:
+                f.write(text + "\n")
+        else:
+            click.echo(text)
+
+    plan = _delete_documents_plan(id_list, jid)
+    problems = _delete_documents_problems(plan, expect)
+    click.secho(
+        f"{state}: [{'COMMIT' if commit else 'DRY RUN'}] listed={len(id_list)} found={len(plan['rows'])}", fg="yellow"
+    )
+    for r in plan["rows"]:
+        click.echo(
+            f"  id={r['id']} source_url={r['source_url']} media_type={r['media_type']} is_error={r['is_error']} "
+            f"raw_text_chars={r['raw_text_chars']} raw_text_md5={r['raw_text_md5']} "
+            f"archive_location={r['archive_location']}"
+        )
+    for ref in plan["references"]:
+        click.echo(f"  REFERENCED: {ref['table']}.{ref['column']} row {ref['row_id']} -> document {ref['points_at']}")
+    if problems:
+        raise click.ClickException("; ".join(problems) + "; nothing written")
+    if not commit:
+        record(plan)
+        click.secho(f"{state}: dry run, nothing written; {expect} documents would be deleted", fg="yellow")
+        return
+
+    try:
+        # Re-read inside the transaction with the rows locked: a change since the dry run aborts the whole run.
+        with transaction.atomic():
+            list(
+                BillVersionDocument.objects.select_for_update().filter(id__in=id_list).values_list("id", flat=True)
+            )
+            again = _delete_documents_plan(id_list, jid)
+            problems = _delete_documents_problems(again, expect)
+            if problems:
+                raise click.ClickException("; ".join(problems) + "; rolled back, nothing written")
+            if again != plan:
+                raise click.ClickException(
+                    f"{state}: the documents changed since they were read; rolled back, nothing written"
+                )
+            # The saved copy comes before the delete; a run that does not commit leaves no file that reads as done.
+            record(again)
+            deleted, _ = BillVersionDocument.objects.filter(id__in=id_list).delete()
+            if deleted != expect:
+                raise click.ClickException(f"{state}: deleted {deleted}, not {expect}; rolled back, nothing written")
+    except BaseException:
+        if record_path and os.path.exists(record_path):
+            os.remove(record_path)
+        raise
+    click.secho(f"deleted {deleted}", fg="green")
+
+
 def _stage_columns_present() -> bool:
     """BROKER-539: whether migration 0053's four columns exist on the bill table (the fill refuses without them)."""
     from django.db import connection
