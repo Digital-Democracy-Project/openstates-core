@@ -286,15 +286,24 @@ def _browser_client_fetch(profile, url: str) -> bytes:
     """OPEN-1487: fetch `url` from a host with a BrowserClientProfile (leginfo.legislature.ca.gov).
 
     Sends the profile's browser client name at its pace, with no retries (a 403 must not be asked
-    for again five times), and counts consecutive HTTP 403s through the same circuit breaker the
+    for again five times; a profile with `user_agent=None`, gc.nh.gov OPEN-1771, keeps the plain client's
+    name, retries and connect limit and only adds the pace), and counts consecutive HTTP 403s through the same circuit breaker the
     WAF-profiled hosts use (OPEN-52): `max_consecutive_blocks` in a row raises ScrapeError, which
     `archive()` turns into exit 1. A success, or any other answer from the site (a dead link's 404),
     resets the count; the original error still propagates so the caller counts it as a fetch error.
     """
     if profile.name not in _profile_scrapers:
         s = VerifyingScraper()
-        s.user_agent = profile.user_agent
-        s.retry_attempts = 0
+        if profile.user_agent is None:
+            # OPEN-1771 (gc.nh.gov): a pace only. The plain client, as the module-level `scraper` is set up:
+            # its name, its retries and its connect limit.
+            s.user_agent = scraper.user_agent
+            s.retry_attempts = scraper.retry_attempts
+            s.retry_wait_seconds = scraper.retry_wait_seconds
+            s.timeout = scraper.timeout
+        else:
+            s.user_agent = profile.user_agent
+            s.retry_attempts = 0
         s.requests_per_minute = profile.requests_per_minute
         _profile_scrapers[profile.name] = s
     try:

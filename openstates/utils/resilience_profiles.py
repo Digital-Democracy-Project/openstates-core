@@ -131,7 +131,10 @@ class BrowserClientProfile:
 
     name: str
     netloc: str
-    user_agent: str
+    # OPEN-1771: None = keep the archive's plain client name ("Mozilla") and the plain client's retries
+    # and connect limit; the profile then only sets the pace (and the 403 count). A string = that browser
+    # client name, and no retries (California, Indiana).
+    user_agent: typing.Optional[str]
     requests_per_minute: int
     circuit_breaker_max_consecutive_blocks: int
 
@@ -157,6 +160,13 @@ CHROME_USER_AGENT = (
 # 30 because only 4 requests were ever measured against this host, so the slower pace is the
 # careful one that still fits. The breaker count is for HTTP 403s, as for California; this host's
 # failure shows as HTML with status 200, which the archive already counts as a blocked document.
+#
+# gc.nh.gov (OPEN-1771): New Hampshire answers the plain client name, and the archive's documents are
+# stored in a burst at the start of each attempt (48 and 36 on 2026-12-20, about 24 requests a minute)
+# until the host closes the connection and OPEN-323's guard stops the run at 5 in a row. So this entry
+# sets a PACE ONLY: `user_agent=None` keeps the plain client name, since NH was never measured with the
+# Chrome one. 10/min: 888 + 243 fetches then take about 113 minutes, inside the archive's 4 hour
+# timeout; whether 10/min is slow enough is not yet measured (the pace is the knob).
 BROWSER_CLIENT_PROFILES: typing.Dict[str, BrowserClientProfile] = {
     "ca-leginfo": BrowserClientProfile(
         name="ca-leginfo",
@@ -170,6 +180,13 @@ BROWSER_CLIENT_PROFILES: typing.Dict[str, BrowserClientProfile] = {
         netloc="iga.in.gov",
         user_agent=CHROME_USER_AGENT,
         requests_per_minute=20,
+        circuit_breaker_max_consecutive_blocks=3,
+    ),
+    "nh-gc": BrowserClientProfile(
+        name="nh-gc",
+        netloc="gc.nh.gov",
+        user_agent=None,
+        requests_per_minute=10,
         circuit_breaker_max_consecutive_blocks=3,
     ),
 }
