@@ -4133,6 +4133,7 @@ def remove_stale_documents(
 
 
 _DELETE_DOCUMENTS_MAX_IDS = 50
+_DELETE_ORPHANS_MAX_IDS = 100  # OPEN-1762: Michigan's 68 leftover error rows
 _DELETE_DOCUMENT_FIELDS = (
     "id",
     "source_url",
@@ -4145,11 +4146,15 @@ _DELETE_DOCUMENT_FIELDS = (
 )
 
 
-def _delete_documents_plan(ids: list, jid: str) -> dict:
+def _delete_documents_plan(ids: list, jid: str, host: str = None) -> dict:
     """Read-only. For the listed document ids: the rows found, the ids missing, the ids whose address resolves to no
     jurisdiction or to another one, and every row that references a listed row. Rows are read by named fields only
     (production's table has no `bill` column) and the jurisdiction goes through the version links
-    (`opencivicdata_billversionlink.url = source_url` -> version -> bill -> session -> jurisdiction)."""
+    (`opencivicdata_billversionlink.url = source_url` -> version -> bill -> session -> jurisdiction).
+
+    `host` (orphan mode, OPEN-1762) replaces that state proof: the plan then also lists the ids that are not error rows,
+    that hold text, whose address host is not `host`, and whose address any version link of ANY state still holds; and
+    the other jurisdictions that link any address on `host`. Without `host` the plan is exactly what it was."""
     from openstates.data.models import BillVersionDocument, BillVersionLink
 
     rows = {
@@ -4170,6 +4175,25 @@ def _delete_documents_plan(ids: list, jid: str) -> dict:
         resolved[url].add(found)
     no_jurisdiction = sorted(i for i, r in rows.items() if not resolved[r["source_url"]])
     other_state = sorted(i for i, r in rows.items() if resolved[r["source_url"]] - {jid})
+    orphan = {}
+    if host is not None:
+        host_links = {
+            (url, found)
+            for url, found in BillVersionLink.objects.filter(url__icontains=f"//{host}").values_list(
+                "url", "version__bill__legislative_session__jurisdiction_id"
+            )
+            if (urlparse(url).hostname or "") == host
+        }
+        orphan = {
+            "orphan_host": host,
+            "not_error": sorted(i for i, r in rows.items() if r["is_error"] is not True),
+            "has_text": sorted(i for i, r in rows.items() if r["raw_text_chars"]),
+            "wrong_host": sorted(i for i, r in rows.items() if (urlparse(r["source_url"]).hostname or "") != host),
+            "still_linked": sorted(i for i, r in rows.items() if resolved[r["source_url"]]),
+            "host_other_jurisdictions": sorted({found for _, found in host_links} - {jid}),
+            "host_links_of_state": sum(1 for _, found in host_links if found == jid),
+        }
+        no_jurisdiction = other_state = []
 
     # Another document's comparison taken against a listed one (a plain id column, not a foreign key) ...
     references = [
@@ -4197,6 +4221,7 @@ def _delete_documents_plan(ids: list, jid: str) -> dict:
         "no_jurisdiction": no_jurisdiction,
         "other_state": other_state,
         "references": sorted(references, key=lambda r: (r["table"], r["column"], r["row_id"])),
+        **orphan,
     }
 
 
@@ -4206,6 +4231,18 @@ def _delete_documents_problems(plan: dict, expect: int) -> list:
         problems.append(f"{len(plan['rows'])} rows found, not the expected {expect}")
     if plan["missing"]:
         problems.append(f"ids not found: {plan['missing']}")
+    if plan.get("not_error"):
+        problems.append(f"ids that are not error rows: {plan['not_error']}")
+    if plan.get("has_text"):
+        problems.append(f"ids that hold text (an orphan is empty): {plan['has_text']}")
+    if plan.get("wrong_host"):
+        problems.append(f"ids whose address host is not {plan['orphan_host']}: {plan['wrong_host']}")
+    if plan.get("still_linked"):
+        problems.append(f"ids whose address a version link still holds (not orphans): {plan['still_linked']}")
+    if plan.get("host_other_jurisdictions"):
+        problems.append(
+            f"another jurisdiction also links addresses on {plan['orphan_host']}: {plan['host_other_jurisdictions']}"
+        )
     if plan["no_jurisdiction"]:
         problems.append(f"ids whose address matches no version link (no jurisdiction): {plan['no_jurisdiction']}")
     if plan["other_state"]:
@@ -4238,6 +4275,19 @@ def _delete_documents_problems(plan: dict, expect: int) -> list:
     help="the number of documents the list must match exactly; any other number aborts",
 )
 @click.option(
+    "--orphans",
+    is_flag=True,
+    default=False,
+    help=f"OPEN-1762: rows whose address no version link holds any more (up to {_DELETE_ORPHANS_MAX_IDS} ids): the "
+    "state proof by links is replaced by --host, and every row must be an empty error row",
+)
+@click.option(
+    "--host",
+    default=None,
+    help="with --orphans: the exact host the state's legislature uses (for example legislature.mi.gov); the operator "
+    "names it, every row's address must be on it and no other state may link it",
+)
+@click.option(
     "--commit/--dry-run",
     default=False,
     help="delete the rows; default is a dry run that prints the rows and what refers to them",
@@ -4249,7 +4299,13 @@ def _delete_documents_problems(plan: dict, expect: int) -> list:
     help="write the JSON copy of the rows to this new file (default: print it); an existing file is never overwritten",
 )
 def delete_documents(
-    state: str, ids: str, expect: int, commit: bool = False, record_path: str = None
+    state: str,
+    ids: str,
+    expect: int,
+    orphans: bool = False,
+    host: str = None,
+    commit: bool = False,
+    record_path: str = None,
 ) -> None:
     """
     Arkansas, 2026-12-20 (OPEN-1762): the legislature re-issued 7 papers at the same address and the archive skips a
@@ -4259,17 +4315,25 @@ def delete_documents(
     version, no archive object. It re-reads the rows inside the transaction and aborts unless there are exactly
     --expect, every id is found and resolves (through the version links) to this state alone, and no row refers to
     any of them.
+
+    --orphans --host H (Michigan, 2026-12-20: 68 empty error rows whose address no version link holds since the bills
+    were reloaded, so the state cannot be proven by links): instead of the link proof, every listed row must be an
+    error row with empty text, on exactly host H, and its address must be held by no version link of any state; and no
+    other state may link any address on H. The operator names H; it is not looked up. Everything else is as above.
     """
+    if orphans != (host is not None):
+        raise click.ClickException("--orphans and --host go together (each needs the other); nothing written")
+    if host is not None and not re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", host):
+        raise click.ClickException(f"--host {host!r} is not a bare lower-case host name; nothing written")
+    max_ids = _DELETE_ORPHANS_MAX_IDS if orphans else _DELETE_DOCUMENTS_MAX_IDS
     try:
         id_list = [int(part) for part in ids.split(",")]
     except ValueError:
         raise click.ClickException(f"--ids must be comma-separated integers, got {ids!r}")
     if len(set(id_list)) != len(id_list):
         raise click.ClickException("--ids lists an id twice; nothing written")
-    if len(id_list) > _DELETE_DOCUMENTS_MAX_IDS:
-        raise click.ClickException(
-            f"{len(id_list)} ids, the most one call takes is {_DELETE_DOCUMENTS_MAX_IDS}; nothing written"
-        )
+    if len(id_list) > max_ids:
+        raise click.ClickException(f"{len(id_list)} ids, the most one call takes is {max_ids}; nothing written")
     if record_path and os.path.exists(record_path):
         raise click.ClickException(
             f"{record_path} already exists: an earlier record is never overwritten; nothing written"
@@ -4282,7 +4346,13 @@ def delete_documents(
 
     def record(plan: dict) -> None:
         text = json.dumps(
-            {"state": state, "jurisdiction_id": jid, "expect": expect, "rows": plan["rows"]},
+            {
+                "state": state,
+                "jurisdiction_id": jid,
+                "expect": expect,
+                **({"orphans_host": host} if orphans else {}),
+                "rows": plan["rows"],
+            },
             indent=2,
             sort_keys=True,
             default=str,
@@ -4293,11 +4363,18 @@ def delete_documents(
         else:
             click.echo(text)
 
-    plan = _delete_documents_plan(id_list, jid)
+    plan = _delete_documents_plan(id_list, jid, host)
     problems = _delete_documents_problems(plan, expect)
     click.secho(
         f"{state}: [{'COMMIT' if commit else 'DRY RUN'}] listed={len(id_list)} found={len(plan['rows'])}", fg="yellow"
     )
+    if orphans:
+        click.secho(
+            f"  ORPHAN MODE: no state proof by version links; the proof is the host {host} named by the operator "
+            f"(this state links {plan['host_links_of_state']} addresses on it, other states: "
+            f"{plan['host_other_jurisdictions'] or 'none'})",
+            fg="yellow",
+        )
     for r in plan["rows"]:
         click.echo(
             f"  id={r['id']} source_url={r['source_url']} media_type={r['media_type']} is_error={r['is_error']} "
@@ -4319,7 +4396,7 @@ def delete_documents(
             list(
                 BillVersionDocument.objects.select_for_update().filter(id__in=id_list).values_list("id", flat=True)
             )
-            again = _delete_documents_plan(id_list, jid)
+            again = _delete_documents_plan(id_list, jid, host)
             problems = _delete_documents_problems(again, expect)
             if problems:
                 raise click.ClickException("; ".join(problems) + "; rolled back, nothing written")
