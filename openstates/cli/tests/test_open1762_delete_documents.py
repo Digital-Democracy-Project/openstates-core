@@ -222,3 +222,169 @@ def test_no_query_reads_the_document_tables_bill_column(world):
         assert _run("ar", [d.id for d in docs], 3, "--commit").exit_code == 0
     sql = [q["sql"] for q in queries if table in q["sql"]]
     assert sql and not [s for s in sql if f'"{table}"."bill_id"' in s]
+
+
+# ---- orphan mode: `--orphans --host H` (Michigan's 68 leftover empty error rows) ----------------------------------
+HOST = "leg.ar.test"
+
+
+def _orphan(bill, n, host=HOST, **extra):
+    fields = dict(
+        bill=bill,
+        version_note="Introduced",
+        version_date="",
+        source_url=f"https://{host}/committee/{n}",
+        media_type="text/html",
+        raw_text="",
+        is_error=True,
+        sha256_hash="",
+        archive_location="",
+    )
+    fields.update(extra)
+    return BillVersionDocument.objects.create(**fields)
+
+
+@pytest.fixture
+def oworld(world):
+    ar, other, docs, keep, tx_doc = world
+    orphans = [_orphan(ar, i) for i in range(3)]
+    # a live page on the same host, linked by an Arkansas version
+    live = _paper(ar, "LIVE")
+    BillVersionDocument.objects.filter(id=live.id).update(source_url=f"https://{HOST}/live")
+    BillVersionLink.objects.filter(url="https://x.test/assembly/2027/2027R/Bills/LIVE.pdf").update(
+        url=f"https://{HOST}/live"
+    )
+    return ar, other, orphans, keep, tx_doc
+
+
+def _orun(ids, expect, *args, host=HOST, state="ar"):
+    return _run(state, ids, expect, "--orphans", "--host", host, *args)
+
+
+@pytest.mark.django_db
+def test_orphan_dry_run_writes_nothing_and_names_the_host(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    before = _snapshot()
+    result = _orun([o.id for o in orphans], 3)
+    assert result.exit_code == 0, result.output
+    assert "ORPHAN MODE" in result.output and f"host {HOST} named by the operator" in result.output
+    assert "this state links 1 addresses on it, other states: none" in result.output
+    assert "dry run, nothing written; 3 documents would be deleted" in result.output
+    assert _snapshot() == before
+
+
+@pytest.mark.django_db
+def test_orphan_commit_deletes_exactly_the_listed_orphans(oworld, tmp_path):
+    ar, other, orphans, keep, tx_doc = oworld
+    bills, versions, links = _snapshot()[1:]
+    path = tmp_path / "rec.json"
+    result = _orun([o.id for o in orphans[:2]], 2, "--commit", "--record", str(path))
+    assert result.exit_code == 0, result.output
+    assert "deleted 2" in result.output
+    assert orphans[2].id in _all_ids() and keep.id in _all_ids() and tx_doc.id in _all_ids()
+    assert not {orphans[0].id, orphans[1].id} & _all_ids()
+    assert _snapshot()[1:] == (bills, versions, links)
+    saved = json.loads(path.read_text())
+    assert saved["orphans_host"] == HOST and [r["id"] for r in saved["rows"]] == [orphans[0].id, orphans[1].id]
+
+
+def _aborts(ids, expect, needle, *args, **kw):
+    before = _snapshot()
+    result = _orun(ids, expect, "--commit", *args, **kw)
+    assert result.exit_code != 0 and needle in result.output and "nothing written" in result.output, result.output
+    assert _snapshot() == before
+    # the dry run refuses the same way
+    assert _orun(ids, expect, **kw).exit_code != 0
+    assert _snapshot() == before
+
+
+@pytest.mark.django_db
+def test_orphan_aborts_on_a_non_error_row(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    BillVersionDocument.objects.filter(id=orphans[1].id).update(is_error=False)
+    _aborts([o.id for o in orphans], 3, f"not error rows: [{orphans[1].id}]")
+
+
+@pytest.mark.django_db
+def test_orphan_aborts_on_a_row_with_text(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    BillVersionDocument.objects.filter(id=orphans[1].id).update(raw_text="x")
+    _aborts([o.id for o in orphans], 3, f"hold text (an orphan is empty): [{orphans[1].id}]")
+
+
+@pytest.mark.django_db
+def test_orphan_aborts_on_a_wrong_host_including_lookalikes(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    other_host = _orphan(ar, 9, host="other.test")
+    _aborts([orphans[0].id, other_host.id], 2, f"host is not {HOST}: [{other_host.id}]")
+    for bad in (f"sub.{HOST}", f"{HOST}.evil.test"):
+        look = _orphan(ar, 10, host=bad)
+        _aborts([look.id], 1, f"host is not {HOST}: [{look.id}]")
+    # the host option itself must be a bare lower-case host name
+    assert "not a bare lower-case host name" in _orun([orphans[0].id], 1, host="https://leg.ar.test/").output
+    assert "not a bare lower-case host name" in _orun([orphans[0].id], 1, host="LEG.ar.test").output
+
+
+@pytest.mark.django_db
+def test_orphan_aborts_on_a_row_some_version_still_links_in_any_state(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    ar.versions.create(note="Introduced", date="").links.create(url=orphans[0].source_url, media_type="text/html")
+    _aborts([o.id for o in orphans], 3, f"still holds (not orphans): [{orphans[0].id}]")
+    other.versions.create(note="Introduced", date="").links.create(url=orphans[1].source_url, media_type="text/html")
+    _aborts([orphans[1].id], 1, f"still holds (not orphans): [{orphans[1].id}]")
+
+
+@pytest.mark.django_db
+def test_orphan_aborts_when_another_state_links_the_host(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    other.versions.create(note="Introduced", date="").links.create(url=f"https://{HOST}/tx", media_type="text/html")
+    _aborts([o.id for o in orphans], 3, f"another jurisdiction also links addresses on {HOST}: ['{TX}']")
+
+
+@pytest.mark.django_db
+def test_orphan_aborts_on_wrong_n_missing_id_and_references(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    ids = [o.id for o in orphans]
+    _aborts(ids, 2, "not the expected 2")
+    _aborts(ids[:1] + [999999], 2, "ids not found: [999999]")
+    BillVersionDocument.objects.filter(id=keep.id).update(diff_baseline_id=orphans[2].id)
+    _aborts(ids, 3, f"diff_baseline_id row {keep.id} -> {orphans[2].id}")
+
+
+@pytest.mark.django_db
+def test_orphan_cap_is_100_and_the_default_cap_stays_50(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    more = [_orphan(ar, 100 + i) for i in range(97)]  # 100 orphans in all
+    ids = [o.id for o in orphans + more]
+    assert len(ids) == 100
+    before = _snapshot()
+    assert "the most one call takes is 100" in _orun(ids + [ids[-1] + 1], 101, "--commit").output
+    assert _snapshot() == before
+    assert _orun(ids, 100, "--commit").exit_code == 0
+    assert _snapshot()[0] == before[0] - set(ids)
+    assert "the most one call takes is 50" in _run("ar", list(range(1, 52)), 51, "--commit").output
+
+
+@pytest.mark.django_db
+def test_orphans_and_host_go_together(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    before = _snapshot()
+    assert "go together" in _run("ar", [orphans[0].id], 1, "--orphans").output
+    assert "go together" in _run("ar", [orphans[0].id], 1, "--host", HOST).output
+    assert _snapshot() == before
+
+
+@pytest.mark.django_db
+def test_without_orphans_an_orphan_row_still_aborts_as_before(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    before = _snapshot()
+    result = _run("ar", [o.id for o in orphans], 3, "--commit")
+    assert result.exit_code != 0 and "no version link (no jurisdiction)" in result.output
+    assert _snapshot() == before
+
+
+@pytest.mark.django_db
+def test_orphan_other_state_on_a_lookalike_host_is_not_this_host(oworld):
+    ar, other, orphans, keep, tx_doc = oworld
+    other.versions.create(note="Introduced", date="").links.create(url=f"https://{HOST}.evil.test/x", media_type="x")
+    assert _orun([o.id for o in orphans], 3).exit_code == 0
