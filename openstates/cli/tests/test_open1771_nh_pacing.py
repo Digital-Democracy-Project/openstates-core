@@ -188,6 +188,15 @@ class TestNhFetchesOnTheArchiversRealLoop:
         # the plain client's retries are kept: 6 tries a document, and the sixth document is never asked for
         assert {u for u, _, _ in sent} == set(urls[:LIMIT])
         assert len(sent) == LIMIT * 6
+        # and the retries of one document are never a burst: scrapelib waits 5, 10, 20, 40, 80 s between its tries
+        first = [t for u, _, t in sent if u == urls[0]]
+        assert [round(y - x, 6) for x, y in zip(first, first[1:])] == [
+            5.0,
+            10.0,
+            20.0,
+            40.0,
+            80.0,
+        ]
 
     def test_a_403_breaker_still_counts_for_nh_as_for_california(self):
         import scrapelib
