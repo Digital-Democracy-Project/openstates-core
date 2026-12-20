@@ -225,7 +225,7 @@ def test_the_last_copy_of_a_file_is_never_removed(db, tmp_path):
     _doc(bill, "Introduced", "https://x.test/i.pdf", "a" * 64)
     lone = _doc(bill, "Old name", "https://x.test/lone.pdf", "c" * 64)
     _doc(bill, "Introduced", "https://x.test/changed.pdf", "d" * 64)
-    changed = _doc(bill, "Old name", "https://x.test/changed.pdf", "e" * 64)
+    changed = _doc(bill, "Old name", "https://x.test/changed.pdf", "e" * 64, raw_text="a different text")
     _doc(other, "Introduced", "https://x.test/shared.pdf", "f" * 64)
     elsewhere = _doc(bill, "Old name", "https://x.test/shared.pdf", "f" * 64)
     pair_a = _doc(bill, "Old name A", "https://x.test/pair.pdf", "9" * 64)
@@ -380,3 +380,30 @@ def test_the_archiver_stores_the_text_answer_and_skips_the_amendment_in_the_line
     enrolled = docs["Enrolled"].diff_from_previous_version
     assert "-Section 2. This act shall become effective on September" in enrolled
     assert "Replace line" not in enrolled
+
+
+@pytest.mark.django_db
+def test_the_same_text_at_the_same_address_under_other_bytes_is_a_duplicate_and_goes(db, tmp_path):
+    """Mississippi: "Current version" is the stage-named file under a second note (OPEN-807). Fetched at another
+    moment its bytes differ (another `sha256_hash`) but the extracted text is identical, and the same address is the
+    same page: 4,014 such rows on the Mac replica (2026-12-19). They go, the stage-named document stays."""
+    bill = _al_bill(notes=("As Introduced",))
+    keep = _doc(bill, "As Introduced", "https://x.test/HC10.html", "a" * 64, raw_text="Be it resolved ...")
+    dup = _doc(bill, "Current version", "https://x.test/HC10.html", "b" * 64, raw_text="Be it resolved ...")
+    out = _ok("--commit", "--list", str(tmp_path / "l.csv"), "--expect", "1")
+    assert "stale=1 removed=1" in out
+    assert _ids(bill) == {keep.id} and dup.id not in _ids(bill)
+
+
+@pytest.mark.django_db
+def test_other_bytes_with_other_text_or_no_text_or_another_address_stay(db, tmp_path):
+    bill = _al_bill(notes=("As Introduced",))
+    _doc(bill, "As Introduced", "https://x.test/a.html", "a" * 64, raw_text="Be it resolved ...")
+    _doc(bill, "As Introduced", "https://x.test/empty.html", "c" * 64, raw_text="")
+    other_text = _doc(bill, "Current version", "https://x.test/a.html", "b" * 64, raw_text="A different text")
+    empty = _doc(bill, "Current version", "https://x.test/empty.html", "d" * 64, raw_text="")
+    other_address = _doc(bill, "Current version", "https://x.test/b.html", "e" * 64, raw_text="Be it resolved ...")
+    _ok("--commit", "--list", str(tmp_path / "l.csv"))
+    remaining = _ids(bill)
+    for doc in (other_text, empty, other_address):
+        assert doc.id in remaining

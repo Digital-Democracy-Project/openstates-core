@@ -26,6 +26,7 @@ from urllib.parse import urlparse
 from django.contrib.postgres.search import SearchVector  # type: ignore
 from django.db import transaction, IntegrityError  # type: ignore
 from django.db.models import Count  # type: ignore
+from django.db.models.functions import MD5  # type: ignore
 from django.utils import timezone  # type: ignore
 from openstates.utils.django import init_django
 from openstates.utils import jid_to_abbr, abbr_to_jid
@@ -3893,6 +3894,9 @@ def reverse_action_order(
         )
 
 
+_EMPTY_TEXT_MD5 = hashlib.md5(b"").hexdigest()
+
+
 def _stale_document_plan(bills: typing.Any) -> tuple:
     """
     OPEN-564: which saved documents of `bills` are stale copies that can go. A document is stale when its version
@@ -3911,6 +3915,7 @@ def _stale_document_plan(bills: typing.Any) -> tuple:
     )
     rows = list(
         BillVersionDocument.objects.filter(bill__in=bills)
+        .annotate(text_md5=MD5("raw_text"))
         .order_by("id")
         .values(
             "id",
@@ -3922,20 +3927,30 @@ def _stale_document_plan(bills: typing.Any) -> tuple:
             "sha256_hash",
             "is_bill_version",
             "archive_location",
+            "text_md5",
         )
     )
     kept_copy: dict[tuple, dict] = {}
+    kept_text: dict[tuple, dict] = {}
     for row in rows:
         if (row["bill_id"], row["version_note"], row["version_date"]) in current and row["sha256_hash"]:
             kept_copy.setdefault(
                 (row["bill_id"], row["source_url"], row["sha256_hash"]), row
             )
+            # MS-current-version: a page fetched at another moment has other bytes (a different `sha256_hash`) but the
+            # same text; a current document at the same address with the same non-empty text keeps that text as well
+            if row["text_md5"] != _EMPTY_TEXT_MD5:
+                kept_text.setdefault(
+                    (row["bill_id"], row["source_url"], row["text_md5"]), row
+                )
     removals = []
     kept = {"last copy": 0, "no file hash": 0}
     for row in rows:
         if (row["bill_id"], row["version_note"], row["version_date"]) in current:
             continue
         copy = kept_copy.get((row["bill_id"], row["source_url"], row["sha256_hash"]))
+        if copy is None and row["text_md5"] != _EMPTY_TEXT_MD5:
+            copy = kept_text.get((row["bill_id"], row["source_url"], row["text_md5"]))
         if not row["sha256_hash"]:
             kept["no file hash"] += 1
         elif copy is None:
