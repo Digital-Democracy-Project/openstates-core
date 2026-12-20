@@ -92,7 +92,8 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 #   * A bill's body is followed by the legislature's own back matter, none of it law: the effective-date table that opens
 #     with "This act shall take effect as follows and shall amend the following sections:", then the statement of purpose,
 #     the committee's vote list, the fiscal note and bill analysis (a file copy's runs to 15 pages and its tables contain
-#     numbers). The body ends at that sentence. A resolution has none, a Public Act has none.
+#     numbers). The body ends after that sentence's table (OPEN-1767; the rest is back matter). A resolution has none, a
+#     Public Act has none.
 #   * Deleted law is printed in square brackets and new law underlined (a drawn rule, not text); neither is touched, as
 #     for every bracket state (no struck-out words exist here, so Alabama's reader is not used).
 # A numbered document keeps its numbered body lines with the number taken off, and the unnumbered lines inside the body
@@ -105,6 +106,11 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 # it are fiscal-note tables); a file copy and the committee text of the same bill read to the same text (HB 5002, 61,648
 # characters each). An Act's cover is left out so its text starts where the bill's does; Special Acts have the Public
 # Act's footer. Not measured: the Joint Favorable R02 of a resolution, a Public Act with a table.
+# OPEN-1767: the effective-date table is law-adjacent content a reader needs (a Section that amends an existing statute prints
+# its date only there: SB 87's Section 4 says "January 1, 2027" nowhere else), and 0 of 3,099 stored documents carried it. The
+# body now ends after the table: the sentence, its wrapped line and the rows under it are kept; what the legislature prints
+# next (the Statement of Legislative Commissioners, the statement of purpose, the committee's vote line, the fiscal note) is
+# still left out, as is everything else this reader dropped.
 # OPEN-1536: the first full archive (3,099 documents) showed what those 20 PDFs had not. Joint Favorable texts print the
 # footer as "LCO1 of 2" (no space) or "LCO 3609   1 of 1" (no "No."); a Public Act's "AN ACT ..." title can run to 9 lines;
 # a short bill or resolution whose cover and sponsor list outnumber its margin-numbered lines fell under the ten per cent
@@ -114,6 +120,13 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
 _MARGIN_NUMBER = re.compile(r"\s*(?:T\d{1,4}|\d{1,4})(?:\s{2,}|\s*$)")
 _NUMBERED_RATIO = 0.10  # the shared reader's threshold for "this document numbers its lines"
 _BODY_END = "This act shall take effect as follows"
+# OPEN-1767: the table that sentence opens is kept (see `_effective_date_table`): its rows start with "Section 4" or
+# "Sec. 4" ("Sec. 4        January 1, 2027              38a-479b(c)")
+_TABLE_ROW = re.compile(r"(?:Sections?|Secs?\.) +\d")
+_TABLE_SENTENCE_LINES = 2  # the sentence ("... and shall amend the following sections:") wraps to 2 lines in a real PDF
+# a row's cell that wraps (a long list of statutes) continues on the next line in its own column, far right of the row's
+# start; unknown text under the last row, at the row's own indent, is not part of the table
+_WRAPPED_CELL_INDENT = 6
 _ACT_COVER_END = "Assembly convened:"  # the last line of an Act's cover, as of a bill's, before "Section 1."
 # a Public Act's cover (title lines, the act's number, "AN ACT ..." which runs to 8 lines or more) is under this many lines
 # (OPEN-1536: 12 left two Public Acts' covers in; the 20 real PDFs and 3,099 stored texts end it at filled line 4 to 13)
@@ -195,6 +208,8 @@ def clean_connecticut_pdf_text(text: str) -> str:
         body_line = _without_margin_number(line)
         if body_line:  # a table's empty numbered row ("T2") has nothing left
             body.append(body_line)
+    if end < len(lines) and _without_margin_number(lines[end]).startswith(_BODY_END):
+        body.extend(_effective_date_table(lines, end))
     if end < len(lines) and _without_margin_number(lines[end]).startswith(_FISCAL_NOTE):
         # the vote line just before the fiscal note is not law either
         while body and _COMMITTEE_VOTE.fullmatch(body[-1]):
@@ -207,6 +222,48 @@ def _without_margin_number(line: str) -> str:
     ("8,645,124   20,086,113") keeps every figure (OPEN-1536: an unanchored substitution took "124   " out of such a row)."""
     match = _MARGIN_NUMBER.match(line)
     return (line[match.end() :] if match else line).strip()
+
+
+def _effective_date_table(lines: typing.List[str], start: int) -> typing.List[str]:
+    """The effective-date table that opens at `lines[start]` ("This act shall take effect as follows and shall amend the
+    following sections:", which may wrap to a second line, then one row per section: "Sec. 4   January 1, 2027   38a-479b(c)")
+    as lines, without margin numbers. It ends at the first line that is neither a row nor, right under a row, a line
+    indented further than the row (a cell that wraps), so unknown text is never kept: what follows the table (the Statement
+    of Legislative Commissioners, the statement of purpose, the vote line, the fiscal note) stays out. A sentence that does
+    not end in a colon within `_TABLE_SENTENCE_LINES` lines, or meets a row or back matter first, gives nothing, so the
+    document ends where it always did (OPEN-1767)."""
+    sentence: typing.List[str] = []
+    rest = start
+    while rest < len(lines) and len(sentence) < _TABLE_SENTENCE_LINES:
+        if lines[rest].strip():
+            if sentence and (_TABLE_ROW.match(lines[rest].strip()) or _is_back_matter(_without_margin_number(lines[rest]))):
+                return []
+            sentence.append(_without_margin_number(lines[rest]))
+            if sentence[-1].endswith(":"):
+                break
+        rest += 1
+    if not sentence or not sentence[-1].endswith(":"):
+        return []
+    table = list(sentence)
+    row_indent = -1  # the indent of the row just above, -1 when the line above is not a row
+    for line in lines[rest + 1 :]:
+        text = _without_margin_number(line)
+        if not text:
+            row_indent = -1
+            continue
+        indent = len(line) - len(line.lstrip())
+        if _TABLE_ROW.match(text):
+            row_indent = indent
+        elif row_indent >= 0 and indent >= row_indent + _WRAPPED_CELL_INDENT:
+            row_indent = -1  # the second line of a row whose cell wraps, in the cell's own column: one line only
+        else:
+            break
+        table.append(text)
+    return table
+
+
+def _is_back_matter(text: str) -> bool:
+    return text.startswith(("Statement of ", _FISCAL_NOTE, _BODY_END)) or bool(_COMMITTEE_VOTE.fullmatch(text))
 
 
 def _without_governors_action(lines: typing.List[str]) -> typing.List[str]:
