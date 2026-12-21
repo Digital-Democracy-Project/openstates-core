@@ -94,3 +94,23 @@ def test_the_pre_diff_cleaner_still_drops_the_cover_so_comparisons_do_not_change
     old = extract_sometimes_numbered_pdf(data, {})
     assert nv._clean_nv_text(new) == nv._clean_nv_text(old)
     assert "SUMMARY" not in nv._clean_nv_text(new)
+
+
+def test_the_cover_ends_at_the_explanation_line_when_no_tilde_line_comes_first():
+    # Every real Nevada PDF prints a "~" line before the EXPLANATION line (none of the 270 archived PDFs with a cover
+    # has an EXPLANATION line without one), so no real page pins the EXPLANATION end marker alone. This fixture is
+    # BUILT, not real: nv_acr2_introduced_p1.pdf with the one "~" text operator in its page content replaced by a
+    # blank (same bytes otherwise). The title line printed after the EXPLANATION line must not join the cover.
+    built = (TESTDATA / "nv_acr2_no_tilde_p1.pdf").read_bytes()
+    assert "~" not in extract_sometimes_numbered_pdf(built, {})
+    text = nv.read_nevada_pdf(built, {})
+    assert text.startswith(
+        "SUMMARY—Authorizes certain reimbursement for travel.\n"
+        "(BDR R-5)\n"
+        "RESOLVED BY THE ASSEMBLY OF THE STATE OF NEVADA, THE\n"
+    )
+    assert "EXPLANATION" not in text
+    assert "CONCURRENT RESOLUTION—Authorizing" not in text
+    # the numbered text follows unchanged, and is the same as the real page's
+    real = nv.read_nevada_pdf((TESTDATA / "nv_acr2_introduced_p1.pdf").read_bytes(), {})
+    assert text == real
