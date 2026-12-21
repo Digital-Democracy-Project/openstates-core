@@ -253,3 +253,203 @@ def test_refresh_never_replaces_stored_ocr_text_after_an_ocr_failure(tmp_path, m
     assert result.exit_code == 0, result.output
     doc.refresh_from_db()
     assert (doc.raw_text, doc.is_error, doc.ocr_applied) == (FAKE_OCR, False, True)
+
+
+# ── OPEN-1783: `reextract --ocr-page-timeout`, `--ids`, and a printed reason for every document left as an error ─────
+
+
+def _scan_row(bill, tmp_path, name, jid_rel="bills/raw/co/2026A/upper/SB12--x"):
+    from openstates.cli.text_extract import S3_BILL_ARCHIVE_BUCKET
+
+    rel_path = f"{jid_rel}/{name}.pdf"
+    (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / rel_path).write_bytes(SCAN)
+    return BillVersionDocument.objects.create(
+        bill=bill,
+        version_note=name,
+        version_date="2026-06-01",
+        source_url=f"https://x.test/co/{name}.pdf",
+        media_type="application/pdf",
+        raw_text="",
+        is_error=True,
+        archive_location=f"s3://{S3_BILL_ARCHIVE_BUCKET}/{rel_path}",
+    )
+
+
+def _run_reextract(args, ocr_pdf_side_effect=None, ocr_return=FAKE_OCR):
+    from click.testing import CliRunner
+
+    from openstates.cli.text_extract import reextract
+
+    kwargs = {"side_effect": ocr_pdf_side_effect} if ocr_pdf_side_effect else {"return_value": ocr_return}
+    with mock.patch("openstates.cli.text_extract.init_django"), mock.patch(
+        "openstates.cli.text_extract.abbr_to_jid", return_value=CO
+    ), mock.patch("openstates.fulltext.ocr.ocr_pdf", **kwargs), mock.patch(
+        "openstates.fulltext.ocr.ocr_version", return_value="tesseract 5.3.0 eng 300dpi psm6"
+    ):
+        return CliRunner().invoke(reextract, args)
+
+
+def test_the_page_timeout_override_is_for_its_block_only():
+    from openstates.fulltext import ocr
+
+    assert ocr.page_timeout_seconds() == ocr.TESSERACT_TIMEOUT_SECONDS == 120
+    with ocr.page_timeout_override(600):
+        assert ocr.page_timeout_seconds() == 600
+        with ocr.page_timeout_override(None):  # None changes nothing
+            assert ocr.page_timeout_seconds() == 600
+    assert ocr.page_timeout_seconds() == 120
+    with pytest.raises(ValueError):
+        with ocr.page_timeout_override(30):
+            raise ValueError("boom")
+    assert ocr.page_timeout_seconds() == 120  # restored after an exception too
+
+
+def test_ocr_pdf_hands_the_page_limit_to_tesseract_and_names_the_page_on_a_timeout():
+    import subprocess
+
+    from openstates.fulltext import ocr
+
+    limits = []
+
+    def fake_run(args, **kwargs):
+        if args[0] == "pdftoppm":
+            out = args[-1]
+            for n in (1, 2, 3):
+                open(f"{out}-{n:02d}.png", "wb").close()
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+        limits.append(kwargs["timeout"])
+        if len(limits) == 2:
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        return subprocess.CompletedProcess(args, 0, b"words", b"")
+
+    with mock.patch.object(ocr, "_run", side_effect=fake_run), mock.patch.object(ocr, "pdf_page_count", return_value=3):
+        with ocr.page_timeout_override(600), pytest.raises(subprocess.TimeoutExpired) as raised:
+            ocr.ocr_pdf(b"%PDF")
+        assert limits == [600, 600]
+        assert str(raised.value) == "tesseract timed out after 600 seconds on page 2 of 3"
+        limits.clear()
+        with pytest.raises(subprocess.TimeoutExpired) as raised:
+            ocr.ocr_pdf(b"%PDF")  # outside the block: the usual 120
+    assert limits == [120, 120]
+    assert str(raised.value) == "tesseract timed out after 120 seconds on page 2 of 3"
+
+
+@pytest.mark.django_db
+def test_reextract_passes_the_page_timeout_to_ocr_for_that_run_only(tmp_path, monkeypatch):
+    from openstates.fulltext import ocr
+
+    bill = _make_bill(jid=CO, jurisdiction_name="Colorado")
+    monkeypatch.setattr("openstates.settings.ARCHIVE_ROOT_DIR", str(tmp_path))
+    _scan_row(bill, tmp_path, "Signed_Act")
+    seen = []
+
+    def fake_ocr(data):
+        seen.append(ocr.page_timeout_seconds())
+        return FAKE_OCR
+
+    done = _run_reextract(["co", "--ocr-page-timeout", "600"], ocr_pdf_side_effect=fake_ocr)
+    assert done.exit_code == 0, done.output
+    assert seen == [600]
+    assert ocr.page_timeout_seconds() == 120  # restored after the run
+    done = _run_reextract(["co"], ocr_pdf_side_effect=fake_ocr)  # no option: today's default
+    assert seen == [600, 120]
+
+
+@pytest.mark.parametrize("bad", ["0", "-5", "1801", "abc"])
+def test_reextract_refuses_a_page_timeout_outside_the_bounds(bad):
+    done = _run_reextract(["co", "--ocr-page-timeout", bad])
+    assert done.exit_code != 0
+    assert "--ocr-page-timeout" in done.output
+
+
+@pytest.mark.django_db
+def test_reextract_prints_id_address_and_reason_for_every_document_left_as_an_error(tmp_path, monkeypatch):
+    import subprocess
+
+    from openstates.fulltext.ocr import OcrPageTimeout
+
+    bill = _make_bill(jid=CO, jurisdiction_name="Colorado")
+    monkeypatch.setattr("openstates.settings.ARCHIVE_ROOT_DIR", str(tmp_path))
+    slow = _scan_row(bill, tmp_path, "Slow")
+    broken = _scan_row(bill, tmp_path, "Broken")
+    fine = _scan_row(bill, tmp_path, "Fine")
+    blank = _scan_row(bill, tmp_path, "Blank")
+    gone = BillVersionDocument.objects.create(
+        bill=bill, version_note="Gone", version_date="", source_url="https://x.test/co/gone.pdf",
+        media_type="application/pdf", raw_text="", is_error=True, archive_location="",
+    )
+
+    # rows are read in id order: slow, broken, fine, blank
+    outcomes = iter([
+        OcrPageTimeout(["tesseract"], 120, 5, 58),
+        ValueError("bad\npicture\r\n here"),
+        FAKE_OCR,
+        " \n",
+    ])
+
+    def ocr_in_order(data):
+        o = next(outcomes)
+        if isinstance(o, Exception):
+            raise o
+        return o
+
+    done = _run_reextract(["co"], ocr_pdf_side_effect=ocr_in_order)
+    assert done.exit_code == 0, done.output
+    lines = done.output.splitlines()
+    # the summary line is exactly as before
+    assert lines[0] == "co: [DRY RUN] 5 errored docs checked | now_fixed=1 still_error=3 skipped=1"
+    assert (
+        f"  still_error id={slow.id} https://x.test/co/Slow.pdf : "
+        "OcrPageTimeout: extraction raised: tesseract timed out after 120 seconds on page 5 of 58"
+    ) in lines
+    assert f"  still_error id={broken.id} https://x.test/co/Broken.pdf : ValueError: extraction raised: bad picture here" in lines
+    assert f"  still_error id={blank.id} https://x.test/co/Blank.pdf : extraction returned no text" in lines
+    assert f"  skipped id={gone.id} https://x.test/co/gone.pdf : no archive_location on row" in lines
+    assert not any(f"id={fine.id}" in ln for ln in lines)  # a document that now reads has no line
+    assert "  skipped (1x): no archive_location on row" in lines  # the grouped line is still there
+    assert issubclass(OcrPageTimeout, subprocess.TimeoutExpired)
+
+
+@pytest.mark.django_db
+def test_reextract_ids_restricts_to_the_named_error_rows_and_writes_nothing_in_a_dry_run(tmp_path, monkeypatch):
+    bill = _make_bill(jid=CO, jurisdiction_name="Colorado")
+    monkeypatch.setattr("openstates.settings.ARCHIVE_ROOT_DIR", str(tmp_path))
+    a = _scan_row(bill, tmp_path, "A")
+    b = _scan_row(bill, tmp_path, "B")
+    c = _scan_row(bill, tmp_path, "C")
+    done = _run_reextract(["co", "--ids", f"{c.id},{a.id}"])
+    assert done.exit_code == 0, done.output
+    assert done.output.splitlines()[0] == "co: [DRY RUN] 2 errored docs checked | now_fixed=2 still_error=0 skipped=0"
+    for doc in (a, b, c):
+        doc.refresh_from_db()
+        assert doc.is_error is True and doc.raw_text == ""  # a dry run writes nothing
+    done = _run_reextract(["co", "--ids", f"{c.id},{a.id}", "--commit"])
+    assert done.exit_code == 0, done.output
+    for doc, expect_error in ((a, False), (b, True), (c, False)):
+        doc.refresh_from_db()
+        assert doc.is_error is expect_error  # B was not named: untouched
+
+
+@pytest.mark.django_db
+def test_reextract_ids_aborts_on_a_row_that_is_not_an_error_row_of_the_state(tmp_path, monkeypatch):
+    bill = _make_bill(jid=CO, jurisdiction_name="Colorado")
+    monkeypatch.setattr("openstates.settings.ARCHIVE_ROOT_DIR", str(tmp_path))
+    err = _scan_row(bill, tmp_path, "Err")
+    good = _scan_row(bill, tmp_path, "Good")
+    good.is_error = False
+    good.raw_text = "real text"
+    good.save()
+    for ids in (f"{err.id},{good.id}", f"{err.id},999999999"):
+        done = _run_reextract(["co", "--commit", "--ids", ids])
+        assert done.exit_code != 0
+        assert "are not error rows of co" in done.output
+        err.refresh_from_db()
+        assert err.is_error is True  # nothing was read or written, not even the valid id
+    for bad_ids, message in (
+        ("1,x", "comma-separated integers"),
+        (f"{err.id},{err.id}", "twice"),
+        (",".join(str(i) for i in range(1, 22)), "the most one call takes is 20"),
+    ):
+        done = _run_reextract(["co", "--ids", bad_ids])
+        assert done.exit_code != 0 and message in done.output
