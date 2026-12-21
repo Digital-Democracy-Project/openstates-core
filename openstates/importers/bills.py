@@ -24,7 +24,7 @@ from .organizations import OrganizationImporter
 from ..utils.sponsor_words import ORIGINAL_WORDS_KEY, normalize_sponsorship
 from ..utils.version_ordering import ACTIONS_REVERSED_KEY, ORIGINAL_CLASSIFICATION_KEY
 from ..ddp_states import apply_action_rules, state_rule
-from ..utils import jid_to_abbr
+from ..utils import get_pseudo_id, jid_to_abbr
 
 
 def resolve_related_bills(jurisdiction_id: str, session: Union[str, None], logger) -> None:
@@ -217,6 +217,18 @@ class BillImporter(BaseImporter):
                     session.start_date,
                     session.end_date,
                 )
+                # OPEN-1792: a name this session's members share across the two chambers (North Carolina's Smith, Jones,
+                # Jackson and Johnson: the legislature prints only the surname) is looked up again among the members of
+                # the BILL's own chamber, and taken only if that finds exactly one person. Only a name the session match
+                # left blank for being ambiguous (a name that resolves is never re-decided), and it goes before the day
+                # rules below, which still run on a name the chamber leaves blank: the chamber is the stronger fact (it is
+                # printed on the bill, a day match can pick a member of the other chamber), and a name two same-chamber
+                # members share stays blank here, as it does today. A cross-chamber sponsor whose surname is unique across
+                # the session already resolved above and is not touched.
+                if sponsor["person_id"] is None and session_key in self.ambiguous_people:
+                    sponsor["person_id"] = self._resolve_sponsor_in_bill_chamber(
+                        pseudo_id, session, data.get("from_organization_id")
+                    )
                 # OPEN-809: a bill carried over from an earlier session keeps sponsors who left before this
                 # session began (Hawaii 2026: two members who left in 2025, on January 2025 bills). When this
                 # session's members give nobody (not several people), the members seated on the day the bill
@@ -259,6 +271,29 @@ class BillImporter(BaseImporter):
 
         return data
 
+    def _organization_classification(self, org_id: Optional[str]) -> Optional[str]:
+        if org_id not in self.org_classification_cache:
+            self.org_classification_cache[org_id] = (
+                Organization.objects.filter(id=org_id)
+                .values_list("classification", flat=True)
+                .first()
+            )
+        return self.org_classification_cache[org_id]
+
+    def _resolve_sponsor_in_bill_chamber(
+        self, pseudo_id: str, session: Model, org_id: Optional[str]
+    ) -> Optional[str]:
+        """OPEN-1792: the one member of the bill's own chamber (upper or lower) the name fits in the session, else None.
+        Same lookup and same session window as the plain match, only narrowed by chamber: a name that still fits
+        several members of that chamber (or none) stays blank. A bill with no chamber of its own (a joint or unicameral
+        bill) and a pseudo id that already names a chamber are left as they were."""
+        chamber = self._organization_classification(org_id) if org_id else None
+        if chamber not in ("upper", "lower") or "chamber" in get_pseudo_id(pseudo_id):
+            return None
+        return self.resolve_person(
+            pseudo_id, session.start_date, session.end_date, org_classification=chamber
+        )
+
     def apply_state_action_rule(self, action: _JsonDict, identifier: Optional[str] = None) -> list:
         """
         OPEN-550: the action's labels as the state's `classify_action` gives them, read exactly as `os-text-extract
@@ -267,12 +302,6 @@ class BillImporter(BaseImporter):
         state relabelled once keeps its new labels when it is re-scraped.
         """
         org_id = action["organization_id"]
-        if org_id not in self.org_classification_cache:
-            self.org_classification_cache[org_id] = (
-                Organization.objects.filter(id=org_id)
-                .values_list("classification", flat=True)
-                .first()
-            )
         return list(
             dict.fromkeys(
                 apply_action_rules(
@@ -281,7 +310,7 @@ class BillImporter(BaseImporter):
                     identifier=identifier,
                     description=action["description"],
                     classification=list(action["classification"]),
-                    chamber=self.org_classification_cache[org_id],
+                    chamber=self._organization_classification(org_id),
                     date=action["date"],
                 )
             )
