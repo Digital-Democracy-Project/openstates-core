@@ -25,6 +25,15 @@ class VoteEventImporter(BaseImporter):
         self.bill_importer = bill_importer
         self.seen_bill_ids: typing.Set[str] = set()
         self.seen_action_ids: typing.Set[str] = set()
+        # OPEN-1784: for every bill seen this run, its stored vote events by chamber
+        # (organization id) as (vote event id, chamber classification) rows, and how many
+        # vote events the run emitted for each (bill, chamber)
+        self.stored_vote_events: typing.Dict[
+            str, typing.Dict[str, typing.List[typing.Tuple[str, str]]]
+        ] = {}
+        self.emitted_vote_events: typing.Dict[
+            typing.Tuple[str, str], int
+        ] = collections.Counter()
         self.vote_events_to_delete: typing.Set[str] = set()
 
     def get_object(self, vote_event: _JsonDict) -> VoteEvent:
@@ -38,12 +47,16 @@ class VoteEventImporter(BaseImporter):
         if vote_event["bill_id"]:
             if vote_event["bill_id"] not in self.seen_bill_ids:
                 self.seen_bill_ids.add(vote_event["bill_id"])
-                # keep a list of all the vote event ids that should be deleted
-                self.vote_events_to_delete.update(
-                    self.model_class.objects.filter(
-                        bill_id=vote_event["bill_id"]
-                    ).values_list("id", flat=True)
-                )
+                # keep every stored vote event of the bill, by chamber: postimport deletes
+                # the ones of a chamber this run emitted that it did not re-emit (OPEN-1784)
+                by_chamber = self.stored_vote_events.setdefault(vote_event["bill_id"], {})
+                for id_, org_id, classification in self.model_class.objects.filter(
+                    bill_id=vote_event["bill_id"]
+                ).values_list("id", "organization_id", "organization__classification"):
+                    by_chamber.setdefault(org_id, []).append((id_, classification))
+            self.emitted_vote_events[
+                (vote_event["bill_id"], vote_event["organization_id"])
+            ] += 1
             spec["bill_id"] = vote_event["bill_id"]
 
         if vote_event.get("dedupe_key"):
@@ -162,6 +175,27 @@ class VoteEventImporter(BaseImporter):
 
     def postimport(self) -> None:
         # be sure not to delete vote events that were imported (meaning updated) this time through
-        self.vote_events_to_delete.difference_update(self.json_to_db_id.values())
+        imported = set(self.json_to_db_id.values())
+        fewer: typing.Dict[str, typing.List[str]] = {}
+        for bill_id, by_chamber in self.stored_vote_events.items():
+            for org_id, rows in by_chamber.items():
+                emitted = self.emitted_vote_events[(bill_id, org_id)]
+                if emitted < len(rows):
+                    fewer.setdefault(bill_id, []).append(
+                        "%s:%d/%d" % (rows[0][1], len(rows), emitted)
+                    )
+                # OPEN-1784: a chamber the run did not emit for this bill keeps its stored
+                # vote events (another scraper, or a narrowed call, may be the only source)
+                if emitted:
+                    self.vote_events_to_delete.update(id_ for id_, _ in rows)
+        self.vote_events_to_delete.difference_update(imported)
+        # one line per bill that has fewer vote events after this run than it had stored
+        # (chambers as <classification>:<stored>/<emitted>); grep: vote_events_fewer_than_stored
+        for bill_id, chambers in fewer.items():
+            self.warning(
+                "vote_events_fewer_than_stored bill=%s chambers=%s",
+                bill_id,
+                ",".join(sorted(chambers)),
+            )
         # everything remaining, goodbye
         self.model_class.objects.filter(id__in=self.vote_events_to_delete).delete()
