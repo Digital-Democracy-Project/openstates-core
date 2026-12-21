@@ -25,7 +25,7 @@ from types import SimpleNamespace
 from urllib.parse import urlparse
 from django.contrib.postgres.search import SearchVector  # type: ignore
 from django.db import transaction, IntegrityError  # type: ignore
-from django.db.models import Count  # type: ignore
+from django.db.models import Count, Q  # type: ignore
 from django.db.models.functions import MD5  # type: ignore
 from django.utils import timezone  # type: ignore
 from openstates.utils.django import init_django
@@ -4762,6 +4762,144 @@ def reextract(state: str, session: str = None, commit: bool = False) -> None:
     if skip_reasons:
         for reason, count in sorted(skip_reasons.items(), key=lambda kv: -kv[1])[:10]:
             click.secho(f"  skipped ({count}x): {reason}", fg="yellow")
+
+
+def _word_changes(stored: str, live: str) -> tuple[int, int]:
+    """(words only in the stored text, words only in the live text): a one-word re-issue reads (1, 1), or (0, 1) for an
+    added word."""
+    stored_words, live_words = stored.split(), live.split()
+    removed = added = 0
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, stored_words, live_words, autojunk=False).get_opcodes():
+        if tag != "equal":
+            removed += i2 - i1
+            added += j2 - j1
+    return removed, added
+
+
+@main.command(
+    name="check-live",
+    help="READ-ONLY (OPEN-1778): fetch each archived document's live address again and report the ones whose bytes "
+    "no longer match the stored sha256_hash (a file the legislature re-issued after we archived it). Writes nothing: "
+    "no row, no archive object, no file. Replacing a changed paper is a separate, explicit step.",
+)
+@click.argument("state")
+@click.option("--session", default=None)
+@click.option("-n", default=None, type=click.IntRange(min=1), help="check at most this many addresses (a sample, or one slice)")
+@click.option(
+    "--delay",
+    default=1.0,
+    show_default=True,
+    type=click.FloatRange(min=0),
+    help="seconds to wait between two fetches, so the run does not hammer a legislature's site",
+)
+def check_live(state: str, session: str = None, n: int = None, delay: float = 1.0) -> None:
+    _reset_connect_failure_count()  # a run starts at zero (OPEN-323), as `archive` does
+    init_django()
+    from openstates.data.models import BillVersionDocument
+
+    docs = BillVersionDocument.objects.filter(
+        bill__legislative_session__jurisdiction_id=abbr_to_jid(state)
+    ).exclude(sha256_hash__isnull=True).exclude(sha256_hash="")
+    # Exactly the rows `archive` never fetches again (`existing.is_error or existing.archive_location`); a hash with no
+    # archive copy and no error is a retry the next archive run makes itself.
+    docs = docs.filter(Q(is_error=True) | Q(archive_location__isnull=False)).exclude(archive_location="", is_error=False)
+    if session:
+        docs = docs.filter(bill__legislative_session__identifier=session)
+    docs = docs.select_related("bill", "bill__legislative_session").order_by("id")
+
+    # One fetch per address: the same file can be held by more than one row.
+    by_url: dict[str, list] = {}
+    for doc in docs:
+        by_url.setdefault(doc.source_url, []).append(doc)
+    urls = list(by_url)
+    if n:
+        urls = urls[: int(n)]
+
+    totals = collections.Counter()
+    changed_lines: list[str] = []
+    problem_lines: list[str] = []
+    fetched_any = False
+    for url in urls:
+        rows = by_url[url]
+        if stored_text_version_id(url) is not None:
+            # OPEN-1496: California's "address" is a key into our own text store, not a live page.
+            totals["no_live_address"] += len(rows)
+            continue
+        if fetched_any and delay:
+            time.sleep(delay)
+        fetched_any = True
+        try:
+            data = _fetch_bytes(url)
+        except ScrapeError as e:  # OPEN-52 / OPEN-323: a blocked or unreachable site ends the run, as in `archive`
+            click.secho(f"{state}: aborted -- {e}", fg="red")
+            sys.exit(1)
+        except WafBlockDetected as e:
+            totals["blocked"] += len(rows)
+            problem_lines.append(f"{state}: blocked: {url} ({e})")
+            continue
+        except Exception as e:
+            try:
+                _note_fetch_failure(e, url)  # OPEN-323: five connection failures in a row end the run
+            except ScrapeError as abort:
+                click.secho(f"{state}: aborted -- {abort}", fg="red")
+                sys.exit(1)
+            totals["fetch_errors"] += len(rows)
+            problem_lines.append(f"{state}: not fetched: {url} ({type(e).__name__}: {e})")
+            continue
+        _reset_connect_failure_count()
+        block_reason = _block_page_reason(data, _sniffed_media_type(data, rows[0].media_type))
+        if block_reason:
+            totals["blocked"] += len(rows)
+            problem_lines.append(f"{state}: blocked: {url} ({block_reason})")
+            continue
+        live_hash = hashlib.sha256(data).hexdigest()
+        for doc in rows:
+            totals["checked"] += 1
+            if live_hash == doc.sha256_hash:
+                totals["unchanged"] += 1
+                continue
+            totals["changed"] += 1
+            # Same reader and same cleaning as the archive, so "text same" means the stored words are still the live words.
+            metadata: Metadata = {
+                "url": url,
+                "media_type": doc.media_type,
+                "title": doc.bill.title,
+                "jurisdiction_id": doc.bill.legislative_session.jurisdiction_id,
+            }
+            func = get_extract_func(metadata)
+            text_note = "live text not read"
+            if func != DoNotDownload:
+                try:
+                    live_text, _ = _extract_text(func, data, metadata)
+                except Exception as e:
+                    text_note = f"live text not read ({type(e).__name__})"
+                    totals["text_unread"] += 1
+                else:
+                    removed, added = _word_changes(doc.raw_text or "", live_text)
+                    if removed == 0 and added == 0:
+                        text_note = "text same"
+                        totals["text_same"] += 1
+                    else:
+                        text_note = f"text differs: {removed} stored words gone, {added} live words new"
+                        totals["text_differs"] += 1
+            else:
+                totals["text_unread"] += 1
+            changed_lines.append(
+                f"{state}: changed: document {doc.id} bill {doc.bill.identifier} {url} "
+                f"stored={doc.sha256_hash[:12]} live={live_hash[:12]} ({text_note})"
+            )
+
+    click.secho(
+        f"{state}: [READ ONLY] {len(urls)} addresses, {totals['checked']} documents checked | "
+        f"unchanged={totals['unchanged']} changed={totals['changed']} "
+        f"(text_same={totals['text_same']} text_differs={totals['text_differs']} text_unread={totals['text_unread']}) "
+        f"fetch_errors={totals['fetch_errors']} blocked={totals['blocked']} no_live_address={totals['no_live_address']}",
+        fg="yellow" if totals["changed"] or totals["fetch_errors"] or totals["blocked"] else "green",
+    )
+    for line in changed_lines:
+        click.echo(line)
+    for line in problem_lines:
+        click.secho(line, fg="yellow")
 
 
 def reindex(ids_to_update: list[int]) -> None:
