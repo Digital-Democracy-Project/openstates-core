@@ -37,6 +37,7 @@ from openstates.fulltext import (
     Metadata,
 )
 from openstates.fulltext.pa import ODT_MEDIA_TYPE, is_opendocument_text
+from openstates.fulltext.ocr import TESSERACT_TIMEOUT_SECONDS
 from ..utils.instrument import Instrumentation
 from ..utils.cookie_provider import (
     BLOCK_PAGE_MARKERS as _BLOCK_PAGE_MARKERS,
@@ -4696,6 +4697,7 @@ def _reextract_document(doc: typing.Any) -> dict[str, typing.Any]:
             "new_raw_text": "",
             "new_is_error": True,
             "reason": f"extraction raised: {e}",
+            "exception": type(e).__name__,  # OPEN-1783: `reextract` prints it for a document that stays an error
         }
     return {
         "attempted": True,
@@ -4704,6 +4706,16 @@ def _reextract_document(doc: typing.Any) -> dict[str, typing.Any]:
         "new_ocr_version": new_ocr_version,  # OPEN-1642
         "reason": None,
     }
+
+
+# OPEN-1783: `reextract` limits (the usual per-page Tesseract limit lives in fulltext/ocr.py)
+_REEXTRACT_MAX_OCR_PAGE_TIMEOUT = 1800
+_REEXTRACT_MAX_IDS = 20
+
+
+def _reextract_line(kind: str, doc: typing.Any, why: str) -> str:
+    """One physical line per document (an exception message may hold line breaks: they become single spaces)."""
+    return f"  {kind} id={doc.id} {' '.join(str(doc.source_url).split())} : {' '.join(str(why).split())}"
 
 
 @main.command(
@@ -4718,40 +4730,90 @@ def _reextract_document(doc: typing.Any) -> dict[str, typing.Any]:
     default=False,
     help="apply corrections to the DB; default is a dry run that only reports counts",
 )
-def reextract(state: str, session: str = None, commit: bool = False) -> None:
+@click.option(
+    "--ocr-page-timeout",
+    type=click.IntRange(1, _REEXTRACT_MAX_OCR_PAGE_TIMEOUT),
+    default=None,
+    help="OPEN-1783: seconds Tesseract may take on ONE page, for this run only (1 to "
+    f"{_REEXTRACT_MAX_OCR_PAGE_TIMEOUT}); default: the usual {TESSERACT_TIMEOUT_SECONDS} seconds",
+)
+@click.option(
+    "--ids",
+    default=None,
+    help=f"OPEN-1783: only these documents (comma-separated ids, at most {_REEXTRACT_MAX_IDS}); each must be an "
+    "error row of the state, else nothing is read or written",
+)
+def reextract(
+    state: str,
+    session: str = None,
+    commit: bool = False,
+    ocr_page_timeout: typing.Optional[int] = None,
+    ids: typing.Optional[str] = None,
+) -> None:
+    from openstates.fulltext.ocr import page_timeout_override
+
+    id_list: typing.List[int] = []
+    if ids is not None:
+        try:
+            id_list = [int(part) for part in ids.split(",")]
+        except ValueError:
+            raise click.ClickException(f"--ids must be comma-separated integers, got {ids!r}")
+        if len(set(id_list)) != len(id_list):
+            raise click.ClickException("--ids lists an id twice; nothing read or written")
+        if len(id_list) > _REEXTRACT_MAX_IDS:
+            raise click.ClickException(
+                f"{len(id_list)} ids, the most one call takes is {_REEXTRACT_MAX_IDS}; nothing read or written"
+            )
     init_django()
     from openstates.data.models import BillVersionDocument
 
     docs = BillVersionDocument.objects.filter(
         bill__legislative_session__jurisdiction_id=abbr_to_jid(state), is_error=True
     )
+    if id_list:
+        found = set(docs.filter(id__in=id_list).values_list("id", flat=True))
+        not_error_rows = [i for i in id_list if i not in found]
+        if not_error_rows:
+            raise click.ClickException(
+                f"--ids {not_error_rows} are not error rows of {state} (missing, another state, or not an error); "
+                "nothing read or written"
+            )
+        docs = docs.filter(id__in=id_list)
     if session:
         docs = docs.filter(bill__legislative_session__identifier=session)
-    docs = docs.select_related("bill", "bill__legislative_session")
+    docs = docs.select_related("bill", "bill__legislative_session").order_by("id")
 
     now_fixed = 0
     still_error = 0
     skipped = 0
     skip_reasons: dict[str, int] = {}
+    doc_lines: typing.List[str] = []  # OPEN-1783: one line per document that stays an error or is skipped
     doc_count = 0
 
-    for doc in docs:
-        doc_count += 1
-        result = _reextract_document(doc)
-        if not result["attempted"]:
-            skipped += 1
-            skip_reasons[result["reason"]] = skip_reasons.get(result["reason"], 0) + 1
-            continue
-        if result.get("new_is_error"):
-            still_error += 1
-        else:
-            now_fixed += 1
-        if commit:
-            doc.raw_text = result.get("new_raw_text", "")
-            doc.is_error = result.get("new_is_error", True)
-            doc.ocr_version = result.get("new_ocr_version")  # OPEN-1642
-            doc.ocr_applied = bool(doc.ocr_version)
-            doc.save(update_fields=["raw_text", "is_error", "ocr_applied", "ocr_version", "updated_at"])
+    with page_timeout_override(ocr_page_timeout):
+        for doc in docs:
+            doc_count += 1
+            result = _reextract_document(doc)
+            if not result["attempted"]:
+                skipped += 1
+                skip_reasons[result["reason"]] = skip_reasons.get(result["reason"], 0) + 1
+                doc_lines.append(_reextract_line("skipped", doc, result["reason"]))
+                continue
+            if result.get("new_is_error"):
+                still_error += 1
+                if result.get("exception"):
+                    why = f"{result['exception']}: {result['reason']}"
+                else:
+                    why = result.get("reason") or "extraction returned no text"
+                doc_lines.append(_reextract_line("still_error", doc, why))
+            else:
+                now_fixed += 1
+            if commit:
+                doc.raw_text = result.get("new_raw_text", "")
+                doc.is_error = result.get("new_is_error", True)
+                doc.ocr_version = result.get("new_ocr_version")  # OPEN-1642
+                doc.ocr_applied = bool(doc.ocr_version)
+                doc.save(update_fields=["raw_text", "is_error", "ocr_applied", "ocr_version", "updated_at"])
 
     mode = "COMMITTED" if commit else "DRY RUN"
     click.secho(
@@ -4759,6 +4821,8 @@ def reextract(state: str, session: str = None, commit: bool = False) -> None:
         f"now_fixed={now_fixed} still_error={still_error} skipped={skipped}",
         fg="green" if commit else "yellow",
     )
+    for line in doc_lines:
+        click.secho(line, fg="yellow")
     if skip_reasons:
         for reason, count in sorted(skip_reasons.items(), key=lambda kv: -kv[1])[:10]:
             click.secho(f"  skipped ({count}x): {reason}", fg="yellow")

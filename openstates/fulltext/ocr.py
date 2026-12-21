@@ -13,6 +13,7 @@ the words of the same law's text-layer version found in order; signatures and a 
 the caller marks the stored row `ocr_applied` with `ocr_version()` and never lets it take or give a comparison.
 """
 
+import contextlib
 import glob
 import os
 import re
@@ -33,7 +34,42 @@ LANGUAGE = "eng"
 PAGE_SEGMENTATION_MODE = "6"  # one uniform block of text per page: measured best on the signed acts' full pages
 TESSERACT_TIMEOUT_SECONDS = 120  # per page; a page takes about 2 seconds
 
+# OPEN-1783: a per-page limit for ONE run (`os-text-extract reextract --ocr-page-timeout`), set by
+# `page_timeout_override` and put back when its block ends; None = TESSERACT_TIMEOUT_SECONDS, as always.
+_page_timeout_override: typing.Optional[int] = None
+
 _version_cache: typing.Optional[str] = None
+
+
+class OcrPageTimeout(subprocess.TimeoutExpired):
+    """A page took longer than the per-page limit. Still a `subprocess.TimeoutExpired` (what callers already expect);
+    its text names the page instead of the command line."""
+
+    def __init__(self, cmd: typing.Any, timeout: float, page: int, pages: int):
+        super().__init__(cmd, timeout)
+        self.page = page
+        self.pages = pages
+
+    def __str__(self) -> str:
+        return f"tesseract timed out after {self.timeout:g} seconds on page {self.page} of {self.pages}"
+
+
+@contextlib.contextmanager
+def page_timeout_override(seconds: typing.Optional[int]) -> typing.Iterator[None]:
+    """For the length of the block, every Tesseract page may take `seconds` (None: no change). The previous value is
+    restored on the way out, also after an exception, so nothing else in the process is affected."""
+    global _page_timeout_override
+    previous = _page_timeout_override
+    if seconds is not None:
+        _page_timeout_override = seconds
+    try:
+        yield
+    finally:
+        _page_timeout_override = previous
+
+
+def page_timeout_seconds() -> int:
+    return _page_timeout_override if _page_timeout_override is not None else TESSERACT_TIMEOUT_SECONDS
 
 
 def _run(args: typing.List[str], **kwargs: typing.Any) -> subprocess.CompletedProcess:
@@ -91,7 +127,8 @@ def ocr_pdf(data: bytes) -> str:
     """The text Tesseract reads off every page of the PDF `data`, pages in order, one blank line between pages.
     Empty when the PDF has no pages or is longer than MAX_PAGES. Anything that goes wrong raises (a missing program:
     EnvironmentError, as `pdfdata_to_text` does; a program that exits non-zero: RuntimeError; a page that takes over
-    TESSERACT_TIMEOUT_SECONDS: subprocess.TimeoutExpired), so a failure is never mistaken for a document with no text
+    the per-page limit, TESSERACT_TIMEOUT_SECONDS unless `page_timeout_override` is active: OcrPageTimeout, a
+    subprocess.TimeoutExpired), so a failure is never mistaken for a document with no text
     and never stores or overwrites with a partial one: the callers treat an exception as a failed extraction."""
     if not 0 < pdf_page_count(data) <= MAX_PAGES:
         return ""
@@ -105,11 +142,16 @@ def ocr_pdf(data: bytes) -> str:
         if rendered.returncode != 0:
             raise RuntimeError(f"pdftoppm failed (exit {rendered.returncode}): {_stderr(rendered)}")
         pages = []
-        for image in sorted(glob.glob(os.path.join(workdir, "page-*.png")), key=_page_number):
-            read = _run(
-                ["tesseract", image, "stdout", "-l", LANGUAGE, "--psm", PAGE_SEGMENTATION_MODE],
-                timeout=TESSERACT_TIMEOUT_SECONDS,
-            )
+        images = sorted(glob.glob(os.path.join(workdir, "page-*.png")), key=_page_number)
+        limit = page_timeout_seconds()
+        for image in images:
+            try:
+                read = _run(
+                    ["tesseract", image, "stdout", "-l", LANGUAGE, "--psm", PAGE_SEGMENTATION_MODE],
+                    timeout=limit,
+                )
+            except subprocess.TimeoutExpired as e:
+                raise OcrPageTimeout(e.cmd, limit, _page_number(image), len(images)) from None
             if read.returncode != 0:
                 # no partial text: one failed page fails the whole document, so a caller never stores or overwrites
                 # with a document that is missing pages (a timeout raises subprocess.TimeoutExpired the same way)
