@@ -153,6 +153,11 @@ class BillImporter(BaseImporter):
         self.classify_action = state_rule(state, "classify_action") if state else None
         # OPEN-1244: the rule that also reads the bill's identifier (Oklahoma's veto override)
         self.classify_bill_action = state_rule(state, "classify_bill_action") if state else None
+        # OPEN-1792: the state's opt-in for the same-chamber sponsor tie-break (`SPONSOR_SAME_CHAMBER_TIEBREAK = True` in
+        # its ddp_states module); absent, a jurisdiction that is not a state, and every state not North Carolina: off
+        self.sponsor_same_chamber_tiebreak = bool(
+            state and state_rule(state, "SPONSOR_SAME_CHAMBER_TIEBREAK")
+        )
         self.org_classification_cache: dict = {}
 
     def get_object(self, bill: _JsonDict) -> Model:
@@ -217,7 +222,8 @@ class BillImporter(BaseImporter):
                     session.start_date,
                     session.end_date,
                 )
-                # OPEN-1792: a name this session's members share across the two chambers (North Carolina's Smith, Jones,
+                # OPEN-1792: only for a state whose ETL module declares SPONSOR_SAME_CHAMBER_TIEBREAK (North Carolina), a name
+                # this session's members share across the two chambers (North Carolina's Smith, Jones,
                 # Jackson and Johnson: the legislature prints only the surname) is looked up again among the members of
                 # the BILL's own chamber, and taken only if that finds exactly one person. Only a name the session match
                 # left blank for being ambiguous (a name that resolves is never re-decided), and it goes before the day
@@ -225,7 +231,11 @@ class BillImporter(BaseImporter):
                 # printed on the bill, a day match can pick a member of the other chamber), and a name two same-chamber
                 # members share stays blank here, as it does today. A cross-chamber sponsor whose surname is unique across
                 # the session already resolved above and is not touched.
-                if sponsor["person_id"] is None and session_key in self.ambiguous_people:
+                if (
+                    self.sponsor_same_chamber_tiebreak
+                    and sponsor["person_id"] is None
+                    and session_key in self.ambiguous_people
+                ):
                     sponsor["person_id"] = self._resolve_sponsor_in_bill_chamber(
                         pseudo_id, session, data.get("from_organization_id")
                     )
