@@ -29,7 +29,8 @@ _AK_VERSION_NAME = re.compile(
 def version_name_kind(note: str) -> typing.Optional[str]:
     """What kind of text an Alaska version name says it is: "introduced", "amendment" (a committee or floor substitute,
     or a text amended on the floor) or "conference" (a conference committee substitute); None for any other name,
-    including a bare name with a bracketed note ("HCR 7(fld H)": which text that is, the name does not say).
+    including a bare name with a bracketed note ("HCR 7(fld H)": which text that is, the name does not say; OPEN-1794 gives that
+    one note a stage for Alaska in `version_note_stage` below).
     `note` as stored; "Enrolled <bill>" is not a name this reads."""
     m = _AK_VERSION_NAME.fullmatch(note.strip().lower())
     if not m:
@@ -41,6 +42,28 @@ def version_name_kind(note: str) -> typing.Optional[str]:
     if m.group("codes") or m.group("notes"):
         return None
     return "introduced"
+
+
+# OPEN-1794: a failed concurrent resolution is filed again with the chamber's "(fld H)" / "(fld S)" ("failed" in the House /
+# the Senate) after its bare name: HCR 7, HCR 12, SCR 3 and SCR 15 each have exactly two versions, "HCR 7" and
+# "HCR 7(fld H)" (Mac replica, 2026-12-21; the 4 of the 1,529 versions with no stage). The copy is the introduced text with the
+# chamber's note in its header (the stored text is 7 characters longer, nothing else differs; no amendment or substitute
+# exists for these four), so it reads as introduced, like its bare sibling. Only this note on a bare name: any other
+# bracketed note on a bare name ("(efd add)", a committee code) stays unstaged, and a name with "CS", "SS", "am" or a
+# chamber prefix keeps `version_name_kind`'s answer. `version_ordering.version_stage` reads this for Alaska only
+# (`version_note_stage`); `version_name_kind` is unchanged.
+_AK_FLD_COPY = re.compile(r"(?:hb|sb|hjr|sjr|hcr|scr|hr|sr|hscr|sscr) \d+\(fld [hs]\)")
+
+
+def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
+    """Alaska's (stage, ordinal) for a bare bill name whose only note is "(fld H)" or "(fld S)", for
+    `version_ordering.version_stage`; None for every other name (it keeps `note_stage`'s)."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_INTRODUCED
+
+    if _AK_FLD_COPY.fullmatch(note.strip().lower()):
+        return (STAGE_INTRODUCED, 0.0)
+    return None
 
 
 # ── Reader choice (OPEN-979) ─────────────────────────────────────────────────────────────────────────────────────────
