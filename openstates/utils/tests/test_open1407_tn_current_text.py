@@ -169,7 +169,12 @@ def test_no_state_but_tennessee_changes_for_any_note_the_existing_tests_name():
     nh = {(name, note) for name, note in differing if name == "New Hampshire"}
     assert nh == {("New Hampshire", "Version adopted by both bodies")}
     assert note_stage("Version adopted by both bodies")[0] == STAGE_UNKNOWN
-    assert differing - connecticut - new_york - new_jersey - colorado - dc - nh == {(TN, "Current Version"), ("South Carolina", "Current")} | indiana
+    # Alaska's "(fld H)" / "(fld S)" copies (OPEN-1794): any the sweep reaches must be a bare bill name with only that note
+    # that note_stage left unstaged; test_open1794_ak_fld_copies.py pins the rule
+    alaska = {(name, note) for name, note in differing if name == "Alaska"}
+    assert alaska  # a positive control: the other tests name some
+    assert all(re.fullmatch(r"[A-Z]+ \d+\(fld [HS]\)", note) and note_stage(note)[0] == STAGE_UNKNOWN for _, note in alaska)
+    assert differing - connecticut - new_york - new_jersey - colorado - dc - nh - alaska == {(TN, "Current Version"), ("South Carolina", "Current")} | indiana
 
 
 @pytest.mark.parametrize("stored", list(itertools.permutations(["Amendment HA6031", "Current Version", "Amendment HA6032"])))
