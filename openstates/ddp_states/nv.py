@@ -62,7 +62,10 @@ def _drop_nv_front_matter(lines: typing.List[str]) -> typing.List[str]:
     for i in range(first + 1, len(lines)):
         if _NV_BODY_START_RE.match(lines[i]):
             # only a prefix that talks about "this bill" is a digest (all 34 such prefixes in the sample do)
-            return lines[i:] if _NV_DIGEST_RE.search(" ".join(lines[:i])) else lines
+            # (OPEN-1776: so is a prefix that opens with the kept SUMMARY / FISCAL NOTE cover block, digest or not)
+            if _NV_DIGEST_RE.search(" ".join(lines[:i])) or _NV_SUMMARY_RE.match(lines[first]):
+                return lines[i:]
+            return lines
     return lines
 
 
@@ -102,6 +105,49 @@ def clean_text(
 PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\Aamendment [1-9]\d*\Z", re.IGNORECASE)
 
 
+# ── Cover block kept (OPEN-1776) ─────────────────────────────────────────────────────────────────────────────────────
+
+
+# OPEN-1776: Nevada's bills print a cover block above the Legislative Counsel's Digest: "SUMMARY—<one sentence>. (BDR
+# 43-26)" and "FISCAL NOTE: Effect on Local Government: ... Effect on the State: ...", sometimes with a "CONTAINS
+# UNFUNDED MANDATE" line. It has no printed line numbers, so upstream's line-numbered reader (which keeps only
+# numbered lines) dropped it: 0 of 248 stored "As Introduced" texts held the word SUMMARY, though all 248 PDFs (and all
+# 22 "Reprint <N>" PDFs) print it. The block runs from the "SUMMARY" line to the "EXPLANATION - Matter in bolded
+# italics ..." line or the "~" mark line, whichever comes first (in all 270 such PDFs one of them follows), or to the
+# first numbered line when neither does. Only a block printed above the first numbered line is kept, and only for a
+# numbered PDF: the texts the simple reader handles (the printed "As Enrolled" ones) already hold it.
+_NV_SUMMARY_RE = re.compile(r"\s*SUMMARY\s*—")
+_NV_COVER_END_RE = re.compile(r"\s*(?:EXPLANATION\b|~+\s*$)")
+_NV_NUMBERED_LINE_RE = re.compile(r"\s*\d+\s+(.*)")
+
+
+def _text_after_line_numbers_keeping_cover_block(pdf_text: str) -> str:
+    """Upstream's `text_after_line_numbers`, with the cover block (SUMMARY and FISCAL NOTE lines) kept in front."""
+    from openstates.fulltext.utils import text_after_line_numbers
+
+    lines = pdf_text.split("\n")
+    first_numbered = next((i for i, line in enumerate(lines) if _NV_NUMBERED_LINE_RE.match(line)), len(lines))
+    start = next((i for i in range(first_numbered) if _NV_SUMMARY_RE.match(lines[i])), None)
+    body = text_after_line_numbers(pdf_text)
+    if start is None:
+        return body
+    end = next(
+        (i for i in range(start, first_numbered) if _NV_COVER_END_RE.match(lines[i])),
+        first_numbered,
+    )
+    cover = [" ".join(line.split()) for line in lines[start:end] if line.strip()]
+    return "\n".join(cover + [body])
+
+
+def read_nevada_pdf(data: bytes, metadata: typing.Any) -> str:
+    """Upstream's `extract_sometimes_numbered_pdf`, reading a numbered bill with its cover block kept."""
+    from openstates.fulltext.common import extract_sometimes_numbered_pdf
+
+    return extract_sometimes_numbered_pdf(
+        data, metadata, numbered_reader=_text_after_line_numbers_keeping_cover_block
+    )
+
+
 # ── Reader choice (moved unchanged from openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS, OPEN-554) ────────────
 
 
@@ -109,6 +155,5 @@ def readers():
     """Nevada's text reader per media type; replaces upstream's entry in `fulltext.CONVERSION_FUNCTIONS`."""
     # imported at call time: openstates.fulltext builds its reader table from this function
     from openstates.fulltext.al import read_without_struck_text
-    from openstates.fulltext.common import extract_sometimes_numbered_pdf
     # OPEN-591: struck-out words removed by Alabama's reader, see fulltext/al.py.
-    return {"application/pdf": read_without_struck_text(extract_sometimes_numbered_pdf)}
+    return {"application/pdf": read_without_struck_text(read_nevada_pdf)}
