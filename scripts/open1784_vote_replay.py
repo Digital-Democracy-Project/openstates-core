@@ -391,7 +391,19 @@ def canonicalize(dump, snap):
     """Row key -> record. A row that was in the snapshot keeps its id; a new row gets a key from its natural key (its id
     is random). updated_at becomes SEED (untouched) or TOUCHED; the person votes are reduced to their sorted list."""
     out = {}
-    for id_, rec in dump["events"].items():
+    # rows new to the snapshot are visited in a content order, so two rows with the same natural key get their
+    # "#2" suffix in the same order whatever order the database returned them in
+    items = sorted(
+        dump["events"].items(),
+        key=lambda kv: (
+            kv[0] in snap["events"],
+            json.dumps(
+                {f: v for f, v in kv[1].items() if f != "updated_at"}, sort_keys=True
+            ),
+            kv[0] if kv[0] in snap["events"] else "",
+        ),
+    )
+    for id_, rec in items:
         r = dict(rec)
         if id_ in snap["events"]:
             key = id_
@@ -458,6 +470,25 @@ def compare(snap, emitted, old, new, expect):
             "NEW deleted %d row(s) OLD kept, e.g. %s" % (len(more), sorted(more)[:3])
         )
     extra = old_deleted - new_deleted
+    # exactly the rows of a (bill, chamber) the run emitted nothing for, in a bill it saw, are kept: OLD deletes every
+    # stored row of a seen bill that was not re-emitted, so those are OLD's deletions in an unemitted chamber
+    must_keep = {
+        i
+        for i in old_deleted
+        if snap["events"][i]["bill_id"] in emitted
+        and not emitted[snap["events"][i]["bill_id"]].get(
+            snap["events"][i]["chamber"], 0
+        )
+    }
+    if extra != must_keep:
+        fails.append(
+            "NEW kept the wrong rows of the chambers the run did not emit: missing %d (e.g. %s), unexpected %d"
+            % (
+                len(must_keep - extra),
+                sorted(must_keep - extra)[:3],
+                len(extra - must_keep),
+            )
+        )
     for id_ in sorted(extra):
         rec = snap["events"][id_]
         if emitted.get(rec["bill_id"], {}).get(rec["chamber"], 0):

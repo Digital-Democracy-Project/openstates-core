@@ -192,6 +192,38 @@ def test_counters_and_person_votes_and_updated_at_are_compared():
     )
 
 
+def test_a_partial_run_that_keeps_only_some_rows_of_the_absent_chamber_fails():
+    # bill b1: House h1, h2 emitted nothing... here both Senate rows are stored, the run emitted only the House
+    snap = {
+        "events": {
+            "e-h1": rec("b1", "lower", "h1"),
+            "e-s1": rec("b1", "upper", "s1"),
+            "e-s2": rec("b1", "upper", "s2"),
+        }
+    }
+    emitted = {"b1": {"lower": 1}}
+    old = run_of(snap, drop=["e-s1", "e-s2"])
+    right = run_of(snap, warnings=["%s bill=b1 chambers=upper:2/0" % W])
+    assert replay.compare(snap, emitted, old, right, "survivors")["ok"]
+    wrong = run_of(snap, drop=["e-s2"], warnings=["%s bill=b1 chambers=upper:2/0" % W])
+    v = replay.compare(snap, emitted, old, wrong, "survivors")
+    assert any("kept the wrong rows" in f for f in v["fails"])
+
+
+def test_new_rows_with_the_same_natural_key_compare_in_any_dump_order():
+    snap = snapshot()
+    a, b = rec("b1", "lower", "dup", updated="t1"), rec(
+        "b1", "lower", "dup", updated="t2"
+    )
+    a["votes"], b["votes"] = [["yes", "A", None, ""]], [["no", "B", None, ""]]
+    old, new = run_of(snap), run_of(snap)
+    old["dump"]["events"].update({"ocd-vote/1": a, "ocd-vote/2": b})
+    new["dump"]["events"].update(
+        {"ocd-vote/9": copy.deepcopy(b), "ocd-vote/8": copy.deepcopy(a)}
+    )
+    assert replay.compare(snap, EMIT_BOTH, old, new, "same")["ok"]
+
+
 def test_new_rows_compare_by_their_keys_not_their_random_ids():
     snap = snapshot()
     old, new = run_of(snap), run_of(snap)
