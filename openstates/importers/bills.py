@@ -21,6 +21,7 @@ from ..data.models import (
 )
 from .computed_fields import update_bill_fields
 from .organizations import OrganizationImporter
+from ..utils.sponsor_words import ORIGINAL_WORDS_KEY, normalize_sponsorship
 from ..utils.version_ordering import ACTIONS_REVERSED_KEY, ORIGINAL_CLASSIFICATION_KEY
 from ..ddp_states import apply_action_rules, state_rule
 from ..utils import jid_to_abbr
@@ -137,7 +138,7 @@ class BillImporter(BaseImporter):
         ),
     }
     preserve_order = {"actions"}
-    keep_extras_keys = (ORIGINAL_CLASSIFICATION_KEY, ACTIONS_REVERSED_KEY)
+    keep_extras_keys = (ORIGINAL_CLASSIFICATION_KEY, ACTIONS_REVERSED_KEY, ORIGINAL_WORDS_KEY)
 
     def __init__(self, jurisdiction_id: str, do_postimport=True):
         super(BillImporter, self).__init__(jurisdiction_id, do_postimport)
@@ -197,7 +198,16 @@ class BillImporter(BaseImporter):
 
         introduced = carried_over_since(data["actions"], session.start_date)
         first_day = first_action_day(data["actions"])
+        changed_words = []
         for sponsor in data["sponsorships"]:
+            # OPEN-1791: the legislature's word (author, coauthor, sponsor ...) -> `primary` / `cosponsor`, for every state;
+            # the original word of each row the map changed is kept in the bill's extras
+            word = sponsor.get("classification")
+            sponsor["classification"], flag = normalize_sponsorship(word, sponsor.get("primary"))
+            if "primary" in sponsor:
+                sponsor["primary"] = flag
+            if sponsor["classification"] != word:
+                changed_words.append({"name": sponsor.get("name"), "word": word})
             if sponsor.get("person_id"):
                 pseudo_id = sponsor["person_id"]
                 # the session lookup's key (resolve_person's): no chamber, no OPEN-817 vote day
@@ -244,6 +254,8 @@ class BillImporter(BaseImporter):
                 sponsor["organization_id"] = self.org_importer.resolve_json_id(
                     sponsor["organization_id"], allow_no_match=True
                 )
+        if changed_words:
+            data["extras"] = {**(data.get("extras") or {}), ORIGINAL_WORDS_KEY: changed_words}
 
         return data
 
