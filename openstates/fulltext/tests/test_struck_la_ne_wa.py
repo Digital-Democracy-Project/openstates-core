@@ -970,6 +970,8 @@ def test_only_these_states_read_pdfs_without_struck_text():
     assert wrapped.pop("ia").__name__ == "extract_ia_pdf"
     # Indiana's (OPEN-1674, test_in_reader.py) is a function inside ddp_states/in.py `readers()`: margin numbers off.
     assert wrapped.pop("in").__name__ == "extract_in_pdf"
+    # Nevada's (OPEN-1776, test_nv_cover.py) is `ddp_states/nv.py`'s `read_nevada_pdf`: its cover block kept.
+    assert wrapped.pop("nv").__name__ == "read_nevada_pdf"
     assert wrapped == {
         "az": extract_sometimes_numbered_pdf,  # OPEN-1094 (also wrapped by its added-word marker, off by default)
         "co": extract_sometimes_numbered_pdf,  # OPEN-1043
@@ -980,7 +982,6 @@ def test_only_these_states_read_pdfs_without_struck_text():
         "nc": extract_sometimes_numbered_pdf,
         "nd": extract_sometimes_numbered_pdf,
         "ne": extract_sometimes_numbered_pdf,
-        "nv": extract_sometimes_numbered_pdf,
         "ok": extract_ok_pdf,  # OPEN-1246 (Oklahoma's own reader, ddp_states/ok.py)
         "ri": extract_sometimes_numbered_pdf,  # OPEN-1173
         "wa": extract_line_numbered_pdf,
