@@ -30,6 +30,13 @@ A state whose PDFs include scans (pictures of paper, no text layer) can switch o
 ``OCR_IMAGE_ONLY_PDF = True`` makes the text step (archiver, `reextract`, `refresh-extraction`) read a PDF with Tesseract
 (`fulltext/ocr.py`) when the state's own reader finds next to nothing in it for its page count. The row is stored with
 `ocr_applied` and `ocr_version` set and takes no comparison. Colorado and Massachusetts set it; absent means no OCR, as before.
+
+A state can switch on the same-chamber sponsor tie-break (OPEN-1792): ``SPONSOR_SAME_CHAMBER_TIEBREAK = True`` makes the bill
+importer settle a bare-surname sponsor that fits members of both chambers by the bill's own chamber (taken only if exactly one
+member of it fits). Only North Carolina sets it, because only there is no sponsor of a bill a member of the other chamber;
+absent means the plain session lookup, as before. Before a state sets it, measure how many of its resolved sponsorships are
+single-chamber members of the other chamber than the bill (a cross-chamber sponsor with a shared surname would be taken for
+the bill's own chamber's member instead of staying blank).
 """
 
 import importlib

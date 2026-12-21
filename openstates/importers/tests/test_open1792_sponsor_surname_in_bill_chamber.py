@@ -1,5 +1,7 @@
 """OPEN-1792: a bare-surname sponsor that fits members of BOTH chambers is looked up again among the members of the bill's
-own chamber, and taken only if that finds exactly one person.
+own chamber, and taken only if that finds exactly one person. Only for a state whose ETL module declares
+`SPONSOR_SAME_CHAMBER_TIEBREAK = True` (North Carolina; every other state keeps the plain session lookup, so a cross-chamber
+sponsor with a shared surname stays blank instead of being taken for the bill's own chamber's member).
 
 Real shape (production replica, 2026-12-21): North Carolina 2025 prints only the surname ("Smith"); 710 sponsorships stayed
 without a person: SB Smith 324 (one senator, three representatives), HB Johnson 180 (one representative Jake, one senator
@@ -10,17 +12,22 @@ from openstates.scrape import Bill as ScrapeBill
 from openstates.importers import BillImporter
 from openstates.data.models import Jurisdiction, Person, Organization, Division, Bill
 
+JID = "ocd-jurisdiction/country:us/state:nc/government"  # North Carolina: the one state that opts in
 CURRENT = {"title": "Representative", "district": "1"}
 
 
-@pytest.fixture
-def nc():
+def world(jid):
     Division.objects.create(id="ocd-division/country:us", name="USA")
-    j = Jurisdiction.objects.create(id="jid", division_id="ocd-division/country:us")
+    j = Jurisdiction.objects.create(id=jid, division_id="ocd-division/country:us")
     j.legislative_sessions.create(name="2025", identifier="2025", start_date="2025-01-15", end_date="2026-12-31")
     upper = Organization.objects.create(name="Senate", classification="upper", jurisdiction=j)
     lower = Organization.objects.create(name="House", classification="lower", jurisdiction=j)
     return upper, lower
+
+
+@pytest.fixture
+def nc():
+    return world(JID)
 
 
 def member(org, name, current=True):
@@ -31,10 +38,10 @@ def member(org, name, current=True):
     return p
 
 
-def import_bill(chamber, sponsor, identifier="1", session="2025"):
+def import_bill(chamber, sponsor, identifier="1", session="2025", jid=JID):
     bill = ScrapeBill(f"{'S' if chamber == 'upper' else 'H'} {identifier}", session, "A bill", chamber=chamber)
     bill.add_sponsorship(sponsor, "primary", "person", True)
-    BillImporter("jid").import_data([bill.as_dict()])
+    BillImporter(jid).import_data([bill.as_dict()])
     return Bill.objects.get(identifier=bill.identifier).sponsorships.get().person
 
 
@@ -106,14 +113,14 @@ def test_two_senators_with_the_surname_on_a_senate_bill_stay_blank(nc):
 
 @pytest.mark.django_db
 def test_a_bill_with_no_chamber_of_its_own_is_left_as_it_was(smiths):
-    importer = BillImporter("jid")
+    importer = BillImporter(JID)
     session = importer.get_session("2025")
     assert importer._resolve_sponsor_in_bill_chamber("~{\"name\": \"Smith\"}", session, None) is None
 
 
 @pytest.mark.django_db
 def test_a_pseudo_id_that_already_names_a_chamber_is_left_as_it_was(smiths):
-    importer = BillImporter("jid")
+    importer = BillImporter(JID)
     session = importer.get_session("2025")
     upper = Organization.objects.get(classification="upper")
     assert importer._resolve_sponsor_in_bill_chamber('~{"name": "Smith", "chamber": "lower"}', session, upper.id) is None
@@ -142,7 +149,7 @@ def test_the_chamber_rule_goes_before_the_day_rule_and_the_day_rule_still_runs_a
     bill = ScrapeBill("H 9", "2025", "A bill", chamber="lower")
     bill.add_action("Introduced", "2025-01-20", chamber="lower")
     bill.add_sponsorship("Fox", "primary", "person", True)
-    BillImporter("jid").import_data([bill.as_dict()])
+    BillImporter(JID).import_data([bill.as_dict()])
     assert Bill.objects.get().sponsorships.get().person == early
 
 
@@ -161,3 +168,88 @@ def test_the_chamber_lookup_is_made_only_for_a_name_the_session_found_ambiguous(
     assert seen == [None, None]
     assert import_bill("upper", "Smith", "3") == smiths["kandie"]  # ambiguous: the plain lookup, then the chamber's
     assert seen[2:] == [None, "upper"]
+
+
+# ── the opt-in: only a state whose ETL module declares SPONSOR_SAME_CHAMBER_TIEBREAK = True uses the chamber lookup ──────
+
+NOT_OPTED_IN = [
+    "ocd-jurisdiction/country:us/state:wi/government",  # a state with an ETL module and no flag
+    "ocd-jurisdiction/country:us/state:sc/government",
+    "ocd-jurisdiction/country:us/state:ma/government",
+    "ocd-jurisdiction/country:us/state:wy/government",
+]
+
+
+def add_smiths(upper, lower):
+    return {"kandie": member(upper, "Kandie Smith"), "carson": member(lower, "Carson Smith")}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("jid", NOT_OPTED_IN)
+def test_a_state_that_has_not_opted_in_leaves_the_ambiguous_surname_blank_exactly_as_before(jid):
+    upper, lower = world(jid)
+    add_smiths(upper, lower)
+    # a cross-chamber sponsor: the bill's real sponsor may be the House Smith; the chamber lookup would take the senator
+    assert import_bill("upper", "Smith", jid=jid) is None
+    assert import_bill("lower", "Smith", "2", jid=jid) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("jid", NOT_OPTED_IN)
+def test_a_state_that_has_not_opted_in_makes_no_chamber_lookup(jid, monkeypatch):
+    upper, lower = world(jid)
+    add_smiths(upper, lower)
+    seen = []
+    real = BillImporter.resolve_person
+
+    def spy(self, pseudo_id, start=None, end=None, org_classification=None, date=None):
+        seen.append(org_classification)
+        return real(self, pseudo_id, start, end, org_classification, date)
+
+    monkeypatch.setattr(BillImporter, "resolve_person", spy)
+    import_bill("upper", "Smith", jid=jid)
+    assert "upper" not in seen and "lower" not in seen
+
+
+@pytest.mark.django_db
+def test_the_same_fixture_in_north_carolina_resolves_the_senator(nc):
+    upper, lower = nc
+    people = add_smiths(upper, lower)
+    assert import_bill("upper", "Smith") == people["kandie"]
+    assert import_bill("lower", "Smith", "2") == people["carson"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("jid", NOT_OPTED_IN + [JID])
+def test_the_standard_cases_are_the_same_in_every_state(jid):
+    """Unique surnames, full names, no-match and the current member (the plain lookup) do not depend on the opt-in."""
+    upper, lower = world(jid)
+    sen = member(upper, "Sue Park")
+    rep = member(lower, "Rob Reed")
+    lee = member(lower, "Ann Lee")
+    assert import_bill("upper", "Park", "1", jid=jid) == sen
+    assert import_bill("upper", "Reed", "2", jid=jid) == rep  # cross-chamber, unique surname
+    assert import_bill("upper", "Nobody", "3", jid=jid) is None
+    assert import_bill("upper", "Ann Lee", "4", jid=jid) == lee
+    retired = Person.objects.create(name="Ed Doe", family_name="Doe")
+    retired.memberships.create(organization=upper, start_date="2025-01-15", end_date="2025-06-30")
+    now = member(lower, "Flo Doe")
+    assert import_bill("upper", "Doe", "5", jid=jid) == now
+
+
+def test_only_north_carolina_declares_the_flag_and_it_is_read_through_the_state_rule_loader():
+    from openstates.ddp_states import state_rule, state_values
+
+    assert state_values("SPONSOR_SAME_CHAMBER_TIEBREAK") == {"nc": True}
+    assert state_rule("nc", "SPONSOR_SAME_CHAMBER_TIEBREAK") is True
+    assert state_rule("wi", "SPONSOR_SAME_CHAMBER_TIEBREAK") is None
+    assert BillImporter.__init__  # the importer reads the flag at construction (below)
+
+
+@pytest.mark.django_db
+def test_the_importer_reads_the_flag_of_its_own_state(nc):
+    nc_importer = BillImporter(JID)
+    other = "ocd-jurisdiction/country:us/state:wi/government"
+    Jurisdiction.objects.create(id=other, division_id="ocd-division/country:us")
+    assert nc_importer.sponsor_same_chamber_tiebreak is True
+    assert BillImporter(other).sponsor_same_chamber_tiebreak is False

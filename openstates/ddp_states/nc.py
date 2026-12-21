@@ -6,6 +6,13 @@ unchanged from the generic code that used to hold them).
 import re
 import typing
 
+# OPEN-1792: North Carolina prints only the surname of a bill's sponsors ("Smith"), so a name the session's members of both
+# chambers share is looked up again among the members of the BILL's own chamber and taken only if exactly one fits
+# (`BillImporter._resolve_sponsor_in_bill_chamber`). Measured on the production replica (2026-12-21): among NC's resolved
+# sponsorships, no sponsor of a bill is a single-chamber member of the OTHER chamber (0 cross-chamber sponsors), so the
+# rule cannot take the wrong same-chamber person here. Other states opt in one at a time, each with its own rate.
+SPONSOR_SAME_CHAMBER_TIEBREAK = True
+
 
 # ── Pre-diff text cleaning (moved unchanged from openstates/cli/text_extract.py, OPEN-554) ──────────────────────────
 
