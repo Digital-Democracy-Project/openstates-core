@@ -646,10 +646,20 @@ _IN_PRINT_NUMBER_RE = re.compile(
 )
 
 
+# OPEN-1802: Ohio's version number, the "NN" of "NN_CODE" in the legislature's own address
+# (search-prod.lis.state.oh.us/api/v<N>/general_assembly_<N>/legislation/sb120/03_RH/pdf/: 00_IN, 01_RS, 02_PS, 03_RH ...).
+# Most Ohio notes tie on stage and ordinal and no Ohio version has a date, so this number, which the legislature assigns in
+# the order it publishes the versions, settles the order. The pdf and the html link of a version carry the same number.
+# Read on the Mac replica (2026-12-22): all 10,520 links of that host have exactly this shape, and no other host does.
+_OH_VERSION_NUMBER_RE = re.compile(
+    r"\Ahttps://search-prod\.lis\.state\.oh\.us/api/v\d+/general_assembly_\d+/legislation/[a-z]+\d+/(\d{2})_[A-Z]+/(?:pdf|html)/\Z",
+)
+
+
 def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     """The site's own document number from a version's link URLs, read by the link's host: for
     Arizona's GetDocumentPdf links (OPEN-368) and Georgia's document links (OPEN-602) the smallest,
-    for Alaska's version letter (OPEN-1333) the smallest, for Virginia's LIS file links the largest (OPEN-593), for Indiana's print number the largest (OPEN-1673), and 0 when no link is of these kinds --
+    for Alaska's version letter (OPEN-1333) the smallest, for Ohio's version number (OPEN-1802) the largest, for Virginia's LIS file links the largest (OPEN-593), for Indiana's print number the largest (OPEN-1673), and 0 when no link is of these kinds --
     every other state's links."""
     urls = [u or "" for u in urls]
     numbers = [
@@ -662,6 +672,11 @@ def document_number(urls: typing.Iterable[typing.Optional[str]]) -> int:
     numbers = [_ak_letter_number(m) for m in map(_AK_VERSION_LETTER_RE.match, urls) if m]
     if numbers:
         return min(numbers)  # OPEN-1333: Alaska's version letter
+    numbers = [int(m.group(1)) for m in map(_OH_VERSION_NUMBER_RE.match, urls) if m]
+    if numbers:
+        # a note the legislature re-issued is one stored version holding two numbers (SB 306 "As Reported by the House
+        # Insurance Committee": 03_RH and 05_RH); the largest is the paper the version stands for (OPEN-578, as Virginia's)
+        return max(numbers)  # OPEN-1802: Ohio's version number
     numbers = [int(m.group(1)) for m in map(_VA_LIS_FILE_RE.match, urls) if m]
     if numbers:
         return max(numbers)
