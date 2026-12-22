@@ -121,6 +121,6 @@ def test_a_bill_without_a_known_origin_keeps_the_shared_order():
 
 
 def test_single_version_bills_and_other_states_are_unchanged():
-    assert version_sort_key("As Introduced", "", [], "house", KS) == (0, "", 0.0, 0)
+    assert version_sort_key("As Introduced", "", [], "house", KS)[:4] == (0, "", 0.0, 0)
     for state in ("Missouri", "Nebraska", None):
         assert version_sort_key(S_CMTE, "", [], "house", state) == version_sort_key(S_CMTE, "", [], "senate", state)

@@ -40,7 +40,7 @@ def note_order(notes, dates=None):
     if dates is None:
         dates = [None] * len(notes)
     pairs = list(zip(notes, dates))
-    pairs.sort(key=lambda p: _version_sort_key(p[0], p[1]))
+    pairs.sort(key=lambda p: _version_sort_key(p[0], p[1])[:4])  # OPEN-1803: the stage part; the address and note settle full ties
     return [p[0] for p in pairs]
 
 

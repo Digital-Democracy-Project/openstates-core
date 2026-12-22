@@ -73,9 +73,9 @@ def test_ohio_adoption_is_after_the_report_in_both_chambers():
 @pytest.mark.parametrize("origin", ["house", "senate", None])
 def test_other_states_keep_the_shared_rank_of_the_same_names(state, origin):
     for note in ADOPTIONS + ["As Adopted By the House (OfficialOpens in a new window)"]:
-        assert version_sort_key(note, "", [], origin, state) == version_sort_key(note, "", [], origin, "Alaska")
+        assert version_sort_key(note, "", [], origin, state)[:4] == version_sort_key(note, "", [], origin, "Alaska")[:4]
     # the stage-2 / ordinal-0.0 rank (OPEN-720) is still what they get
-    assert version_sort_key("As Adopted by the House", "", [], origin, state) == (STAGE_CHAMBER_PASSAGE, "", 0.0, 0)
+    assert version_sort_key("As Adopted by the House", "", [], origin, state)[:4] == (STAGE_CHAMBER_PASSAGE, "", 0.0, 0)
 
 
 def test_michigan_orders_its_adoptions_as_before():

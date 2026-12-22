@@ -820,7 +820,7 @@ def version_sort_key(
     trusting the order it was returned from the DB in. See this module's own docstring for
     the audit this encodes.
 
-    Returns (stage, date-or-empty, ordinal, document-number). The macro stage always comes from the note (see
+    Returns (stage, date-or-empty, ordinal, document-number, first address, note). The macro stage always comes from the note (see
     note_stage()) -- a real, parseable date is used only as a same-stage tiebreaker, not as
     an override of the note-based stage. This matters for jurisdictions that could have a mix
     of dated and undated versions on the same bill (US federal is ~99.4% dated, not 100%):
@@ -833,7 +833,11 @@ def version_sort_key(
 
     `urls` (the version's link URLs) adds a last element that only matters between versions that
     tie on everything above: Arizona's (OPEN-368) or Georgia's (OPEN-602) document number, or
-    Virginia's LIS file number (OPEN-593), 0 for everything else.
+    Virginia's LIS file number (OPEN-593), Ohio's version number (OPEN-1802), 0 for everything else.
+    The last two elements (OPEN-1803) settle a FULL tie, so two versions that tie on every element above come out in the
+    same order on every read, never in the database's row order (api-v3 sorts with Python's stable `sorted`, and "latest"
+    is the last element): the first of the version's link addresses, lower-cased and sorted ascending ('' when it has
+    none), then the note. They never reorder versions the first four elements already tell apart.
     `origin` (origin_chamber() of the bill's identifier) places Arizona's Engrossed Versions
     among its action documents (OPEN-382); it changes nothing for any other note.
     `jurisdiction_name` (`Jurisdiction.name`): for a state in `_DATE_ORDERED_JURISDICTIONS`
@@ -851,6 +855,7 @@ def version_sort_key(
     version its note cannot; without it the note's stage stands. A state's `note_date` fills in the date of a version
     that has none.
     """
+    urls = list(urls)
     stage, ordinal = version_stage(jurisdiction_name, note, text)
     if origin:
         ordinal = _az_chamber_ordinal(note, origin, ordinal)
@@ -863,11 +868,13 @@ def version_sort_key(
     if not date and note_date is not None:
         date = note_date(note)
     has_date = bool(date) and bool(_DATE_RE.match(date))
+    # OPEN-1803: the last tie-break, whatever the state: the first address (lower case, ascending), then the note
+    full_tie = (min((u.lower() for u in urls if u), default=""), note or "")
     if jurisdiction_name in _DATE_ORDERED_JURISDICTIONS:
-        return (date if has_date else "", stage, ordinal, document_number(urls))
+        return (date if has_date else "", stage, ordinal, document_number(urls)) + full_tie
     if jurisdiction_name in _DOCUMENT_ORDERED_JURISDICTIONS:
-        return (document_number(urls), stage, date if has_date else "", ordinal)
-    return (stage, date if has_date else "", ordinal, document_number(urls))
+        return (document_number(urls), stage, date if has_date else "", ordinal) + full_tie
+    return (stage, date if has_date else "", ordinal, document_number(urls)) + full_tie
 
 
 # OPEN-224: some jurisdictions attach short procedural documents (a governor's specific

@@ -24,8 +24,9 @@ FILE_NO = re.compile(r"File No\. (\d+)")
 
 
 def ordered(notes, jurisdiction=CT):
-    # sorted() is stable: a tie keeps the stored order, which is what the failing reversal came from
-    return sorted(notes, key=lambda n: version_sort_key(n, "", [], None, jurisdiction))
+    # the first four elements of the key (OPEN-1803 appends the address and the note, which settle a full tie); sorted() is
+    # stable: a tie keeps the stored order, which is what the failing reversal came from
+    return sorted(notes, key=lambda n: version_sort_key(n, "", [], None, jurisdiction)[:4])
 
 
 def file_numbers_by_action_date(bill):

@@ -789,7 +789,7 @@ def test_document_id_suffix_moves_neither_stage_nor_sort_key(note):
     note_stage() or version_sort_key(); pinned here so a later stage rule can't start to."""
     suffixed = note + " (541432)"
     assert note_stage(suffixed) == note_stage(note)
-    assert version_sort_key(suffixed, "") == version_sort_key(note, "")
+    assert version_sort_key(suffixed, "")[:4] == version_sort_key(note, "")[:4]  # (OPEN-1803: the note is the last tie-break)
 
 
 def test_is_procedural_document_arizona_failed_entry_is_arizona_only():
@@ -1657,7 +1657,7 @@ def test_oklahoma_rules_do_not_reach_other_states(note):
     assert is_bill_version("Florida", note) is True
     stage, ordinal = note_stage(note)
     for origin in ("house", "senate"):
-        assert version_sort_key(note, "", [], origin, "Florida") == (stage, "", ordinal, 0)
+        assert version_sort_key(note, "", [], origin, "Florida")[:4] == (stage, "", ordinal, 0)
 
 
 @pytest.mark.parametrize(
@@ -1833,7 +1833,7 @@ def test_missouri_rules_do_not_reach_other_states(note):
     assert is_bill_version("Florida", note) is True
     stage, ordinal = note_stage(note)
     for origin in ("house", "senate"):
-        assert version_sort_key(note, "", [], origin, "Florida") == (stage, "", ordinal, 0)
+        assert version_sort_key(note, "", [], origin, "Florida")[:4] == (stage, "", ordinal, 0)
 
 
 @pytest.mark.parametrize(
@@ -1949,7 +1949,7 @@ def test_hawaii_drafts_rank_by_the_bills_own_chamber(bill, true_order):
 def test_hawaii_draft_rank_does_not_reach_other_states(note):
     stage, ordinal = note_stage(note)
     for origin in ("house", "senate"):
-        assert version_sort_key(note, "", [], origin, "Oklahoma") == (stage, "", ordinal, 0)
+        assert version_sort_key(note, "", [], origin, "Oklahoma")[:4] == (stage, "", ordinal, 0)
 
 
 @pytest.mark.parametrize(
@@ -2115,11 +2115,11 @@ def test_texas_origin_chamber_committee_report_ranks_before_engrossed(bill, true
 
 def test_texas_committee_report_rules_change_nothing_else():
     # no origin known: note_stage's rank (chamber passage + 0.25), as before
-    assert version_sort_key("House Committee Report", "", [], None, "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    assert version_sort_key("House Committee Report", "", [], None, "Texas")[:4] == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
     # the second chamber's report keeps note_stage's rank, after Engrossed (0.0)
-    assert version_sort_key("Senate Committee Report", "", [], "house", "Texas") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    assert version_sort_key("Senate Committee Report", "", [], "house", "Texas")[:4] == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
     # another state's note of the same name is untouched
-    assert version_sort_key("House Committee Report", "", [], "house", "Ohio") == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
+    assert version_sort_key("House Committee Report", "", [], "house", "Ohio")[:4] == (STAGE_CHAMBER_PASSAGE, "", 0.25, 0)
 
 
 # --- OPEN-1470: West Virginia's second committee substitute ("sub2") after the first ("sub1") ---
