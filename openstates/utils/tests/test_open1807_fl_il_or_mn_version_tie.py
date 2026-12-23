@@ -170,7 +170,9 @@ def test_other_versions_keep_the_whole_key():
     changed = [
         (o["state"], o["bill"], o["note"])
         for o in OTHER
-        if list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
+        # New Jersey's key moved on purpose (OPEN-1809, its own test checks it)
+        if o["state"] != "New Jersey"
+        and list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
     ]
     assert changed == []
 
