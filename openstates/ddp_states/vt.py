@@ -50,6 +50,35 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
     return (stage, ordinal + (0.05 if both else 0.0) + (0.01 if unofficial else 0.0))
 
 
+# ── The "(Official)" print is not a version when its "(Unofficial)" twin exists (OPEN-1816) ───────────────────────────────
+# Vermont posts most bill papers twice, "<stage> (Official)" (a PDF from the report software) and "<stage> (Unofficial)" (the
+# clean Word text as it passed). The Official PDF is a marked-up history: the introduced bill with each superseded passage
+# CROSSED OUT BY DRAWN LINES (the text layer shows no strike), then the replacement, unnumbered. `extract_sometimes_numbered_pdf`
+# keeps only the numbered lines, so it stores the struck text and drops the replacement (S 230 passed both: 423 words stored; its
+# Unofficial copy has 1,110, counted as whitespace-split words of the stored texts; the ticket's PDF count is 2,103). Read on the Mac replica (2026-12-23, `ddp_bill_version_document`, 1,718 bills):
+# 609 of the 1,013 Official papers have an Unofficial twin on the same bill (same stage name; 204 "As Passed by Both House and
+# Senate", 169 "As Passed By the House", 98 "Senate Proposal of Amendment", 79 "As Passed By the Senate", 59 "House Proposal of
+# Amendment"); of those 609, the stored Official text is under 80% of its twin's words for 112 (under 50% for 39). The other 404 are
+# resolutions' "As Adopted By the House|Senate (Official)" with no twin; 364 of them sit beside the plain "As Adopted" text and 362
+# of the 364 hold 80% to 120% of its words, so they are not the lossy kind. So the Official paper is not a version of a bill that
+# also has the Unofficial twin: it takes no diff and is no baseline (Iowa's OPEN-1533 mechanism, `NOT_A_VERSION_WHEN_SIBLING`,
+# read by `version_ordering.is_procedural_document` through `sibling_notes`), and the document stays archived with its text. An
+# Official paper with no twin (the 404 resolutions) stays a version, and so does the one "House Proposal of Amendment (Unofficial)" that has no Official.
+# Exact names, built from the five stems; the scraper's hidden link text ("Opens in a new window", see note_stage()) is allowed
+# inside the closing parenthesis as note_stage() allows it (this replica's notes carry none).
+_TWINNED_STEMS = (
+    "As Passed by Both House and Senate",
+    "As Passed By the House",
+    "As Passed By the Senate",
+    "Senate Proposal of Amendment",
+    "House Proposal of Amendment",
+)
+NOT_A_VERSION_WHEN_SIBLING = {
+    f"{stem} (Official{tail})": f"{stem} (Unofficial{tail})"
+    for stem in _TWINNED_STEMS
+    for tail in ("", "Opens in a new window")
+}
+
 # ── Action labels (OPEN-1548) ────────────────────────────────────────────────────────────────────────────────────────
 
 # A chamber's floor passage is stored as "Read third time and passed" (House, 163 lines on the Mac replica, 2026-12-10)
