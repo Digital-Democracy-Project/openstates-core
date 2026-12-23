@@ -18,6 +18,7 @@ import random
 import pytest
 
 from openstates.ddp_states import fl, il, mn
+from openstates.utils.tests._open1803_rule_states import RULE_STATES
 from openstates.utils.version_ordering import (
     STAGE_CHAMBER_PASSAGE,
     STAGE_FINAL_PASSAGE,
@@ -170,8 +171,7 @@ def test_other_versions_keep_the_whole_key():
     changed = [
         (o["state"], o["bill"], o["note"])
         for o in OTHER
-        # Vermont's rule (OPEN-1808) moves its own keys on purpose; its own test, `test_open1808_vt_version_tie.py`, covers them
-        if o["state"] != "Vermont"
+        if o["state"] not in RULE_STATES  # each rule state's own tests cover its own keys
         and list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
     ]
     assert changed == []
