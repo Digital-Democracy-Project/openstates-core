@@ -164,3 +164,23 @@ def test_rules_apply_to_vermont_only():
 def test_stage_is_untouched():
     assert version_sort_key("As Adopted", "", [], None, "Vermont")[0] == STAGE_FINAL_PASSAGE
     assert version_sort_key("As Enacted", "", [], None, "Vermont")[0] == STAGE_ENACTED
+
+
+def test_every_vermont_version_the_rule_does_not_name_keeps_its_exact_key():
+    kept = 0
+    for bill in BILLS:
+        for v in bill["versions"]:
+            if "(Unofficial" in v["note"] or "Both House and Senate" in v["note"]:
+                continue
+            assert list(_key(bill, v)) == v["old"], (bill["bill"], v["note"])
+            kept += 1
+    assert kept > 800
+
+
+def test_steps_stay_inside_the_gap_to_the_neighbouring_stage_ordinals():
+    # Vermont's stage-2 ordinals are 0.0 (adopted) and 0.25 (passed); the rule's results are 0.24, 0.29 and 0.30:
+    # above 0.0, never reaching a next whole step, and the unofficial print stays below its own official print
+    unofficial = vt.version_rank("As Passed By the House (Unofficial)", None)[1]
+    both_unofficial = vt.version_rank("As Passed by Both House and Senate (Unofficial)", None)[1]
+    both_official = vt.version_rank("As Passed by Both House and Senate (Official)", None)[1]
+    assert 0.0 < unofficial < 0.25 < both_unofficial < both_official < 1.0
