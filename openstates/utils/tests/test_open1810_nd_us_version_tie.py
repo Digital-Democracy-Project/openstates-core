@@ -20,6 +20,7 @@ import pytest
 from openstates.ddp_states import nd, us
 from openstates.utils.version_ordering import (
     STAGE_CHAMBER_PASSAGE,
+    note_stage,
     origin_chamber,
     version_sort_key,
 )
@@ -66,6 +67,13 @@ def test_version_rank_units():
         "Placed on Calendar Senate",
     ):
         assert us.version_rank(note, None) is None, note
+
+
+def test_rules_keep_the_stage_note_stage_gives():
+    for note in ("Considered and Passed Senate", "Agreed to Senate"):
+        assert us.version_rank(note, None)[0] == note_stage(note)[0]
+    for note in ("FIRST ENGROSSMENT with House Amendments", "SECOND ENGROSSMENT with Senate Amendments"):
+        assert nd.version_rank(note, None)[0] == note_stage(note)[0]
 
 
 def test_fixture_has_the_measured_tied_tops_on_main():

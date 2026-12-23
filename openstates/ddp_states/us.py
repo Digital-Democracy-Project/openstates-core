@@ -24,10 +24,11 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
     """The United States' (stage, ordinal) for `version_ordering.version_sort_key` for "Considered and Passed Senate"
     and "Agreed to Senate", or None to keep `note_stage`'s. `origin` is not needed."""
     # imported at call time: version_ordering imports this module
-    from openstates.utils.version_ordering import STAGE_CHAMBER_PASSAGE
+    from openstates.utils.version_ordering import note_stage
 
     if note.strip().lower() in _US_INTRODUCED_TEXT_NOTES:
-        return (STAGE_CHAMBER_PASSAGE, -0.5)
+        stage, ordinal = note_stage(note)
+        return (stage, ordinal - 0.5)
     return None
 
 
