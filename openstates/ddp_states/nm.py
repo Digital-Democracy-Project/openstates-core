@@ -118,3 +118,15 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
     if _PP_SUBSTITUTE_RE.search(note):
         return (STAGE_AMENDMENT, -0.5)
     return None
+
+
+# ── A paper with no readable text is not a bill version (OPEN-1815) ──────────────────────────────────────────────────
+# nmlegis.gov's "SFC Amendment for HB2" (`HB0002FCS.pdf`) is the Senate Finance Committee's "DO PASS, amended as follows"
+# report, a 285-page scan with no text layer. The note reads "FC substitute" (it comes from the file-name suffix) and the
+# archive stored 285 form feeds (one per page, `is_error` true) as a bill version, so HB 2 showed two substitutes where the
+# site has one (HAFC's, 2/03). Read on the Mac replica (2026-12-23, select only): of 1,113 stored New Mexico documents,
+# exactly 1 has no text but whitespace (this one; it is also the only `is_error` row), and it is 1 of the 9 "FC substitute"
+# papers (the other 8 hold 868 to 309,497 characters of real text). `is_amendment_text` (core's hook for a paper whose text
+# says what it is) reads this per-state pattern; a document with no text at all (None or "") is never excluded, only one
+# whose text is whitespace alone. Applies to New Mexico only; it changes `is_bill_version`, not any sort key.
+AMENDMENT_TEXT_OPENING = re.compile(r"\A\s*\Z")
