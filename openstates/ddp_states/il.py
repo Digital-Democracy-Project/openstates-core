@@ -5,6 +5,22 @@ Illinois's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+
+# ── Re-Enrolled after Enrolled (OPEN-1807) ───────────────────────────────────────────────────────────────────────────
+# HB 2568 (104th) holds "Enrolled" and "Re-Enrolled" (the enrolled bill printed again with corrected wording), both
+# (FINAL_PASSAGE, 0.0) with no date, so they tied and "latest" followed row order (Mac replica, 2026-12-23: 1 of 879
+# Enrolled papers). The re-enrolled paper is the later one.
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Illinois's (stage, ordinal) for `version_ordering.version_sort_key` for "Re-Enrolled", or None to keep
+    `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_FINAL_PASSAGE
+
+    if note.strip().lower() == "re-enrolled":
+        return (STAGE_FINAL_PASSAGE, 1.0)
+    return None
+
+
 # ── Reader choice (OPEN-1139; Illinois's own `text/html` reader, replacing upstream's `<code>`-tag reader) ───────────
 
 

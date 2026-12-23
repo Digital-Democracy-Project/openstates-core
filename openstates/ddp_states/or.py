@@ -7,6 +7,28 @@ import re
 import typing
 
 
+# ── B-Engrossed after A-Engrossed (OPEN-1807) ────────────────────────────────────────────────────────────────────────
+# The letter counts the engrossings: "A-Engrossed" is the bill as the first chamber amended it, "B-Engrossed" the bill
+# engrossed again after the next amendments. `note_stage` gives every "<letter>-Engrossed" the same (CHAMBER_PASSAGE,
+# 0.0), no date, so a bill holding both tied on every part of the sort key and "latest" followed row order (Mac replica,
+# 2026-12-23: 39 bills hold both, SB 1537 has them as its top pair; the other 38 have the Enrolled paper above them).
+# A is 0.0 as before, B 1.0, C 2.0. A note that only ends in "-Engrossed" ("Minority Report A-Engrossed", "House
+# Amendments to A-Engrossed") is not this shape and returns None.
+_OR_ENGROSSED_RE = re.compile(r"\A([A-Z])-Engrossed\Z")
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Oregon's (stage, ordinal) for `version_ordering.version_sort_key` for "<letter>-Engrossed", or None to keep
+    `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_CHAMBER_PASSAGE
+
+    match = _OR_ENGROSSED_RE.match(note.strip())
+    if match is None:
+        return None
+    return (STAGE_CHAMBER_PASSAGE, float(ord(match.group(1)) - ord("A")))
+
+
 # ── Action labels (OPEN-841, PLAN-state-specific-handling §5.4) ──────────────────────────────────────────────────────
 
 

@@ -5,6 +5,28 @@ Florida's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 import re
 import typing
 
+
+# ── Proposed committee bill before the filed bill (OPEN-1807) ────────────────────────────────────────────────────────
+# A Senate committee bill is stored twice, "S 7014 pb" (the proposed committee bill) and "S 7014 Filed" (the same bill
+# once it was filed, the bill as introduced). `note_stage` gives both (INTRODUCED, 0.0), no date, so all 60 bills that
+# hold the pair tied on every part of the sort key and "latest" followed the database's row order (Mac replica,
+# 2026-12-23: 60 Senate bills, 7xxx and 2xxx committee bills and SCR 70xx; 45 of the 60 pairs hold the same text).
+# The proposed bill comes first, so it ranks one step below the filed one. Every other note returns None, and the match
+# is the whole shape all 151 stored "pb" notes have ("S 7014 pb", "S 2516E pb": chamber letter, number, "pb").
+_FL_PROPOSED_BILL_RE = re.compile(r"\A[HS] \d+[A-Z]? pb\Z")
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Florida's (stage, ordinal) for `version_ordering.version_sort_key` for a "<bill> pb" note, or None to keep
+    `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_INTRODUCED
+
+    if _FL_PROPOSED_BILL_RE.match(note.strip()):
+        return (STAGE_INTRODUCED, -1.0)
+    return None
+
+
 # ── Reader choice (OPEN-1495) ────────────────────────────────────────────────────────────────────────────────────────
 # Florida's `text/html` paper has two layouts. Every 2023 to 2026 paper (and Senate bills 12 to 44 of 2027) is one `<pre>`
 # block of numbered lines, which upstream's `extract_pre_tag_html` reads. From Senate bill 46 of 2027 the Senate site
