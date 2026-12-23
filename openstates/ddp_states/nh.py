@@ -33,6 +33,21 @@ def readers():
 
     return {"application/pdf": extract_sometimes_numbered_pdf, "text/html": extract_nh_html}
 
+
+# ── A paper whose stored text is the "no PDF on file" notice is not a version (OPEN-1814) ─────────────────────────────
+
+# Before OPEN-1790's reader above, the archive stored only the page's notice for every amendment paper the legislature holds
+# no PDF of: on the Mac replica (2026-12-23) 243 documents, all of New Hampshire, all the same 149 characters ("New Bill
+# Status Search / A PDF is not on file for this bill -- the text is shown below instead."), all flagged a bill version.
+# Such a paper has no text, so it is not a version of the bill: it must not be the latest (42 bills held only these papers
+# at their top and tied; Ramon, 2026-12-23: "a stub is not a version"). Core's own hook for a paper that is not a version
+# because of what its text is (`version_ordering.is_amendment_text`, read by `is_bill_version`) is this pattern: the archive
+# stores `is_bill_version=false` for such a document, and api-v3 already leaves a flagged version out of latest/previous.
+# The whole text must be the notice (the dash is an em dash in the stored text), so a paper that holds the notice AND text is
+# a version. A paper filed later with its real text (or re-read by the OPEN-1790 reader) no longer opens like this and counts again.
+# No other state has this text (0 of the replica's documents outside New Hampshire hold "A PDF is not on file").
+AMENDMENT_TEXT_OPENING = re.compile(r"\A\s*New Bill Status Search\s+A PDF is not on file for this bill\s+\S+\s+the text is shown below instead\.\s*\Z")
+
 # ── Version names (OPEN-1573) ─────────────────────────────────────────────────────────────────────────────────────────
 
 # The New Hampshire scraper names each version after the General Court's own label. On the Mac replica (2026-12-11) the
