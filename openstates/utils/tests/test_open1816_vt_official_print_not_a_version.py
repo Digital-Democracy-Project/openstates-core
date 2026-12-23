@@ -9,7 +9,8 @@ wrong text. The Unofficial Word copy is the text as passed. Iowa's OPEN-1533 mec
 The fixture `fixtures/open1816_vt_official_unofficial.json.gz` was read on the Mac replica (2026-12-23, select only):
   * `bills`: every Vermont bill holding an "(Official)" or "(Unofficial)" paper: its notes, the stored word count of each
     paper and the stored `is_bill_version` flag.
-  * `vt_keys`: the sort key core main (10e36a48) gave every distinct Vermont note, for a house, a senate and no origin.
+  * `vt_keys_before_373`: the sort key core main before OPEN-1808 / #373 (10e36a48) gave every distinct Vermont note,
+    for a house, a senate and no origin; `vt_keys`: the same with #373 merged (d4e4da6a), which this change leaves alone.
   * `other`: up to two versions of every note shape of every other jurisdiction, with the notes of its bill and the
     answer `is_bill_version` gave on core main.
 """
@@ -35,6 +36,7 @@ with gzip.open(os.path.join(_HERE, "open1816_vt_official_unofficial.json.gz"), "
 BILLS = _DATA["bills"]
 OTHER = _DATA["other"]
 VT_KEYS = _DATA["vt_keys"]
+VT_KEYS_BEFORE_373 = _DATA["vt_keys_before_373"]
 STEMS = (
     "As Passed by Both House and Senate",
     "As Passed By the House",
@@ -157,7 +159,8 @@ def test_no_other_jurisdictions_answer_changes():
     assert checked > 1000
 
 
-def _tops(bill, *, with_rule):
+def _tops(bill, *, with_rule, keys=None):
+    keys = keys or VT_KEYS_BEFORE_373
     """The notes holding the top sort key among the bill's versions api-v3 would read (stage known, not flagged)."""
     ident = bill["bill"]
     origin = origin_chamber(ident)
@@ -167,7 +170,7 @@ def _tops(bill, *, with_rule):
             continue
         if with_rule and not is_bill_version("Vermont", n, sibling_notes=bill["notes"]):
             continue
-        kept.append((tuple(VT_KEYS[n][str(origin)]), n))
+        kept.append((tuple(keys[n][str(origin)]), n))
     top = max(k for k, _ in kept)
     return sorted(n for k, n in kept if k == top)
 
@@ -202,3 +205,12 @@ def test_s230_and_h674_tops_are_unofficial_only(ident):
     after = _tops(_bill(ident), with_rule=True)
     assert "As Passed by Both House and Senate (Unofficial)" in after
     assert all(n.endswith("(Unofficial)") for n in after)
+
+
+def test_with_373_merged_no_bill_ties_at_the_top_and_this_rule_changes_no_latest():
+    """Composition with #373 (Unofficial over Official, both-chambers after one): its keys already leave no tied top
+    for these 652 bills, and dropping the twinned Official papers moves no top (the Official one was already below)."""
+    for b in BILLS:
+        without = _tops(b, with_rule=False, keys=VT_KEYS)
+        with_rule = _tops(b, with_rule=True, keys=VT_KEYS)
+        assert len(without) == 1 and with_rule == without, b["bill"]
