@@ -2,6 +2,7 @@
 New Hampshire's per-state rules (PLAN-state-specific-handling §4.2, epic OPEN-536).
 """
 
+import re
 import typing
 
 # ── Reader choice (OPEN-1790; replaces upstream's entry in openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS) ──────
@@ -53,6 +54,37 @@ def version_note_stage(note: str) -> typing.Optional[typing.Tuple[int, float]]:
     from openstates.utils.version_ordering import STAGE_FINAL_PASSAGE
 
     return (STAGE_FINAL_PASSAGE, 0.0) if note == "Version adopted by both bodies" else None
+
+
+# ── Which chamber's amended text is later (OPEN-1806) ─────────────────────────────────────────────────────────────────
+
+# "As Amended by the House" and "As Amended by the Senate" (and their "(2nd)" copies) are all amendment stage with ordinal
+# 0, so a bill holding two of them kept the database's row order: 75 bills tied at the top on the Mac replica
+# (2026-12-23), 33 of them with these names. The links cannot be compared across chambers (the House link is
+# `pdf.aspx?id=<N>&q=billVersion`, the Senate's the older `billText.aspx?...&v=SA&id=...`), so the rule reads the name and
+# the bill's origin chamber, as Oklahoma's does: a bill is amended first by the chamber it started in and then by the other
+# one, and a "(2nd)" paper follows the first paper of its own chamber. The ordinals keep the stage and move only the
+# ordinal: the origin chamber's first paper stays 0.0, its "(2nd)" and the other chamber's first paper are 0.1, the other
+# chamber's "(2nd)" is 0.2. The names do not say whether a chamber's "(2nd)" paper comes before or after the other
+# chamber's first paper, and the key must still give every version a place, so one of them has to be chosen: this puts
+# them level, which leaves the top of HB 1130, HB 1542 and HB 1571 (origin chamber's first and "(2nd)" paper plus the other
+# chamber's first) tied, and not guessed. SB 557 holds both chambers' two papers and its other chamber's "(2nd)" paper
+# ranks last by the same convention, which the names do not prove. A bill whose origin chamber the identifier does not give
+# (a constitutional amendment, "CACR") keeps `note_stage`'s answer.
+_AMENDED_BY_RE = re.compile(r"As Amended by the (House|Senate)( \(2nd\))?")
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """New Hampshire's (stage, ordinal) for `version_ordering.version_sort_key`, given the version's note and the bill's
+    origin chamber ("house" / "senate"), or None to keep `note_stage`'s. See the block comment above."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_AMENDMENT
+
+    m = _AMENDED_BY_RE.fullmatch(note)
+    if m is None or origin not in ("house", "senate"):
+        return None
+    ordinal = (0.0 if m.group(1).lower() == origin else 0.1) + (0.1 if m.group(2) else 0.0)
+    return (STAGE_AMENDMENT, ordinal)
 
 
 # ── Floor votes (OPEN-1603) ───────────────────────────────────────────────────────────────────────────────────────────
