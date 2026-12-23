@@ -97,3 +97,24 @@ def clean_text(
 # newest text. The official texts stay versions: "introduced version", the committee
 # substitutes ("JC substitute", ...) and "Final Version" (OPEN-635).
 PROCEDURAL_DOCUMENT_NOTES = frozenset({"Amendments in Context"})
+
+
+# ── A "PP substitute" ranks below the committee's own substitute (OPEN-1813) ─────────────────────────────────────────
+# nmlegis.gov's "PP" paper is the "Proposed Committee Substitute", a discussion draft posted before the committee acts
+# (read on the site 2026-12-23, OPEN-1811: SB 283, SB 261, SB 274, HB 371). The committee's own substitute (CT, JU, RU, FC,
+# AF: STBTC, SJC, SRC, SFC, HAFC), dated later, supersedes it. Both note shapes ("PP substitute", "CT substitute") are stage
+# 1 with ordinal 0.0 and no date, so they tied and "latest" followed row order (Mac replica, 2026-12-23: 4 bills). The PP
+# paper keeps its stage and moves to ordinal -0.5: below every other substitute of the stage (all 0.0), and the stage part of
+# the key still places it above "introduced version".
+_PP_SUBSTITUTE_RE = re.compile(r"\bPP substitute\b", re.IGNORECASE)
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """New Mexico's (stage, ordinal) for `version_ordering.version_sort_key` for a "PP substitute", or None to keep
+    `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_AMENDMENT
+
+    if _PP_SUBSTITUTE_RE.search(note):
+        return (STAGE_AMENDMENT, -0.5)
+    return None
