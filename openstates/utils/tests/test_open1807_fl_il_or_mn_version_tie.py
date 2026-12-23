@@ -170,7 +170,8 @@ def test_other_versions_keep_the_whole_key():
     changed = [
         (o["state"], o["bill"], o["note"])
         for o in OTHER
-        if list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
+        if o["state"] != "Michigan"  # Michigan's own rule (OPEN-1805) moves its Public Act and other-chamber papers: test_open1805_mi_version_ties.py
+        and list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
     ]
     assert changed == []
 

@@ -38,6 +38,43 @@ def classify_action(
     return list(classification)
 
 
+# ── Versions that tie on the sort key (OPEN-1805, under OPEN-1803; PLAN-state-specific-handling, epic OPEN-536) ────────
+
+
+# 169 Michigan bills (Mac replica, 2026-12-23) have two versions that tie on every element of `version_sort_key`, so which
+# one is "latest" followed the database's row order: 146 "Public Act" next to "House Concurred Bill" or "Senate Concurred
+# Bill" (note_stage gives all of them (enacted, 0.0)), 18 concurrent resolutions "As Adopted by the House" next to "... by
+# the Senate" ((chamber passage, 0.0) both), 5 "As Passed by the House" next to "... by the Senate" ((chamber passage,
+# 0.25) both). The Public Act is the law, after the concurred bill. A paper of the chamber the bill did not start in is
+# the later one (the other chamber passes or adopts what the origin chamber sent it); the origin is read from the bill's
+# identifier. Only the ordinal moves, by a step below every neighbouring ordinal: the stage the shared rules give stays.
+_STEP = 0.01
+_CHAMBER_PAPERS = {
+    "as passed by the house": "house",
+    "as passed by the senate": "senate",
+    "as adopted by the house": "house",
+    "as adopted by the senate": "senate",
+}
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Michigan's (stage, ordinal) for `version_ordering.version_sort_key`, given the version's note and the bill's
+    origin chamber ("house" / "senate"): the note's own rank, a step later for a "Public Act" and for the other
+    chamber's "As Passed by ..." / "As Adopted by ..."; None keeps `note_stage`'s."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import note_stage
+
+    lowered = note.lower()
+    if lowered == "public act":
+        stage, ordinal = note_stage(note)
+        return (stage, ordinal + _STEP)
+    chamber = _CHAMBER_PAPERS.get(lowered)
+    if chamber is not None and origin in ("house", "senate") and chamber != origin:
+        stage, ordinal = note_stage(note)
+        return (stage, ordinal + _STEP)
+    return None
+
+
 # ── Pre-diff text cleaning (moved unchanged from openstates/cli/text_extract.py, OPEN-554) ──────────────────────────
 
 
