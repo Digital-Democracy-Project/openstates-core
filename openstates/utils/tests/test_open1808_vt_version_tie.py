@@ -47,9 +47,9 @@ def _bill(ident):
 
 def test_version_rank_units():
     assert vt.version_rank("As Passed By the House (Official)", "lower") is None
-    assert vt.version_rank("As Passed By the House (Unofficial)", None) == (STAGE_CHAMBER_PASSAGE, 0.24)
+    assert vt.version_rank("As Passed By the House (Unofficial)", None) == (STAGE_CHAMBER_PASSAGE, 0.26)
     assert vt.version_rank("As Passed by Both House and Senate (Official)", None) == (STAGE_CHAMBER_PASSAGE, 0.3)
-    assert vt.version_rank("As Passed by Both House and Senate (Unofficial)", None) == (STAGE_CHAMBER_PASSAGE, 0.29)
+    assert vt.version_rank("As Passed by Both House and Senate (Unofficial)", None) == (STAGE_CHAMBER_PASSAGE, 0.31)
     # the scraper's link text on the end of the parenthesis changes nothing
     assert vt.version_rank("As Passed by Both House and Senate (OfficialOpens in a new window)", None) == (
         STAGE_CHAMBER_PASSAGE,
@@ -57,7 +57,7 @@ def test_version_rank_units():
     )
     assert vt.version_rank("As Passed By the Senate (UnofficialOpens in a new window)", None) == (
         STAGE_CHAMBER_PASSAGE,
-        0.24,
+        0.26,
     )
     for note in ("As Introduced", "As Adopted", "As Enacted", "Act Summary", "As Adopted By the House (Official)"):
         assert vt.version_rank(note, None) is None, note
@@ -96,12 +96,12 @@ def test_every_pair_main_ordered_is_still_ordered_the_same_way():
                     assert _key(bill, x) < _key(bill, y), (bill["bill"], x["note"], y["note"])
 
 
-def test_the_latest_of_a_bill_with_the_both_chambers_paper_is_its_official_print():
+def test_the_latest_of_a_bill_with_the_both_chambers_paper_is_its_unofficial_print():
     four = [b for b in BILLS if any(v["note"].startswith("As Passed by Both") for v in b["versions"])]
     assert len(four) >= 13
     for bill in four:
         assert _order(bill)[-1] in (
-            "As Passed by Both House and Senate (Official)",
+            "As Passed by Both House and Senate (Unofficial)",
             "As Enacted",
             "Act Summary",
         ), bill["bill"]
@@ -111,21 +111,21 @@ def test_the_latest_of_a_bill_with_the_both_chambers_paper_is_its_official_print
         assert all(order.index(o) < order.index(b) for o in one for b in both), bill["bill"]
 
 
-def test_h_244_official_print_is_the_latest_house_paper():
-    assert _order(_bill("H 244"))[-2:] == ["As Passed By the House (Unofficial)", "As Passed By the House (Official)"]
+def test_h_244_unofficial_print_is_the_latest_house_paper():
+    assert _order(_bill("H 244"))[-2:] == ["As Passed By the House (Official)", "As Passed By the House (Unofficial)"]
 
 
-def test_s_230_both_chambers_official_is_the_latest_of_four():
+def test_s_230_both_chambers_unofficial_is_the_latest_of_four():
     order = _order(_bill("S 230"))
     assert order[-4:] == [
-        "As Passed By the Senate (Unofficial)",
         "As Passed By the Senate (Official)",
-        "As Passed by Both House and Senate (Unofficial)",
+        "As Passed By the Senate (Unofficial)",
         "As Passed by Both House and Senate (Official)",
+        "As Passed by Both House and Senate (Unofficial)",
     ]
 
 
-def test_official_print_of_every_pair_ranks_after_the_unofficial_one():
+def test_unofficial_print_of_every_pair_ranks_after_the_official_one():
     pairs = 0
     for bill in BILLS:
         order = _order(bill)
@@ -134,7 +134,7 @@ def test_official_print_of_every_pair_ranks_after_the_unofficial_one():
                 official = note[: -len("(Unofficial)")] + "(Official)"
                 if official in order:
                     pairs += 1
-                    assert order.index(note) < order.index(official), (bill["bill"], note)
+                    assert order.index(note) > order.index(official), (bill["bill"], note)
     assert pairs > 200
 
 
@@ -178,9 +178,9 @@ def test_every_vermont_version_the_rule_does_not_name_keeps_its_exact_key():
 
 
 def test_steps_stay_inside_the_gap_to_the_neighbouring_stage_ordinals():
-    # Vermont's stage-2 ordinals are 0.0 (adopted) and 0.25 (passed); the rule's results are 0.24, 0.29 and 0.30:
-    # above 0.0, never reaching a next whole step, and the unofficial print stays below its own official print
+    # Vermont's stage-2 ordinals are 0.0 (adopted) and 0.25 (passed); the rule's results are 0.26, 0.30 and 0.31:
+    # above 0.0, never reaching a next whole step, and the unofficial print stays above its own official print
     unofficial = vt.version_rank("As Passed By the House (Unofficial)", None)[1]
     both_unofficial = vt.version_rank("As Passed by Both House and Senate (Unofficial)", None)[1]
     both_official = vt.version_rank("As Passed by Both House and Senate (Official)", None)[1]
-    assert 0.0 < unofficial < 0.25 < both_unofficial < both_official < 1.0
+    assert 0.0 < 0.25 < unofficial < both_official < both_unofficial < 1.0

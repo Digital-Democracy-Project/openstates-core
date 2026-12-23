@@ -1,6 +1,7 @@
 """OPEN-1452: in Ohio a resolution's "As Adopted by the House/Senate" comes after its committee's "As Reported by ..."
-(`openstates/ddp_states/oh.py` `version_rank`), and nothing else moves: not Michigan's or Vermont's identical names, not
-another Ohio note, not any note's stage."""
+(`openstates/ddp_states/oh.py` `version_rank`), and nothing else moves: not Vermont's identical names, not
+another Ohio note, not any note's stage. (Michigan's own rule, OPEN-1805, moves only the chamber that is not the bill's
+origin by a step, tested in test_open1805_mi_version_ties.py.)"""
 
 import types
 
@@ -69,7 +70,7 @@ def test_ohio_adoption_is_after_the_report_in_both_chambers():
         )
 
 
-@pytest.mark.parametrize("state", ["Michigan", "Vermont", "Kentucky", None])
+@pytest.mark.parametrize("state", ["Vermont", "Kentucky", None])
 @pytest.mark.parametrize("origin", ["house", "senate", None])
 def test_other_states_keep_the_shared_rank_of_the_same_names(state, origin):
     for note in ADOPTIONS + ["As Adopted By the House (OfficialOpens in a new window)"]:
@@ -78,13 +79,19 @@ def test_other_states_keep_the_shared_rank_of_the_same_names(state, origin):
     assert version_sort_key("As Adopted by the House", "", [], origin, state) == (STAGE_CHAMBER_PASSAGE, "", 0.0, 0)
 
 
-def test_michigan_orders_its_adoptions_as_before():
-    # Michigan's "As Adopted by ..." beside its other names: identical to the shared rank, which is what ran before
+def test_michigan_orders_its_adoptions_as_before_except_the_other_chambers_step():
+    # Michigan's "As Adopted by ..." beside its other names: the shared rank, which is what ran before, except that the
+    # chamber that is not the bill's origin is a step later (OPEN-1805: the two adoptions of one resolution tied)
     notes = ["Introduced", "House Adopted Resolution", "As Adopted by the House", "As Adopted by the Senate"]
     for origin in ("house", "senate"):
-        assert [version_sort_key(n, "", [], origin, "Michigan") for n in notes] == [
-            version_sort_key(n, "", [], origin, None) for n in notes
-        ]
+        for n in notes:
+            got = version_sort_key(n, "", [], origin, "Michigan")
+            shared = version_sort_key(n, "", [], origin, None)
+            other = n.endswith("Senate") if origin == "house" else n.endswith("House")
+            if n.startswith("As Adopted") and other:
+                assert got == (shared[0], "", shared[2] + 0.01, 0)
+            else:
+                assert got == shared
 
 
 @pytest.mark.parametrize("note", ADOPTIONS + OTHER_NOTES + SCR_1 + HCR_7)

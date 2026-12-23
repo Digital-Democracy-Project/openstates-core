@@ -87,6 +87,30 @@ def classify_action(
 PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\A[a-z]+ engrossment - not adopted\Z", re.IGNORECASE)
 
 
+# ── Engrossment with amendments after the plain engrossment (OPEN-1810) ──────────────────────────────────────────────
+# ndlegis.gov stores "FIRST ENGROSSMENT" and, once the other chamber amended it, "FIRST ENGROSSMENT with House
+# Amendments" (or "... with Senate Amendments"; "SECOND", "FOURTH" alike). `note_stage` gives both the same (stage, ordinal)
+# and no North Dakota version has a date, so all 30 bills that hold such a pair tied on every part of the sort key and
+# "latest" followed the database's row order (Mac replica, 2026-12-23: HB 1213, SB 2239 ...; 246 tied pairs in all, 30 at
+# the top). The amended paper is the later one: the legislature's own address number agrees on 30 of 30 (`25-0612-03000.pdf`
+# plain, `-04000.pdf` amended) and the stored texts differ in every pair. It ranks 0.1 above its plain engrossment: still
+# below "... with Conference Committee Amendments" (`note_stage` gives that one +0.25, and it is the later paper on the 69
+# bills that hold both) and below the next engrossment.
+_ND_AMENDED_ENGROSSMENT_RE = re.compile(r"\A[a-z]+ engrossment with (?:house|senate) amendments\Z", re.IGNORECASE)
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """North Dakota's (stage, ordinal) for `version_ordering.version_sort_key` for "<N> ENGROSSMENT with House|Senate
+    Amendments": the note's own stage, 0.1 above the plain engrossment; None keeps `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import note_stage
+
+    if _ND_AMENDED_ENGROSSMENT_RE.match(note.strip()):
+        stage, ordinal = note_stage(note)
+        return (stage, ordinal + 0.1)
+    return None
+
+
 # ── Pre-diff text cleaning (OPEN-909) ────────────────────────────────────────────────────────────────────────────────
 
 # Measured on the Mac replica (all 648 stored North Dakota Enrollment documents, 2026-11-27; no other version carries

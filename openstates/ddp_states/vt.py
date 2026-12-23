@@ -16,16 +16,18 @@ from openstates.ddp_states._stored_text import StoredTextShape, clean_lines
 # (see note_stage()'s Vermont block), so the pattern allows it. Its stage (just after "As Enacted") is note_stage's.
 PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\Aact summary(?:opens in a new window)?\Z", re.IGNORECASE)
 
-# ── Both chambers after one chamber, Official over Unofficial (OPEN-1808) ──────────────────────────────────────────────
+# ── Both chambers after one chamber, Unofficial over Official (OPEN-1808) ──────────────────────────────────────────────
 # Vermont stores each paper twice, once as the legislature's own "(Official)" print and once as a consolidated reading
 # copy "(Unofficial)", and `note_stage` gives both the same (stage, ordinal). "As Passed by Both House and Senate" also
 # shares the stage and ordinal (CHAMBER_PASSAGE, 0.25) of "As Passed By the House|Senate". So 57 bills tied on every part
 # of the sort key and "latest" followed row order (Mac replica, 2026-12-23): 44 hold only the two prints of one paper,
 # 13 hold both prints of a one-chamber paper and both prints of the both-chambers paper.
 #   * "As Passed by Both House and Senate" is final passage of the bill, so it ranks after a one-chamber paper (+0.05).
-#   * The Official print is the one that ranks later (the Unofficial print is one step below, -0.01). This is a PRODUCT
-#     CHOICE, not a fact in the data: both are real texts and either answer is defensible. The Official print is the
-#     legislature's authoritative paper; Ramon confirms it before merge (OPEN-1808).
+#   * The Unofficial print is the one that ranks later (+0.01 over its Official print). Ramon decided this on 2026-12-23
+#     ("Unofficial wins, plus fix the reader"): the Unofficial print is the clean text as it passed, while the Official
+#     print is the introduced bill struck through with the replacement text after it, and our reader (`extract_sometimes_
+#     numbered_pdf`) keeps the struck numbered lines and drops the unnumbered replacement (S.230 stores 342 of 2,103 words).
+#     Reading the Official print properly is OPEN-1816, not this rule.
 # Both steps stay inside the gap to the neighbouring ordinals of the stage (0.0 adopted, 0.25 passed), and the stage is
 # `note_stage`'s own, so versions that did not tie keep their order.
 _VT_PRINT_RE = re.compile(r"\s*opens in a new window(?=\)?\Z)")
@@ -45,7 +47,7 @@ def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typ
     if not (unofficial or both):
         return None
     stage, ordinal = note_stage(note)
-    return (stage, ordinal + (0.05 if both else 0.0) - (0.01 if unofficial else 0.0))
+    return (stage, ordinal + (0.05 if both else 0.0) + (0.01 if unofficial else 0.0))
 
 
 # ── Action labels (OPEN-1548) ────────────────────────────────────────────────────────────────────────────────────────
