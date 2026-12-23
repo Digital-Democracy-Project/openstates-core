@@ -170,6 +170,7 @@ def test_other_versions_keep_the_whole_key():
     changed = [
         (o["state"], o["bill"], o["note"])
         for o in OTHER
+        if o["state"] != "Iowa"  # OPEN-1811 re-ranks Iowa's "Signed Enrolled Bill (PDF)"; its own test covers Iowa
         if list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
     ]
     assert changed == []

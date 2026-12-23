@@ -46,6 +46,26 @@ AMENDMENT_TEXT_OPENING = re.compile(
 NOT_A_VERSION_WHEN_SIBLING = {"Signed Enrolled Bill (PDF)": "Enrolled with Governor's Action"}
 
 
+# ── The signed copy ranks below "Enrolled" (OPEN-1811) ───────────────────────────────────────────────────────────────
+# A joint resolution has no "Enrolled with Governor's Action" paper, so the rule above never applies to it: SJR 9 and SJR 11
+# (2025) hold "Enrolled" (the resolution) and "Signed Enrolled Bill (PDF)" (the Secretary of the Senate's transmittal letter
+# and the same resolution; 161 and 177 word differences, 149 and 169 of them the letter), both (FINAL_PASSAGE, 0.0) with no date, so
+# they tied and "latest" followed row order (Mac replica, 2026-12-23: 2 bills). The plain "Enrolled" text is the version
+# that is read; the signed copy is the same paper with a letter, so it ranks one step below it. The note keeps its stage.
+_SIGNED_ENROLLED_NOTE = "Signed Enrolled Bill (PDF)"
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Iowa's (stage, ordinal) for `version_ordering.version_sort_key` for the signed copy, or None to keep
+    `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_FINAL_PASSAGE
+
+    if note.strip() == _SIGNED_ENROLLED_NOTE:
+        return (STAGE_FINAL_PASSAGE, -1.0)
+    return None
+
+
 # ── Reader choice (OPEN-913; replaces upstream's entry in openstates/fulltext/__init__.py's CONVERSION_FUNCTIONS) ────
 
 
