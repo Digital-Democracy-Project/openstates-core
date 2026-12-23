@@ -16,6 +16,38 @@ from openstates.ddp_states._stored_text import StoredTextShape, clean_lines
 # (see note_stage()'s Vermont block), so the pattern allows it. Its stage (just after "As Enacted") is note_stage's.
 PROCEDURAL_DOCUMENT_NOTE_PATTERN = re.compile(r"\Aact summary(?:opens in a new window)?\Z", re.IGNORECASE)
 
+# ── Both chambers after one chamber, Official over Unofficial (OPEN-1808) ──────────────────────────────────────────────
+# Vermont stores each paper twice, once as the legislature's own "(Official)" print and once as a consolidated reading
+# copy "(Unofficial)", and `note_stage` gives both the same (stage, ordinal). "As Passed by Both House and Senate" also
+# shares the stage and ordinal (CHAMBER_PASSAGE, 0.25) of "As Passed By the House|Senate". So 57 bills tied on every part
+# of the sort key and "latest" followed row order (Mac replica, 2026-12-23): 44 hold only the two prints of one paper,
+# 13 hold both prints of a one-chamber paper and both prints of the both-chambers paper.
+#   * "As Passed by Both House and Senate" is final passage of the bill, so it ranks after a one-chamber paper (+0.05).
+#   * The Official print is the one that ranks later (the Unofficial print is one step below, -0.01). This is a PRODUCT
+#     CHOICE, not a fact in the data: both are real texts and either answer is defensible. The Official print is the
+#     legislature's authoritative paper; Ramon confirms it before merge (OPEN-1808).
+# Both steps stay inside the gap to the neighbouring ordinals of the stage (0.0 adopted, 0.25 passed), and the stage is
+# `note_stage`'s own, so versions that did not tie keep their order.
+_VT_PRINT_RE = re.compile(r"\s*opens in a new window(?=\)?\Z)")
+_VT_UNOFFICIAL_RE = re.compile(r"\(unofficial\)\Z")
+_VT_BOTH_CHAMBERS_RE = re.compile(r"\Aas passed by both house and senate\b")
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """Vermont's (stage, ordinal) for `version_ordering.version_sort_key` for an "(Unofficial)" print or the
+    both-chambers paper, or None to keep `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import note_stage
+
+    name = _VT_PRINT_RE.sub("", note.strip().lower())
+    unofficial = _VT_UNOFFICIAL_RE.search(name) is not None
+    both = _VT_BOTH_CHAMBERS_RE.match(name) is not None
+    if not (unofficial or both):
+        return None
+    stage, ordinal = note_stage(note)
+    return (stage, ordinal + (0.05 if both else 0.0) - (0.01 if unofficial else 0.0))
+
+
 # ── Action labels (OPEN-1548) ────────────────────────────────────────────────────────────────────────────────────────
 
 # A chamber's floor passage is stored as "Read third time and passed" (House, 163 lines on the Mac replica, 2026-12-10)

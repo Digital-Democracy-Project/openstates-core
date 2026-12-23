@@ -170,7 +170,9 @@ def test_other_versions_keep_the_whole_key():
     changed = [
         (o["state"], o["bill"], o["note"])
         for o in OTHER
-        if list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
+        # Vermont's rule (OPEN-1808) moves its own keys on purpose; its own test, `test_open1808_vt_version_tie.py`, covers them
+        if o["state"] != "Vermont"
+        and list(version_sort_key(o["note"], o["date"], o["urls"], origin_chamber(o["bill"]), o["state"])) != o["key"]
     ]
     assert changed == []
 
