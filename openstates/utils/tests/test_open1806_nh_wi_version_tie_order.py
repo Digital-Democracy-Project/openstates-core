@@ -18,6 +18,7 @@ import pytest
 from openstates.ddp_states import nh, wi
 from openstates.utils import version_ordering
 from openstates.utils.version_ordering import STAGE_AMENDMENT, STAGE_UNKNOWN, origin_chamber, version_sort_key, version_stage
+from openstates.utils.tests._open1803_rule_states import RULE_STATES
 
 _HERE = os.path.join(os.path.dirname(__file__), "fixtures")
 
@@ -203,7 +204,8 @@ def test_no_other_state_changes():
     assert len(OTHER) == 88255
     assert len({row[0] for row in OTHER}) >= 48
     for jurisdiction, note, origin, before in OTHER:
-        assert jurisdiction not in ("New Hampshire", "Wisconsin")
+        if jurisdiction in RULE_STATES:  # each rule state's own tests cover its own keys
+            continue
         assert list(version_sort_key(note, "", [], origin, jurisdiction)) == before, (jurisdiction, note, origin)
 
 
