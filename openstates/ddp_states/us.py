@@ -7,6 +7,30 @@ import re
 import typing
 
 
+# ── The text as introduced before the engrossed Senate text (OPEN-1810) ──────────────────────────────────────────────
+# congress.gov stores, for a Senate measure passed on the day it was introduced, "Considered and Passed Senate" (25 bills)
+# or "Agreed to Senate" (2) and "Engrossed in Senate", all (STAGE_CHAMBER_PASSAGE, 0.0) with the same date, so all 27
+# tied on the whole sort key and "latest" followed row order (Mac replica, 2026-12-23). All 27 pairs' stored texts were
+# read: "Considered and Passed" / "Agreed to" is the measure as introduced ("Mr. Sullivan ... introduced the following
+# bill; which was read twice, considered, read the third time, and passed"), "Engrossed in Senate" is the engrossed
+# copy that ends "Passed the Senate <date>. Secretary", the one the Senate sent on. The introduced-text papers rank half a
+# step below (not "Engrossed in Senate" above: that would also lift it past "Placed on Calendar Senate" and "Printed as
+# Passed", which 3 bills hold after it). Exact notes only: the House's "Considered and Passed House", "Received in
+# Senate" and every other note keep `note_stage`'s.
+_US_INTRODUCED_TEXT_NOTES = frozenset({"considered and passed senate", "agreed to senate"})
+
+
+def version_rank(note: str, origin: typing.Optional[str]) -> typing.Optional[typing.Tuple[int, float]]:
+    """The United States' (stage, ordinal) for `version_ordering.version_sort_key` for "Considered and Passed Senate"
+    and "Agreed to Senate", or None to keep `note_stage`'s. `origin` is not needed."""
+    # imported at call time: version_ordering imports this module
+    from openstates.utils.version_ordering import STAGE_CHAMBER_PASSAGE
+
+    if note.strip().lower() in _US_INTRODUCED_TEXT_NOTES:
+        return (STAGE_CHAMBER_PASSAGE, -0.5)
+    return None
+
+
 # ── Reader choice (OPEN-554 moved it here; OPEN-917 gave the PDF its own reader) ─────────────────────────────────────
 
 
