@@ -17,6 +17,12 @@ from collections import defaultdict, OrderedDict
 from jsonschema import Draft3Validator, FormatChecker
 
 from .. import utils, settings
+from ..utils.scrape_incomplete import (
+    note_skipped_item,
+    reset_skipped_items,
+    take_skipped_items,
+    write_marker,
+)
 from ..utils.tls import VerifyingScraper
 from ..exceptions import ScrapeError, ScrapeValueError, EmptyScrape
 
@@ -338,9 +344,16 @@ class Scraper(VerifyingScraper):
         for obj in obj._related:
             self.save_object(obj)
 
+    def note_skipped_item(self, label):
+        """OPEN-1823: record that an item was skipped because the source refused it (a block, an
+        error that stayed after the retries) and the scrape went on. do_scrape saves a marker
+        file, and an import of this run then deletes no stored vote event it did not re-emit."""
+        note_skipped_item(label)
+
     def do_scrape(self, **kwargs):
         record = {"objects": defaultdict(int)}
         self.output_names = defaultdict(set)
+        reset_skipped_items()
         record["start"] = utils.utcnow()
         try:
             for obj in self.scrape(**kwargs) or []:
@@ -368,6 +381,16 @@ class Scraper(VerifyingScraper):
 
         record["end"] = utils.utcnow()
         record["skipped"] = getattr(self, "skipped", 0)
+        skipped_items = take_skipped_items()
+        if skipped_items:
+            record["skipped_items"] = len(skipped_items)
+            write_marker(self.datadir, self.__class__.__name__, skipped_items)
+            self.warning(
+                "scrape_incomplete scraper=%s skipped_items=%d: an import of this run keeps "
+                "the stored vote events it does not re-emit",
+                self.__class__.__name__,
+                len(skipped_items),
+            )
         for _type, nameset in self.output_names.items():
             record["objects"][_type] += len(nameset)
 
