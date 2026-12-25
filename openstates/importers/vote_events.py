@@ -4,6 +4,7 @@ import typing
 from .base import BaseImporter
 from ._types import _JsonDict, _DBSpec, _RelatedModels
 from ..utils import get_pseudo_id, _make_pseudo_id
+from ..utils.scrape_incomplete import read_markers
 from ..exceptions import InvalidVoteEventError
 from ..data.models import VoteEvent, VoteCount, PersonVote, VoteSource, BillAction
 from .organizations import OrganizationImporter
@@ -35,6 +36,13 @@ class VoteEventImporter(BaseImporter):
             typing.Tuple[str, str], int
         ] = collections.Counter()
         self.vote_events_to_delete: typing.Set[str] = set()
+        # OPEN-1823: items the scrape of this run skipped because of blocks (from the markers in the
+        # data directory); while it is above zero postimport deletes no vote event
+        self.scrape_skipped_items = 0
+
+    def import_directory(self, datadir, allow_duplicates=False):  # type: ignore[no-untyped-def]
+        self.scrape_skipped_items = sum(m.get("skipped", 0) for m in read_markers(datadir))
+        return super().import_directory(datadir, allow_duplicates)
 
     def get_object(self, vote_event: _JsonDict) -> VoteEvent:
         spec = {"legislative_session_id": vote_event["legislative_session_id"]}
@@ -197,5 +205,14 @@ class VoteEventImporter(BaseImporter):
                 bill_id,
                 ",".join(sorted(chambers)),
             )
+        if self.scrape_skipped_items:
+            # OPEN-1823: the scrape skipped items because of blocks, so a vote event it did not
+            # re-emit may be one it could not read: nothing is deleted this run
+            self.warning(
+                "vote_events_kept_scrape_incomplete kept=%d scrape_skipped_items=%d",
+                len(self.vote_events_to_delete),
+                self.scrape_skipped_items,
+            )
+            return
         # everything remaining, goodbye
         self.model_class.objects.filter(id__in=self.vote_events_to_delete).delete()
